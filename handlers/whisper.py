@@ -8,7 +8,7 @@ import logging
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import (CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, InlineQuery, InlineQueryResultArticle,
+from aiogram.types import (CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, ChosenInlineResult, InlineQuery, InlineQueryResultArticle,
                            InputTextMessageContent, Message)
 
 from services.kv import kv
@@ -24,7 +24,7 @@ TTL = 7 * 86400
 def _usage() -> str:
     return (f"🔒 <b>Whisper</b>\nType in any chat:\n<code>@{esc(brand.username() or 'bot')} &lt;username/userid&gt; &lt;your whisper text&gt;</code>\n\n"
             "Only that person can read it, even in a group. 🤫\n"
-            f"🤖 Ask me privately: <code>@{esc(brand.username() or 'bot')} ella &lt;question&gt;</code> — only you can read my answer.\n\n💡 Next time just type your text after the bot name and pick someone from your recent list.")
+            f"🤖 Whisper to me too: <code>@{esc(brand.username() or 'bot')} ella &lt;text&gt;</code> — I read it and whisper back, only you can open it.\n\n💡 Next time just type your text after the bot name and pick someone from your recent list.")
 
 
 async def _lookup(who: str) -> tuple[int | None, str | None]:
@@ -119,9 +119,9 @@ def _is_ai_target(who: str) -> bool:
 
 def _ai_result(token: str, text: str) -> InlineQueryResultArticle:
     return InlineQueryResultArticle(
-        id=token, title="🤖 Ask Ella privately", description=("Only you can read her answer: " + text)[:60],
-        input_message_content=InputTextMessageContent(message_text="🔒 <b>A private question to Ella</b>\nOnly the asker can open her reply."),
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Get Ella's private reply", callback_data=f"wh:{token}")]]))
+        id=token, title="🔒 Whisper to Ella", description=text[:60],
+        input_message_content=InputTextMessageContent(message_text="🔒 <b>A whisper message to Ella</b>\nOnly she can read the message."),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Show whisper", callback_data=f"wh:{token}")]]))
 
 
 async def _store_ai(iq: InlineQuery, text: str) -> str:
@@ -182,21 +182,33 @@ async def whisper_open(cb: CallbackQuery, bot: Bot, ai=None):
             log.info("could not mark the whisper as read")
 
 
-async def _open_ai(cb: CallbackQuery, d: dict, ai) -> None:
-    """Ella's private reply: generated on the asker's first tap, cached, shown as a pop-up only they see (200-char limit)."""
-    me = cb.from_user
-    if me.id != d["s"]:
-        return await cb.answer("🔒 Only the person who asked can read Ella's reply.", show_alert=True)
-    key = f"wha:{cb.data[3:]}"
+async def _ai_answer(uid: int, token: str, text: str, ai) -> str:
+    """Ella's reply to a whisper (cached per whisper). Raises AIRateLimited / AIQuotaExceeded / AIUnavailable."""
+    key = f"wha:{token}"
     cached = await kv.get(key)
     if cached:
-        return await cb.answer(cached[:200], show_alert=True)
+        return cached
+    from utils.identity import leaks_provider
+    ans = await ai.reply(uid, uid, text, context="[Private whisper: answer in ONE or TWO short sentences, under 170 characters, plain text.]\n")
+    if leaks_provider(ans):
+        ans = "I'm Ella ♡ — made by my developer. Ask me anything else!"
+    ans = " ".join((ans or "").split())
+    if len(ans) > 195:
+        ans = ans[:192].rstrip() + "…"
+    await kv.put(key, ans, TTL)
+    return ans
+
+
+async def _open_ai(cb: CallbackQuery, d: dict, ai) -> None:
+    """The asker taps "Show whisper": Ella's reply pops up (only they can open it)."""
+    me = cb.from_user
+    if me.id != d["s"]:
+        return await cb.answer("🔒 This whisper isn't for you.", show_alert=True)
     if ai is None:
         return await cb.answer("🦋 Chat isn't configured right now.", show_alert=True)
     from ai.base import AIQuotaExceeded, AIRateLimited, AIUnavailable
-    from utils.identity import DEVELOPER_ID, dev_reply, leaks_provider
     try:
-        ans = await ai.reply(me.id, me.id, d["t"], context="[Private whisper: answer in ONE or TWO short sentences, under 170 characters, plain text.]\n")
+        ans = await _ai_answer(me.id, cb.data[3:], d["t"], ai)
     except AIRateLimited as e:
         return await cb.answer(f"✋ Slow down a little - try again in {int(e.retry_after)}s.", show_alert=True)
     except (AIQuotaExceeded, AIUnavailable):
@@ -204,19 +216,29 @@ async def _open_ai(cb: CallbackQuery, d: dict, ai) -> None:
     except Exception:
         log.exception("whisper AI failure")
         return await cb.answer("🦋 Something went wrong, try again.", show_alert=True)
-    if leaks_provider(ans):
-        ans = "I'm Ella ♡ — made by my developer. Ask me anything else!"
-    ans = " ".join((ans or "").split())
-    if len(ans) > 195:
-        ans = ans[:192].rstrip() + "…"
-    await kv.put(key, ans, TTL)
-    await cb.answer(ans, show_alert=True)
-    if cb.inline_message_id and await kv.set_nx(f"whr:{cb.data[3:]}", TTL):
-        try:
-            await cb.bot.edit_message_text("🤖 <b>Ella replied privately</b> — only the asker can read it.", inline_message_id=cb.inline_message_id,
-                                           reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Read again", callback_data=cb.data)]]))
-        except Exception:
-            log.info("could not mark the AI whisper as answered")
+    await cb.answer(f"🤫 Ella:\n\n{ans}"[:200], show_alert=True)
+
+
+@router.chosen_inline_result()
+async def whisper_chosen(res: ChosenInlineResult, bot: Bot, ai=None):
+    """The whisper to Ella was posted: she reads it and answers by whisper (needs /setinlinefeedback in BotFather; without it
+    the asker just taps 'Show whisper' and the answer is made then)."""
+    raw = await kv.get(f"wh:{res.result_id}")
+    if raw is None or not res.inline_message_id or ai is None:
+        return
+    d = json.loads(raw)
+    if not d.get("ai") or res.from_user.id != d["s"]:
+        return
+    try:
+        await _ai_answer(d["s"], res.result_id, d["t"], ai)
+    except Exception:
+        return                                                  # the tap path reports the problem to the asker
+    try:
+        await bot.edit_message_text(f"🔒 <b>A whisper message from Ella to {mention(d['s'], d['sn'])}</b>\nOnly they can read the message.",
+                                    inline_message_id=res.inline_message_id,
+                                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Show whisper", callback_data=f"wh:{res.result_id}")]]))
+    except Exception:
+        log.info("could not turn the whisper into Ella's reply")
 
 
 @router.message(Command("whisper"))

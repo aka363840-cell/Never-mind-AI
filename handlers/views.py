@@ -582,7 +582,7 @@ def music_help() -> tuple[str, InlineKeyboardMarkup]:
 
 def group_tools() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n👥 <b>Group Tools</b>\n\n/waifu — your Waifu of the day · /afk <i>[reason]</i> — go away\n"
-            "/whisper — secret message only one person can read (inline: @bot name text) · or ask me privately: @bot ella question\n"
+            "/whisper — secret message only one person can read (inline: @bot name text) · or whisper to me: @bot ella text (I whisper back)\n"
             "/tagall · /etagall — tag everyone (or @all / @eall) · /cancel — stop tagging\n"
             "/q — quote sticker (reply to a message) · /members — what I know about the group\n"
             "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n\n"
