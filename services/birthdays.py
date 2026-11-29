@@ -112,7 +112,11 @@ async def run_once(bot, now: datetime | None = None) -> None:
         text = f"🎂 <b>Happy Birthday, {name}!</b> 🎉\nHere's a gift of <b>{GIFT}</b> 💎 from me. Everyone wish them! 🥳"
         for chat in await _groups_of(uid):
             try:
-                await bot.send_message(chat, text)
+                sent = await bot.send_message(chat, text)
+                try:                                  # works only if the bot is an admin with "pin messages"; silently skipped otherwise
+                    await bot.pin_chat_message(chat, sent.message_id, disable_notification=True)
+                except Exception:
+                    pass
             except Exception:
                 pass
         try:
