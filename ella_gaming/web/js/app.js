@@ -289,7 +289,7 @@ function openPlayer(g) {
           h("div", { class: "pc-bar" }, h("i", {})),
           h("p", { class: "pc-line" }, "Getting your game ready"),
           h("div", { class: "pc-brand" }, "Ella ", h("b", {}, "Gaming"), " ♡"))].filter(Boolean));
-    else cover.replaceChildren(icon("alert", "big"), h("h3", {}, kind === "gone" ? "Game unavailable" : "Couldn't load the game"), h("p", {}, msg),
+    } else cover.replaceChildren(icon("alert", "big"), h("h3", {}, kind === "gone" ? "Game unavailable" : "Couldn't load the game"), h("p", {}, msg),
       h("div", { class: "actions-row" }, kind === "gone" ? null : h("button", { class: "btn", onclick: start }, icon("refresh"), "Try again")),
       h("button", { class: "btn ghost", onclick: close }, "Back to games"));
     cover.hidden = false;
