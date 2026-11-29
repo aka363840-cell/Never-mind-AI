@@ -46,6 +46,7 @@ async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str
 
 def welcome_group_kb() -> InlineKeyboardMarkup:
     return kb([[B(text="🎮 Open Menu (every feature)", callback_data="nav:main")],
+               [B(text="🎮 Ella Gaming (free games app)", callback_data="ella:app:m")],
                [B(text="🛡 Moderation Help (every admin cmd)", callback_data="nav:modhelp")],
                [B(text="🎵 Music", callback_data="nav:music")]])
 

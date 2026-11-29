@@ -76,12 +76,12 @@ async def app_cmd(m: Message):
     await m.reply(page_text(private), reply_markup=markup)
 
 
-@router.callback_query(F.data == "ella:app")
+@router.callback_query(F.data.in_({"ella:app", "ella:app:m"}))
 async def app_from_hub(cb: CallbackQuery):
     """The 🎮 Ella Gaming button on the Games hub: same page as /app, edited in place with a way back to the hub."""
     private = cb.message.chat.type == "private"
     username = (await cb.bot.me()).username or "" if not private else ""
-    markup = launch_markup(private, username, back_row=[B(text="⬅️ Games", callback_data="ar:hub")])
+    markup = launch_markup(private, username, back_row=[B(text="⬅️ Menu", callback_data="nav:main")] if cb.data.endswith(":m") else [B(text="⬅️ Games", callback_data="ar:hub")])
     if markup is None:
         await safe_answer(cb, "Ella Gaming isn't switched on yet.", alert=True)
         return
