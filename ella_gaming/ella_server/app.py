@@ -152,6 +152,32 @@ async def auth_telegram(request: Request):
     return JSONResponse({"token": token, "expires_in": st.token_ttl, "player": public_player(player)})
 
 
+def _bot_profile_call(url: str, secret: str, uid: int) -> dict:
+    import hashlib, hmac, json, urllib.request
+    ts = int(time.time())
+    sig = hmac.new(secret.encode(), f"{uid}.{ts}".encode(), hashlib.sha256).hexdigest()
+    req = urllib.request.Request(url + "/link/profile", data=json.dumps({"uid": uid, "ts": ts}).encode(),
+                                 headers={"Content-Type": "application/json", "X-Sig": sig}, method="POST")
+    with urllib.request.urlopen(req, timeout=4) as r:
+        return json.loads(r.read(20000))
+
+
+async def bot_profile(request: Request):
+    """The player's bot account (level, diamonds, streak) - read-only; {"enabled": false} when the link isn't configured."""
+    limit_ip(request)
+    uid = await authed(request)
+    st = S(request)
+    if not (st.bot_link_url and st.bot_link_secret):
+        return JSONResponse({"enabled": False}, headers={"Cache-Control": "private, no-store"})
+    try:
+        d = await asyncio.to_thread(_bot_profile_call, st.bot_link_url, st.bot_link_secret, uid)
+    except Exception:
+        log.warning("bot link call failed", exc_info=True)
+        return JSONResponse({"enabled": True, "linked": False, "error": True}, headers={"Cache-Control": "private, no-store"})
+    return JSONResponse({"enabled": True, **{k: d.get(k) for k in ("linked", "name", "level", "xp", "xp_need", "diamonds", "bank", "kills", "wins", "streak", "title")}},
+                        headers={"Cache-Control": "private, no-store"})
+
+
 async def me(request: Request):
     limit_ip(request)
     uid = await authed(request)
@@ -417,6 +443,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/ads.txt", ads_txt),
         Route("/api/auth/telegram", auth_telegram, methods=["POST"]),
         Route("/api/me", me, methods=["GET"]),
+        Route("/api/bot-profile", bot_profile, methods=["GET"]),
         Route("/api/me", patch_me, methods=["PATCH"]),
         Route("/api/home", home, methods=["GET"]),
         Route("/api/games", games, methods=["GET"]),

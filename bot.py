@@ -248,6 +248,11 @@ async def main() -> None:
         await bot.delete_webhook(drop_pending_updates=False)
     except Exception:
         log.exception("could not clear the webhook (continuing)")
+    try:                                                          # optional read-only link for the Ella Gaming Mini App (needs ELLA_LINK_SECRET)
+        from services import miniapp_api
+        await miniapp_api.start()
+    except Exception:
+        log.exception("Mini App link API could not start (continuing)")
     brand.update(await bot.get_me())                              # live display name, used everywhere
     tasks = [asyncio.create_task(brand_loop(bot)), asyncio.create_task(maintenance_loop(bot)), asyncio.create_task(events.events_loop(bot)),
              asyncio.create_task(announce.levelup_loop(bot)),

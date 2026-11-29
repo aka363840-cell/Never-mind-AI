@@ -58,6 +58,7 @@ export async function call(method, path, body, opts = {}) {
 
 export const api = {
   me: () => call("GET", "/api/me"),
+  botProfile: () => call("GET", "/api/bot-profile"),
   patchMe: (nickname) => call("PATCH", "/api/me", { nickname }),
   home: () => call("GET", "/api/home"),
   game: (slug) => call("GET", `/api/games/${encodeURIComponent(slug)}`),

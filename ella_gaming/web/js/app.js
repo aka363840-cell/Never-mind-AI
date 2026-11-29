@@ -358,12 +358,22 @@ async function renderProfile(quiet = false) {
     row.querySelector("svg").setAttribute("width", "18");
     return row;
   });
+  let bp = null;
+  try { bp = await api.botProfile(); } catch (e) { bp = null; }
+  if (tok !== renderToken) return;
+  const botCard = bp && bp.enabled ? h("div", { class: "empty-card", style: "display:block" },
+    bp.linked
+      ? [h("b", {}, "Your Ella bot account"), h("div", {}, "Level " + bp.level + " · XP " + bp.xp + "/" + bp.xp_need),
+         h("div", {}, "💎 " + Number(bp.diamonds).toLocaleString() + " · 🏦 " + Number(bp.bank).toLocaleString()),
+         h("div", {}, "⚔️ " + bp.kills + " kills · 🏆 " + bp.wins + " wins" + (bp.streak ? " · 🔥 " + bp.streak + "-day streak" : ""))]
+      : [h("b", {}, "Ella bot account"), h("div", {}, bp.error ? "Couldn't reach the bot right now." : "Start the bot once in Telegram to see your level and diamonds here.")]) : null;
   view.replaceChildren(
     h("div", { class: "p-head" }, avatar(p, true), h("h1", {}, p.display_name), p.username ? h("div", { class: "handle" }, "@" + p.username) : null),
+    botCard,
     h("div", { class: "field" }, input, save),
     section("Favourites", d.favorites.length ? h("div", { class: "grid" }, d.favorites.map((g) => card(g))) : h("div", { class: "empty-card" }, icon("heart"), h("span", {}, "No favourites yet. Tap the heart on a game."))),
     section("Recently played", hist.length ? h("div", { class: "list" }, hist) : h("div", { class: "empty-card" }, icon("clock"), h("span", {}, "Games you launch will show up here."))),
-    h("div", { class: "about" }, h("b", {}, "Ella Gaming"), " is a separate game space. Your profile, favourites and history here are stored only for Ella Gaming - they are not linked to anything else in the bot."));
+    h("div", { class: "about" }, h("b", {}, "Ella Gaming"), " is a separate game space. Your profile, favourites and history here are stored only for Ella Gaming - they are stored only for Ella Gaming; the bot card above is read-only in the bot."));
 }
 
 // ------------------------------------------------------------------ boot
