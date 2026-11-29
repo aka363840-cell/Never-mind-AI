@@ -139,3 +139,28 @@ async def birthday_loop(bot) -> None:
         except Exception:
             log.exception("birthday loop error")
         await asyncio.sleep(3600)
+
+
+async def upcoming(chat_id: int, now: datetime | None = None, days: int = 30, limit: int = 15) -> list[tuple[int, str, str, int]]:
+    """Birthdays of people the bot has seen in this group: [(uid, name, 'MM-DD', days_left)] soonest first (0 = today)."""
+    now = now or datetime.now(IST)
+    async with db.tx() as s:
+        ids = list((await s.execute(select(GroupMember.user_id).where(GroupMember.chat_id == chat_id))).scalars())
+        if not ids:
+            return []
+        rows = (await s.execute(select(AppState.key, AppState.value).where(AppState.key.in_([f"bday:{i}" for i in ids])))).all()
+        names = {u.id: (u.first_name or "Player") for u in (await s.execute(select(User).where(User.id.in_(ids)))).scalars()}
+    today, out = now.date(), []
+    for k, md in rows:
+        uid = int(k.split(":", 1)[1])
+        try:
+            m, d = int(md[:2]), int(md[3:])
+            nxt = datetime(today.year, m, d).date() if not (m == 2 and d == 29 and today.year % 4) else datetime(today.year, 3, 1).date()
+            if nxt < today:
+                nxt = datetime(today.year + 1, m, d).date() if not (m == 2 and d == 29) else datetime(today.year + 1, 3, 1).date()
+        except ValueError:
+            continue
+        left = (nxt - today).days
+        if left <= days:
+            out.append((uid, names.get(uid, "Player"), md, left))
+    return sorted(out, key=lambda x: x[3])[:limit]

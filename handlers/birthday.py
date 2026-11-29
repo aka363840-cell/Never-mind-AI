@@ -25,3 +25,42 @@ async def birthday_cmd(m: Message, command: CommandObject, db_user: User):
     md = B.parse_md(arg)
     await B.set_(db_user.id, md)
     await m.reply(f"🎂 Saved: <b>{B.pretty(md)}</b>. See you then! 🥳")
+
+
+@router.message(Command("birthdays", "bdays"))
+async def birthdays_cmd(m: Message):
+    if m.chat.type == "private":
+        raise GameError("🎂 Use /birthdays in a group — I list the birthdays of its members. Set yours with /birthday DD-MM.")
+    from utils.fmt import esc
+    rows = await B.upcoming(m.chat.id)
+    if not rows:
+        return await m.reply("🎂 No birthdays in the next 30 days that I know of.\nEveryone can add theirs: <code>/birthday DD-MM</code>")
+    lines = ["🎂 <b>Upcoming birthdays</b>\n"]
+    for uid, name, md, left in rows:
+        when = "🎉 <b>TODAY!</b>" if left == 0 else ("tomorrow" if left == 1 else f"in {left} days")
+        lines.append(f"• {esc(name)} — {B.pretty(md)} ({when})")
+    lines.append("\nWish someone: reply with <code>/wish</code>")
+    await m.reply("\n".join(lines))
+
+
+@router.message(Command("wish"))
+async def wish_cmd(m: Message, command: CommandObject, db_user: User):
+    from utils.fmt import esc, mention
+    from utils.targets import resolve_target
+    uid, rest = await resolve_target(m, (command.args or "").split())
+    if uid is None:
+        raise GameError("Reply to someone (or tag them) with /wish to send a birthday wish 🎂")
+    if uid == db_user.id:
+        raise GameError("😄 You can't wish yourself — ask a friend!")
+    from database.models import User as U
+    from database.session import db
+    async with db.tx() as s:
+        t = await s.get(U, uid)
+    name = (t.first_name if t else None) or "friend"
+    md = await B.get(uid)
+    from datetime import datetime
+    today = md is not None and md == datetime.now(B.IST).strftime("%m-%d")
+    note = " Their birthday is <b>today</b>! 🥳" if today else ""
+    extra = " ".join(rest).strip()[:120]
+    await m.answer(f"🎂🎉 {mention(db_user.id, db_user.first_name or 'Someone')} wishes {mention(uid, name)} a very Happy Birthday!{note}"
+                   + (f"\n💌 <i>{esc(extra)}</i>" if extra else ""))
