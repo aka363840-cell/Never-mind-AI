@@ -30,7 +30,7 @@ MENU = (
     "fish", "academy", "achievements", "voices", "v",
 )
 # AI chat only works in groups, so /ask (and /settings) are listed in the group menu only
-GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "whisper", "tagall", "q", "mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffect", "mxlyrics", "settings")
+GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "whisper", "tagall", "q", "mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics", "settings")
 
 # name -> description ("{name}" / "{emoji}" are replaced with the bot's name / emoji)
 DESC_LIST: list[tuple[str, str]] = [
@@ -47,7 +47,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('mxstopplay', '⏹️ Stop playback and clear the queue'),
     ('mxseek', '⏩ Seek forward or backward to a specific timestamp'),
     ('mxradio', '📻 Play a live radio station in the voice chat'),
-    ('mxeffect', '🎚 Add a sound effect to the music (bass boost, nightcore, 8D, slowed...)'),
+    ('mxeffects', '🎚 Add a sound effect to the music (bass boost, nightcore, 8D, slowed...)'),
     ('mxlyrics', '📝 Show the lyrics of the song that is playing'),
     ('start', '{emoji} Open the {name} menu'),
     ('sex', '💞 Ask someone for a cosy night in (they accept or reject); sometimes a cute baby appears (just for fun, not part of /family) 👶'),
@@ -427,7 +427,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
-    ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffect", "mxlyrics"]),
+    ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics"]),
 ]
 OTHER = "📦 Other"
 
