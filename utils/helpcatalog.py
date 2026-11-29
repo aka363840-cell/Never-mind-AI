@@ -48,7 +48,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('mxseek', '⏩ Seek forward or backward to a specific timestamp'),
     ('start', '{emoji} Open the {name} menu'),
     ('sex', '💞 Ask someone for a cosy night in (they accept or reject); sometimes a cute baby appears (just for fun, not part of /family) 👶'),
-    ('whisper', '🤫 Private message in a group: type @bot <username/userid> <text> - only that person can read it'),
+    ('whisper', '🤫 Private message in a group: type @bot <username/userid> <text> - only that person can read it · or @bot ella <question> for a private AI answer only you can read'),
     ('tagall', '🔔 Admins: mention everyone I know here - /tagall <text> or @all <text> (reply to a message works too)'),
     ('etagall', '🎭 Admins: same, but with random emojis instead of names - /etagall <text> or @eall <text>'),
     ('welcomemsg', '👋 Admins: turn the welcome message on/off - /welcomemsg on · /welcomemsg off'),

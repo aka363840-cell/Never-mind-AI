@@ -23,7 +23,8 @@ TTL = 7 * 86400
 
 def _usage() -> str:
     return (f"🔒 <b>Whisper</b>\nType in any chat:\n<code>@{esc(brand.username() or 'bot')} &lt;username/userid&gt; &lt;your whisper text&gt;</code>\n\n"
-            "Only that person can read it, even in a group. 🤫\n\n💡 Next time just type your text after the bot name and pick someone from your recent list.")
+            "Only that person can read it, even in a group. 🤫\n"
+            f"🤖 Ask me privately: <code>@{esc(brand.username() or 'bot')} ella &lt;question&gt;</code> — only you can read my answer.\n\n💡 Next time just type your text after the bot name and pick someone from your recent list.")
 
 
 async def _lookup(who: str) -> tuple[int | None, str | None]:
@@ -108,6 +109,27 @@ async def _store(iq: InlineQuery, who: str, tid: int | None, text: str) -> str:
     return token
 
 
+AI_NAMES = {"ella", "ai", "bot"}
+
+
+def _is_ai_target(who: str) -> bool:
+    w = who.lstrip("@").lower()
+    return w in AI_NAMES or w == (brand.username() or "").lower()
+
+
+def _ai_result(token: str, text: str) -> InlineQueryResultArticle:
+    return InlineQueryResultArticle(
+        id=token, title="🤖 Ask Ella privately", description=("Only you can read her answer: " + text)[:60],
+        input_message_content=InputTextMessageContent(message_text="🔒 <b>A private question to Ella</b>\nOnly the asker can open her reply."),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Get Ella's private reply", callback_data=f"wh:{token}")]]))
+
+
+async def _store_ai(iq: InlineQuery, text: str) -> str:
+    token = hashlib.sha256(f"ai:{iq.from_user.id}:{text}".encode()).hexdigest()[:16]
+    await kv.put(f"wh:{token}", json.dumps({"s": iq.from_user.id, "sn": iq.from_user.full_name, "w": "ella", "t": text, "ai": 1}), TTL)
+    return token
+
+
 @router.inline_query()
 async def whisper_inline(iq: InlineQuery):
     q = (iq.query or "").strip()
@@ -117,6 +139,8 @@ async def whisper_inline(iq: InlineQuery):
     if not q:
         return await iq.answer([help_card], cache_time=0, is_personal=True)
     p = parse(q)
+    if p is not None and _is_ai_target(p[0]):                       # "@bot ella <question>": Ella answers, only the asker can read it
+        return await iq.answer([_ai_result(await _store_ai(iq, p[1]), p[1])], cache_time=0, is_personal=True)
     if p is not None:
         who, text = p
         tid, tname = await _lookup(who)
@@ -128,21 +152,24 @@ async def whisper_inline(iq: InlineQuery):
             return await iq.answer([_result(iq, tid, who, tname, text, token)], cache_time=0, is_personal=True)
     text = q[:MAX_LEN]
     recents = await _recent(iq.from_user.id)
+    ask = _ai_result(await _store_ai(iq, text), text) if not q.startswith("@") else None
     if not recents or q.startswith("@"):
-        return await iq.answer([help_card], cache_time=0, is_personal=True)
-    out = []
+        return await iq.answer([ask, help_card] if ask else [help_card], cache_time=0, is_personal=True)
+    out = [ask] if ask else []
     for tid, nm in recents:                              # no need to type the name again: pick from the people you whispered to lately
         out.append(_result(iq, tid, str(tid), nm, text, await _store(iq, str(tid), tid, text)))
     await iq.answer(out, cache_time=0, is_personal=True)
 
 
 @router.callback_query(F.data.startswith("wh:"))
-async def whisper_open(cb: CallbackQuery, bot: Bot):
+async def whisper_open(cb: CallbackQuery, bot: Bot, ai=None):
     raw = await kv.get(f"wh:{cb.data[3:]}")
     if raw is None:
         return await cb.answer("⌛ This whisper has expired.", show_alert=True)
     d = json.loads(raw)
     me = cb.from_user
+    if d.get("ai"):
+        return await _open_ai(cb, d, ai)
     ok = me.id == d["s"] or (d["w"].isdigit() and me.id == int(d["w"])) or (not d["w"].isdigit() and (me.username or "").lower() == d["w"])
     if not ok:
         return await cb.answer("🔒 This whisper isn't for you.", show_alert=True)
@@ -153,6 +180,43 @@ async def whisper_open(cb: CallbackQuery, bot: Bot):
                                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Read again", callback_data=cb.data)]]))
         except Exception:
             log.info("could not mark the whisper as read")
+
+
+async def _open_ai(cb: CallbackQuery, d: dict, ai) -> None:
+    """Ella's private reply: generated on the asker's first tap, cached, shown as a pop-up only they see (200-char limit)."""
+    me = cb.from_user
+    if me.id != d["s"]:
+        return await cb.answer("🔒 Only the person who asked can read Ella's reply.", show_alert=True)
+    key = f"wha:{cb.data[3:]}"
+    cached = await kv.get(key)
+    if cached:
+        return await cb.answer(cached[:200], show_alert=True)
+    if ai is None:
+        return await cb.answer("🦋 Chat isn't configured right now.", show_alert=True)
+    from ai.base import AIQuotaExceeded, AIRateLimited, AIUnavailable
+    from utils.identity import DEVELOPER_ID, dev_reply, leaks_provider
+    try:
+        ans = await ai.reply(me.id, me.id, d["t"], context="[Private whisper: answer in ONE or TWO short sentences, under 170 characters, plain text.]\n")
+    except AIRateLimited as e:
+        return await cb.answer(f"✋ Slow down a little - try again in {int(e.retry_after)}s.", show_alert=True)
+    except (AIQuotaExceeded, AIUnavailable):
+        return await cb.answer("🦋 I'm resting right now, try again a bit later.", show_alert=True)
+    except Exception:
+        log.exception("whisper AI failure")
+        return await cb.answer("🦋 Something went wrong, try again.", show_alert=True)
+    if leaks_provider(ans):
+        ans = "I'm Ella ♡ — made by my developer. Ask me anything else!"
+    ans = " ".join((ans or "").split())
+    if len(ans) > 195:
+        ans = ans[:192].rstrip() + "…"
+    await kv.put(key, ans, TTL)
+    await cb.answer(ans, show_alert=True)
+    if cb.inline_message_id and await kv.set_nx(f"whr:{cb.data[3:]}", TTL):
+        try:
+            await cb.bot.edit_message_text("🤖 <b>Ella replied privately</b> — only the asker can read it.", inline_message_id=cb.inline_message_id,
+                                           reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="🔓 Read again", callback_data=cb.data)]]))
+        except Exception:
+            log.info("could not mark the AI whisper as answered")
 
 
 @router.message(Command("whisper"))
