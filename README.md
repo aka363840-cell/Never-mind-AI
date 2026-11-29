@@ -191,7 +191,8 @@ There are no commands to remember and nothing to configure per group.
   normal 2-hour mark.
 * Words come from a pool of ~2,800 common English words (5-9 letters). Each chat remembers its last 1,500 words, so the
   same word does not come back for months.
-* Every picture is generated fresh with a random palette, background pattern and decoration, so no two cards look alike.
+* Every picture is a small 960x540 dark card with liquid-chrome edges and only the word in the middle (no badges or
+  extra text; the caption carries the reward and timer). The ribbons and tints are random, so no two cards look alike.
 * If another game (WordSeek, Jumble, Word Chain, Number Drop, ...) is already running in a chat, the drop waits for it.
   Groups with games switched off are skipped.
 * **No new tables and no migrations.** Round state and word history live in memory; the only database write is the

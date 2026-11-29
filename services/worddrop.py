@@ -180,7 +180,7 @@ async def start_round(bot: Bot, chat_id: int) -> Round | None:
     started = time.time()
     r = Round(chat_id, word, round_no, 0, started, started + ROUND_MIN * 60)
     try:
-        image = await asyncio.to_thread(IMG.render, word, round_no, REWARD, INTERVAL_H)
+        image = await asyncio.to_thread(IMG.render, word)
         r.message_id = await _send_photo(bot, chat_id, image, caption_drop(r))
     except TelegramForbiddenError:
         log.info("word drop skipped: bot cannot write in chat %s", chat_id)

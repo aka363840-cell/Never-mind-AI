@@ -59,13 +59,14 @@ def test_captions_are_english_and_show_the_prize():
     assert "OCEAN" in over and "Time's up" in over
 
 
-def test_picture_is_a_1080x1350_jpeg_and_changes_with_the_seed():
+def test_picture_is_a_small_landscape_jpeg_and_changes_with_the_seed():
     pytest.importorskip("PIL")
-    one = IMG.render("ocean", 4, 100, 2, rng=random.Random(1))
-    two = IMG.render("ocean", 4, 100, 2, rng=random.Random(2))
-    assert one.startswith(b"\xff\xd8") and len(one) > 50_000
+    one = IMG.render("ocean", rng=random.Random(1))
+    two = IMG.render("ocean", rng=random.Random(2))
+    assert one.startswith(b"\xff\xd8") and len(one) > 20_000
     assert one != two
     from PIL import Image
     with Image.open(io.BytesIO(one)) as im:
         assert im.size == (IMG.W, IMG.H)
+        assert im.size == (960, 540)
         assert im.format == "JPEG"
