@@ -116,6 +116,9 @@ def running(chat_id: int) -> str | None:
         return "Word Chain"
     if chat_id in _ch.GAMES:
         return "Charades"
+    from services import numdrop as _nd
+    if chat_id in _nd.GAMES:
+        return "Number Drop"
     g = _speed.GAMES.get(chat_id)
     if g is not None:
         return "Fastest Tap" if g.kind == "tap" else "Crash Count"

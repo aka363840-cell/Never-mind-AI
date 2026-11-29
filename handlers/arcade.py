@@ -15,6 +15,7 @@ from sqlalchemy import select
 from database.models import User
 from database.session import db
 from game.rules import R
+from handlers import numdrop as numdrop_h
 from handlers import speedgames as speed_h              # ⚡ /tap · 💥 /crash live in their own module; its router is attached below
 from keyboards.menus import back, kb
 from services import arcade, economy
@@ -26,6 +27,7 @@ from utils.targets import resolve_target
 from utils.telegram import safe_answer, safe_edit
 
 router = Router()
+router.include_router(numdrop_h.router)     # 🎯 /numdrop · /g <number> (+ /endgame while it runs)
 router.include_router(speed_h.router)      # ⚡ /tap /jointap · 💥 /crash /joincrash · /endgame while a speed game runs
 DIV = "┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈"
 
@@ -45,6 +47,7 @@ def _gid() -> str:
 
 # =============================================================== group word & party games (info cards from the hub)
 GAME_INFO = {
+    "nd": "🎯 <b>Number Drop</b> (groups, win 💎)\nI pick a secret number from 100 to 999. Everybody guesses with /g 250 - 10 guesses each, the range shrinks. First to find it wins (max 5 wins a day).\n/numdrop · /g &lt;number&gt; · /endgame",
     "ws": "🔎 <b>WordSeek</b> (groups &amp; DM)\nA hidden word, everybody guesses by typing. 🟩 right place · 🟨 wrong place · 🟥 not in the word.\n"
           "/new (5 letters) · /new4 · /new5 · /new6 · /endgame · /wlb leaderboard · /myscore · /wordhelp",
     "wl": "🔠 <b>Wordly</b> (word scramble)\nUse the 8 given letters to make as many words as you can in 2 minutes - first to type a word gets it.\n/wordly or /wl · /endgame",
@@ -87,6 +90,7 @@ async def hub(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             "🐙 /jumble (/jum) · /jskip · /jlb · /jstats — unscramble words\n"
             "🎭 /charades (/describe) — describe it, the host rotates\n"
             "👑 /uno · /ludo · /chess — premium tables in the Mini App, invite by link\n"
+            "🎯 /numdrop — guess the secret number with /g 250 · first to find it wins 💎\n"
             "⚡ /tap <i>amount</i> — best-of-3 reflex battle (<code>/tap free</code> to practice) · /taptop\n"
             "💥 /crash <i>amount</i> — best-of-3 word-picture count battle (<code>/crash free</code>) · /crashtop\n"
             "⭕ /ttt <i>[reply/@user]</i> — tic-tac-toe with a friend\n"
@@ -98,7 +102,8 @@ async def hub(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             [B(text="🔐 Hack", callback_data="ar:hk"), B(text="⛓ Word Chain", callback_data="ar:wc")],
             [B(text="🐙 Jumble", callback_data="ar:jm"), B(text="🎭 Charades", callback_data="ar:ch")],
             [B(text="⚡ Fastest Tap", callback_data="ar:tap"), B(text="💥 Crash Count", callback_data="ar:cr")],
-            [B(text="⭕ Tic-Tac-Toe", callback_data="ar:ttt"), B(text="🤔 Would you rather", callback_data="ar:wy")],
+            [B(text="🎯 Number Drop", callback_data="ar:nd"), B(text="⭕ Tic-Tac-Toe", callback_data="ar:ttt")],
+            [B(text="🤔 Would you rather", callback_data="ar:wy")],
             [B(text="👑 UNO · Ludo · Chess", callback_data="ar:pg"), B(text="🍆 Dick game", callback_data="ar:dk")],
             [B(text="🎟 Solo & daily fun ➡️", callback_data="ar:solo")],
             [B(text="🎮 Ella Gaming (free games app)", callback_data="ella:app")],
