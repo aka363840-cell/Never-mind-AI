@@ -87,6 +87,8 @@ def build_dispatcher(ai=None) -> Dispatcher:
     for obs in (dp.message, dp.callback_query):          # ErrorMiddleware first => outermost
         obs.middleware(ErrorMiddleware())
         obs.middleware(CoreMiddleware())
+    from handlers import ai_react as _ai_react
+    dp.message.middleware(_ai_react.AiReactMiddleware())     # Ella's selective emoji reactions (never blocks)
     mod_head = mod_tail = None                       # moderation: separate module; if it fails to load the bot simply runs without it
     try:
         import moderation

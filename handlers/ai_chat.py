@@ -468,7 +468,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
     if ai is None:
         await m.reply("🦋 Chat isn't configured right now, but all game commands work!")
         return
-    if not sticker and await _owner_command(m, ai, text):   # owner's orders (ban, give, mute ...) – nobody else gets this path
+    if not sticker and image is None and not text.startswith("[") and await _owner_command(m, ai, text):   # owner's orders (ban, give, mute ...) – nobody else gets this path
         return
     if await _cooldown_blocked(m):
         return
@@ -670,3 +670,75 @@ async def sticker_chat(m: Message, bot: Bot, ai: ChatService | None, group=None)
     note = f"[sticker: emoji {st.emoji or 'none'}; pack {st.set_name or 'unknown'}; {kind}] React to this sticker."
     image, mime = (None, "image/webp") if ai is None else await _sticker_image(bot, st)
     await _talk(m, bot, ai, note, image, mime, sticker=True)
+
+
+# ---------------------------------------------------------------- photos, GIFs, videos, files
+MAX_IMAGE_BYTES = 1_500_000
+
+
+async def _download(bot: Bot, file_id: str, limit: int = MAX_IMAGE_BYTES) -> bytes | None:
+    try:
+        buf = BytesIO()
+        await bot.download(file_id, destination=buf)
+        data = buf.getvalue()
+    except Exception:
+        log.warning("could not download media", exc_info=True)
+        return None
+    return data if data and len(data) <= limit else None
+
+
+def _mime_of(data: bytes) -> str:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg"
+
+
+async def _media_image(bot: Bot, m: Message) -> tuple[bytes | None, str]:
+    """(picture bytes, human description). Photos are read whole; GIFs / videos / video notes only through their still thumbnail."""
+    if m.photo:
+        sizes = sorted(m.photo, key=lambda p: p.file_size or 0)
+        best = next((p for p in reversed(sizes) if (p.file_size or 0) <= MAX_IMAGE_BYTES), sizes[0])
+        return await _download(bot, best.file_id), "photo"
+    for attr, label in (("animation", "GIF"), ("video", "video"), ("video_note", "round video message")):
+        v = getattr(m, attr)
+        if v:
+            dur = f", {v.duration}s long" if getattr(v, "duration", None) else ""
+            thumb = v.thumbnail.file_id if v.thumbnail else None
+            img = await _download(bot, thumb) if thumb else None
+            return img, f"{label}{dur} (only one still frame can be seen, not the motion or sound)"
+    d = m.document
+    if d:
+        name = d.file_name or "file"
+        if (d.mime_type or "").startswith("image/") and (d.file_size or 0) <= MAX_IMAGE_BYTES:
+            return await _download(bot, d.file_id), f"image file '{name}'"
+        return None, f"file '{name}' ({d.mime_type or 'unknown type'}); its content can't be read"
+    return None, "media"
+
+
+def _caption_addressed(m: Message, me) -> tuple[bool, str]:
+    from types import SimpleNamespace
+    return addressed(SimpleNamespace(text=m.caption, entities=m.caption_entities, reply_to_message=m.reply_to_message), me)
+
+
+@router.message(F.photo | F.animation | F.video | F.video_note | F.document)
+async def media_chat(m: Message, bot: Bot, ai: ChatService | None, group=None):
+    """Ella looks at a picture / GIF / video / image file sent TO HER (a reply to her message, or her @name / name in the caption)
+    and answers about it. Anything not meant for her is ignored."""
+    if m.chat.type == "private" or not m.from_user:
+        return
+    if group is not None and not group.ai_enabled:
+        return
+    me = await bot.me()
+    hit, caption = _caption_addressed(m, me)
+    if not hit:
+        return
+    image, what = await _media_image(bot, m)
+    who = m.from_user.first_name or "someone"
+    note = (f"[{who} sent a {what}." + (" Caption: " + caption if caption else " No caption.") +
+            " Look at it carefully and answer like a friend: say what is in it, react naturally, and if there is a question or a request "
+            "in the caption, answer exactly that. If you cannot see it, say so honestly instead of guessing.]")
+    if image is None and what.startswith(("photo", "image")):
+        note += " [The picture could not be loaded.]"
+    await _talk(m, bot, ai, note, image, _mime_of(image) if image else "image/jpeg")

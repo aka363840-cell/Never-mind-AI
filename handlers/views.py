@@ -615,6 +615,8 @@ def ai_info() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n🤖 <b>Chat with {esc(brand.name())}</b>\n\nAI chat works in <b>groups</b>: tag me, reply to my message or say my name, in any language — I reply in the language you use. "
             "If you chat too fast I take a 2-minute break.\n\n"
             "🎙 <b>Voice:</b> /voices lets you pick my voice, then <code>/v your message</code> makes me answer with a voice message (10 per hour).\n📝 Reply to a voice message with <code>/vtext</code> and I write out what was said (10 per hour).\n\n"
+            "🖼 <b>Pictures:</b> send me a photo, GIF, video or sticker (reply to me, or tag me in the caption) and I look at it and answer. For GIFs and videos I can only see one still frame.\n"
+            "😊 I also react with an emoji to some messages (thanks, laughs, congrats…) — only where it fits, never to everything.\n\n"
             "<i>Chatting is just for fun: it never earns diamonds or affects the game.</i>"), kb([
                 [B(text="🧹 Clear my chat history", callback_data="ai:clear")], back()])
 
