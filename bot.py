@@ -69,11 +69,12 @@ async def housekeeping_loop() -> None:
 
 
 def build_dispatcher(ai=None) -> Dispatcher:
-    from handlers import admin, ai_chat, casino, clan, combat, economy, events as events_h, fun, pets as pets_h, rank, shop as shop_h, market as market_h, season as season_h, birthday as birthday_h, giveaway as giveaway_h, start, welcome, extras as extras_h, life as life_h, realm as realm_h, family as family_h, arcade as arcade_h, romance as romance_h, waifu as waifu_h, afk as afk_h, consent as consent_h, whisper as whisper_h, tagall as tagall_h, members as members_h, quote as quote_h, wordseek as wordseek_h, wordgames as wordgames_h, wordchain as wordchain_h, charades as charades_h, jumble as jumble_h, dick as dick_h, ella_app as ella_app_h, premium_games as premium_h, academy_routers
+    from handlers import admin, ai_chat, casino, clan, combat, economy, events as events_h, fun, pets as pets_h, rank, shop as shop_h, market as market_h, season as season_h, birthday as birthday_h, giveaway as giveaway_h, start, welcome, extras as extras_h, life as life_h, realm as realm_h, family as family_h, arcade as arcade_h, romance as romance_h, waifu as waifu_h, afk as afk_h, consent as consent_h, whisper as whisper_h, tagall as tagall_h, members as members_h, quote as quote_h, wordseek as wordseek_h, wordgames as wordgames_h, wordchain as wordchain_h, charades as charades_h, jumble as jumble_h, dick as dick_h, ella_app as ella_app_h, premium_games as premium_h, worddrop as worddrop_h, academy_routers
     dp = Dispatcher()
     dp.workflow_data["ai"] = ai
     from services.academy_seen import GroupSeenMiddleware      # Academy Part 6: notes group activity (one write per group per 6 h)
     dp.update.outer_middleware(GroupSeenMiddleware())
+    dp.message.outer_middleware(worddrop_h.WordDropMiddleware())      # auto Word Drop: first exact answer wins diamonds
     dp.message.outer_middleware(tagall_h.AtAllMiddleware())     # '@all text' typed as a normal message
     dp.message.outer_middleware(charades_h.CharadesMiddleware())      # Charades guesses typed as normal messages
     dp.message.outer_middleware(wordchain_h.WordChainMiddleware())    # the current Word Chain player's one-word message = their move
@@ -263,6 +264,11 @@ async def main() -> None:
         tasks.append(asyncio.create_task(_members.scan_loop(bot)))          # finds everyone in every group, no commands needed
     except Exception:
         log.exception("could not start the member scan loop")
+    try:
+        from services import worddrop as _worddrop
+        tasks.append(asyncio.create_task(_worddrop.loop(bot)))               # automatic word picture every 2 hours, no commands
+    except Exception:
+        log.exception("could not start the Word Drop loop")
     if ai is not None:
         tasks.append(asyncio.create_task(_ai_selftest()))
     try:

@@ -182,6 +182,28 @@ Logic: `services/gifting.py` (gifts, bonds, letters) and `services/couplelife.py
 
 Everything needs a marriage or an accepted `/family` relation (nobody can target themselves). New tables (created automatically at start-up): `bonds`, `bond_daily`, `honeymoons`, `love_streaks`.
 
+## 💎 Word Drop (automatic, no commands)
+Every **2 hours** the bot posts a stylish word picture in every group. The first person to type that word in the chat
+wins **100 💎** straight into their wallet, and the picture caption updates with the winner and the answer.
+There are no commands to remember and nothing to configure per group.
+
+* One round is open for **20 minutes**. If nobody solves it, the caption reveals the word and the next drop comes at the
+  normal 2-hour mark.
+* Words come from a pool of ~2,800 common English words (5-9 letters). Each chat remembers its last 1,500 words, so the
+  same word does not come back for months.
+* Every picture is generated fresh with a random palette, background pattern and decoration, so no two cards look alike.
+* If another game (WordSeek, Jumble, Word Chain, Number Drop, ...) is already running in a chat, the drop waits for it.
+  Groups with games switched off are skipped.
+* **No new tables and no migrations.** Round state and word history live in memory; the only database write is the
+  normal diamond payout through `economy.apply()` (ledger kind `worddrop_win`), so `/backupdb` covers it.
+* A restart loses the round that was running and the in-memory word history; the 2-hour schedule is kept in the KV layer
+  when Redis is configured.
+
+Tuning in `.env` (all optional): `WORDPDROP_ENABLED=1`, `WORDPDROP_INTERVAL_H=2`, `WORDPDROP_ROUND_MIN=20`,
+`WORDPDROP_REWARD=100`, `WORDPDROP_START_DELAY_S=90`. Code: `game/worddrop.py` (rules/pool),
+`game/worddrop_img.py` (picture), `services/worddrop.py` (rounds, schedule, payout), `handlers/worddrop.py` (guess
+catcher). Tests: `pytest tests/test_worddrop_pure.py`.
+
 ## 🕹 Arcade & Social (new)
 Plain commands + inline buttons (no web app). Open the hub with `/arcade` (also a button on the main menu).
 
