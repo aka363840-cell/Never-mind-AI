@@ -145,14 +145,20 @@ async def birthday_loop(bot) -> None:
         await asyncio.sleep(3600)
 
 
-async def upcoming(chat_id: int, now: datetime | None = None, days: int = 30, limit: int = 15) -> list[tuple[int, str, str, int]]:
-    """Birthdays of people the bot has seen in this group: [(uid, name, 'MM-DD', days_left)] soonest first (0 = today)."""
+async def upcoming(chat_id: int | None, now: datetime | None = None, days: int = 30, limit: int = 15) -> list[tuple[int, str, str, int]]:
+    """Birthdays (chat_id=None: everyone who set one; else people the bot has seen in that group): [(uid, name, 'MM-DD', days_left)] soonest first (0 = today)."""
     now = now or datetime.now(IST)
     async with db.tx() as s:
-        ids = list((await s.execute(select(GroupMember.user_id).where(GroupMember.chat_id == chat_id))).scalars())
+        if chat_id is None:                           # everyone who has set a birthday, in any group
+            rows = (await s.execute(select(AppState.key, AppState.value).where(AppState.key.like("bday:%")))).all()
+            ids = [int(k.split(":", 1)[1]) for k, _ in rows]
+        else:
+            ids = list((await s.execute(select(GroupMember.user_id).where(GroupMember.chat_id == chat_id))).scalars())
+            if not ids:
+                return []
+            rows = (await s.execute(select(AppState.key, AppState.value).where(AppState.key.in_([f"bday:{i}" for i in ids])))).all()
         if not ids:
             return []
-        rows = (await s.execute(select(AppState.key, AppState.value).where(AppState.key.in_([f"bday:{i}" for i in ids])))).all()
         names = {u.id: (u.first_name or "Player") for u in (await s.execute(select(User).where(User.id.in_(ids)))).scalars()}
     today, out = now.date(), []
     for k, md in rows:

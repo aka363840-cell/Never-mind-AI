@@ -1,6 +1,6 @@
-from aiogram import Router
+from aiogram import F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from database.models import User
 from services import birthdays as B
@@ -27,20 +27,37 @@ async def birthday_cmd(m: Message, command: CommandObject, db_user: User):
     await m.reply(f"🎂 Saved: <b>{B.pretty(md)}</b>. See you then! 🥳")
 
 
-@router.message(Command("birthdays", "bdays"))
-async def birthdays_cmd(m: Message):
-    if m.chat.type == "private":
-        raise GameError("🎂 Use /birthdays in a group — I list the birthdays of its members. Set yours with /birthday DD-MM.")
+async def _bd_page(chat_id: int, scope: str):
+    from aiogram.types import InlineKeyboardButton as Btn, InlineKeyboardMarkup
     from utils.fmt import esc
-    rows = await B.upcoming(m.chat.id, days=366, limit=40)
+    here = scope == "gc"
+    rows = await B.upcoming(chat_id if here else None, days=366, limit=40)
+    lines = [f"🎂 <b>Birthdays — {'this group' if here else 'everyone'}</b> <i>(next first)</i>\n"]
     if not rows:
-        return await m.reply("🎂 I don't know anyone's birthday in this group yet.\nEveryone can add theirs: <code>/birthday DD-MM</code>")
-    lines = ["🎂 <b>Birthdays in this group</b> <i>(next first)</i>\n"]
+        lines.append("Nobody has set a birthday yet.")
     for uid, name, md, left in rows:
         when = "🎉 <b>TODAY!</b>" if left == 0 else ("tomorrow" if left == 1 else f"in {left} days")
         lines.append(f"• {esc(name)} — {B.pretty(md)} ({when})")
-    lines.append("\nWish someone: reply with <code>/wish</code>")
-    await m.reply("\n".join(lines))
+    lines.append("\n➕ Add yours: <code>/birthday DD-MM</code> (e.g. /birthday 25-12)\n🎁 Wish someone: reply to them with <code>/wish</code>")
+    other = Btn(text="🎂 Everyone" if here else "👥 This group only", callback_data="bd:all" if here else "bd:gc")
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=[[other]])
+
+
+@router.message(Command("birthdays", "bdays"))
+async def birthdays_cmd(m: Message):
+    if m.chat.type == "private":
+        text, markup = await _bd_page(m.chat.id, "all")
+        return await m.reply(text)
+    text, markup = await _bd_page(m.chat.id, "all")
+    await m.reply(text, reply_markup=markup)
+
+
+@router.callback_query(F.data.in_({"bd:all", "bd:gc"}))
+async def birthdays_cb(cb: CallbackQuery):
+    from utils.telegram import safe_answer, safe_edit
+    text, markup = await _bd_page(cb.message.chat.id, cb.data.split(":")[1])
+    await safe_edit(cb, text, markup)
+    await safe_answer(cb)
 
 
 @router.message(Command("wish"))

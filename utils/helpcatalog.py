@@ -142,7 +142,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('dicktop', '🍆 Dick leaderboard: this group first, button for overall - names are clickable'),
     ('missions', '📜 Missions & achievements'),
     ('birthday', '🎂 Set your birthday (gift + wishes every year)'),
-    ('birthdays', '🎂 Upcoming birthdays in this group'),
+    ('birthdays', '🎂 Everyone\'s birthdays (button: this group only)'),
     ('wish', '🎁 Wish someone a happy birthday (reply)'),
     ('season', '🏆 Weekly & monthly Top Earners prizes'),
     ('ask', '{emoji} Ask {name} anything (groups only)'),
