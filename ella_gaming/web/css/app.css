@@ -157,6 +157,21 @@ h1,h2,h3{font-family:var(--display);margin:0;letter-spacing:-.015em;font-weight:
 .p-stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;touch-action:none}
 .p-cover{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;background:radial-gradient(100% 70% at 50% 30%,#2a1738,#07040b)}
 .p-cover p{margin:0;color:var(--muted);max-width:300px}
+.p-cover{transition:opacity .45s ease}.p-cover.out{opacity:0;pointer-events:none}
+.p-cover .pc-bg{position:absolute;inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(26px) saturate(1.25);opacity:.55;transform:scale(1.05)}
+.p-cover .pc-veil{position:absolute;inset:0;background:radial-gradient(90% 60% at 50% 35%,rgba(42,23,56,.55),rgba(7,4,11,.92))}
+.pc-card{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:320px}
+.pc-mark{position:relative;width:92px;height:92px;display:grid;place-items:center}
+.pc-mark .spinner{position:absolute;inset:0;width:92px;height:92px;border-width:3px}
+.pc-mark img{width:54px;height:54px;filter:drop-shadow(0 6px 18px rgba(255,143,177,.55));animation:pcpulse 2.2s ease-in-out infinite}
+.pc-name{margin:6px 0 0;font-family:var(--display);font-style:italic;font-weight:600;font-size:26px;line-height:1.15;letter-spacing:.2px;text-wrap:balance}
+.pc-bar{width:180px;height:4px;border-radius:4px;background:rgba(255,226,240,.12);overflow:hidden}
+.pc-bar i{display:block;height:100%;width:40%;border-radius:4px;background:linear-gradient(90deg,var(--rose),var(--lilac));animation:pcbar 1.4s ease-in-out infinite}
+.p-cover .pc-line{font-size:13px;color:var(--muted);letter-spacing:.3px}
+.pc-brand{margin-top:10px;font-family:var(--display);font-size:15px;color:var(--rose);opacity:.9}.pc-brand b{font-weight:700;color:var(--peach)}
+@keyframes pcpulse{50%{transform:scale(1.08)}}
+@keyframes pcbar{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+@media (prefers-reduced-motion:reduce){.pc-mark img,.pc-bar i{animation:none}}
 .p-cover h3{font-size:22px;font-style:italic}
 .p-cover svg.big{width:48px;height:48px;color:var(--danger)}
 .spinner{width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,226,240,.12);border-top-color:var(--rose);border-right-color:var(--lilac);animation:spin .9s linear infinite}

@@ -261,6 +261,7 @@ function openSheet(g) {
 function closeSheet() { if (sheetClose) sheetClose(); }
 
 // ------------------------------------------------------------------ PLAYER
+const MIN_COVER_MS = globalThis.ELLA_MIN_COVER_MS ?? 2200;   // our loading screen stays at least this long
 const LOAD_TIMEOUT_MS = globalThis.ELLA_LOAD_TIMEOUT_MS || 25000, PING_MS = globalThis.ELLA_PING_MS || 45000;   // overridable only for tests
 function openPlayer(g) {
   const P = { sid: null, iframe: null, timer: null, hb: null, closed: false, fs: false };
@@ -278,7 +279,16 @@ function openPlayer(g) {
   if (tg.canFullscreen() || el.requestFullscreen || stage.requestFullscreen) fsBtn.hidden = false;
 
   function showCover(kind, msg) {
-    if (kind === "loading") cover.replaceChildren(h("div", { class: "spinner" }), h("p", {}, `Loading ${g.name}...`));
+    cover.classList.remove("out");
+    if (kind === "loading") {
+      const bg = g.thumbnail ? h("img", { class: "pc-bg", src: g.thumbnail, alt: "", referrerpolicy: "no-referrer" }) : null;
+      cover.replaceChildren(...[bg, h("div", { class: "pc-veil" }),
+        h("div", { class: "pc-card" },
+          h("div", { class: "pc-mark" }, h("div", { class: "spinner" }), h("img", { src: "assets/logo.svg", alt: "" })),
+          h("h2", { class: "pc-name" }, g.name),
+          h("div", { class: "pc-bar" }, h("i", {})),
+          h("p", { class: "pc-line" }, "Getting your game ready"),
+          h("div", { class: "pc-brand" }, "Ella ", h("b", {}, "Gaming"), " ♡"))].filter(Boolean));
     else cover.replaceChildren(icon("alert", "big"), h("h3", {}, kind === "gone" ? "Game unavailable" : "Couldn't load the game"), h("p", {}, msg),
       h("div", { class: "actions-row" }, kind === "gone" ? null : h("button", { class: "btn", onclick: start }, icon("refresh"), "Try again")),
       h("button", { class: "btn ghost", onclick: close }, "Back to games"));
@@ -288,7 +298,7 @@ function openPlayer(g) {
     if (P.closed) return;
     clearTimeout(P.timer); clearInterval(P.hb); endSession();
     if (P.iframe) { P.iframe.src = "about:blank"; P.iframe.remove(); P.iframe = null; }
-    offline.hidden = true; showCover("loading");
+    offline.hidden = true; showCover("loading"); P.coverAt = Date.now();
     if (!navigator.onLine) { showCover("error", "You're offline. Reconnect and try again."); return; }
     let s;
     try { s = await api.startSession(g.slug, tg.platform); }
@@ -300,7 +310,15 @@ function openPlayer(g) {
       // no allow-popups / allow-top-navigation: a game can neither open pop-ups nor redirect the app
       sandbox: "allow-scripts allow-same-origin allow-pointer-lock allow-forms", referrerpolicy: "strict-origin-when-cross-origin",
     });
-    f.addEventListener("load", () => { if (f !== P.iframe) return; clearTimeout(P.timer); cover.hidden = true; });
+    // keep our own loading screen up for a moment after the game's frame loads (its own splash screen plays inside the frame)
+    const shownAt = P.coverAt || Date.now();
+    f.addEventListener("load", () => {
+      if (f !== P.iframe) return; clearTimeout(P.timer);
+      setTimeout(() => {
+        if (f !== P.iframe || P.closed) return;
+        cover.classList.add("out"); setTimeout(() => { if (f === P.iframe) { cover.hidden = true; cover.classList.remove("out"); } }, 450);
+      }, Math.max(0, MIN_COVER_MS - (Date.now() - shownAt)));
+    });
     P.iframe = f; stage.prepend(f);
     P.timer = setTimeout(() => { if (!cover.hidden) showCover("error", "The game is taking too long to load. Check your connection and try again."); }, LOAD_TIMEOUT_MS);
     P.hb = setInterval(() => { if (P.sid && document.visibilityState === "visible" && navigator.onLine) api.ping(P.sid).catch(() => {}); }, PING_MS);
