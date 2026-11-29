@@ -32,10 +32,10 @@ async def birthdays_cmd(m: Message):
     if m.chat.type == "private":
         raise GameError("🎂 Use /birthdays in a group — I list the birthdays of its members. Set yours with /birthday DD-MM.")
     from utils.fmt import esc
-    rows = await B.upcoming(m.chat.id)
+    rows = await B.upcoming(m.chat.id, days=366, limit=40)
     if not rows:
-        return await m.reply("🎂 No birthdays in the next 30 days that I know of.\nEveryone can add theirs: <code>/birthday DD-MM</code>")
-    lines = ["🎂 <b>Upcoming birthdays</b>\n"]
+        return await m.reply("🎂 I don't know anyone's birthday in this group yet.\nEveryone can add theirs: <code>/birthday DD-MM</code>")
+    lines = ["🎂 <b>Birthdays in this group</b> <i>(next first)</i>\n"]
     for uid, name, md, left in rows:
         when = "🎉 <b>TODAY!</b>" if left == 0 else ("tomorrow" if left == 1 else f"in {left} days")
         lines.append(f"• {esc(name)} — {B.pretty(md)} ({when})")
