@@ -349,9 +349,14 @@ async def _run_purge(ctx: Ctx) -> str:
 confirm.register("purge", Spec(actor_right="delete", bot_right="delete", run=_run_purge))
 
 
-@command("delall", cat="mass", usage="/delall <target>", desc="Delete every recent message (last ~48h that I tracked) of one member (runs at once, no YES/NO)")
+@command("delall", cat="mass", usage="/delall [target]", desc="Delete every recent message (last ~48h that I tracked) of one member (runs at once, no YES/NO). Without a target anyone can wipe their OWN messages; with a reply/@tag it is for admins")
 async def cmd_delall(m: Message, command: CommandObject, bot: Bot):
-    r = await prepare(m, command, bot, right="delete", target=True, allow_self=True, allow_admin_target=True)   # deleting messages is fine for yourself and other admins too
+    if not m.reply_to_message and not (command.args or "").strip():
+        # plain "/delall": ANY member wipes their OWN recent messages (needs no admin rights; only the bot needs the delete right)
+        r = await prepare(m, command, bot, right=None, bot_right="delete", need_actor_admin=False)
+        r.target = m.from_user.id
+    else:                                                                                                      # "/delall @user" or reply: admins only
+        r = await prepare(m, command, bot, right="delete", target=True, allow_self=True, allow_admin_target=True)   # deleting messages is fine for yourself and other admins too
     msgs = await store.recent_msgs(r.chat_id, user_id=r.target, since=store.now() - 2 * 86400)
     if not msgs:
         raise ModError("ℹ️ I have no recent messages of that member on record (I only keep ~48 hours; Telegram offers no 'delete all by user' call).")
