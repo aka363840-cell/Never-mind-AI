@@ -317,3 +317,17 @@ async def confirm_cb(cb: CallbackQuery, bot: Bot):
         await safe_answer(cb)
         return
     await safe_edit(cb, result); await safe_answer(cb)
+
+
+@router.message(IsAdmin(), Command("abuse"))
+async def abuse_cmd(m: Message, command: CommandObject):
+    """Read-only economy abuse report for staff: biggest earners + repeated transfer pairs (last 24h, or /abuse 6)."""
+    from services import abuse
+    hours = int(command.args) if (command.args or "").strip().isdigit() else 24
+    r = await abuse.report(max(1, min(hours, 168)))
+    lines = [f"🕵️ <b>Economy watch — last {max(1, min(hours, 168))}h</b>", "", "<b>Top earners (activity only)</b>"]
+    lines += [f"<code>{u}</code> {esc(n)} — {num(t)} 💎 in {c} txs" for u, n, t, c in r["earners"]] or ["—"]
+    lines += ["", "<b>Repeated transfers (≥3 to the same account)</b>"]
+    lines += [f"<code>{src}</code> → <code>{dst}</code> · {n}× · {num(t)} 💎" for src, dst, n, t in r["pairs"]] or ["—"]
+    lines.append("\n<i>Look closer with /userinfo &lt;id&gt;; /ban or /botmute if it's abuse.</i>")
+    await m.reply("\n".join(lines))
