@@ -4,7 +4,7 @@ from pathlib import Path
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from aiogram.types import ReactionTypeEmoji, BufferedInputFile, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
 from database.models import AppState, GroupSetting, User
 from database.session import db
@@ -178,6 +178,11 @@ async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> Non
 @router.message(Command("start", "menu"))
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     group = m.chat.type != "private"
+    try:                                                              # every /start (first time or not, DM or group) gets a ⚡ ❤ or 🔥 reaction
+        import random
+        await m.react([ReactionTypeEmoji(emoji=random.choice(("⚡", "❤", "🔥")))])
+    except Exception:
+        log.debug("could not react to /start", exc_info=True)
     payload = (command.args or "").strip().lower()
     if not group and payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
