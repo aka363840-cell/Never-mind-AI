@@ -40,6 +40,23 @@ async def _from_admins(message: Message, username: str) -> int | None:
     return None
 
 
+async def _from_mtproto(username: str) -> int | None:
+    """Last resort: resolve a public @username through MTProto (needs TELEGRAM_API_ID / TELEGRAM_API_HASH on the bot service)."""
+    try:
+        from services import mtproto
+        r = await mtproto.resolve_username(username)
+    except Exception:
+        return None
+    if r is None:
+        return None
+    uid, uname, name = r
+    try:
+        await users.touch(uid, uname, name)
+    except Exception:
+        pass
+    return uid
+
+
 async def resolve_target(message: Message, args: list[str]) -> tuple[int | None, list[str]]:
     """Target by reply > tag (text_mention) > @username > numeric ID. Returns (uid, remaining args)."""
     rep = message.reply_to_message
@@ -52,7 +69,7 @@ async def resolve_target(message: Message, args: list[str]) -> tuple[int | None,
             return ent.user.id, args
     for i, a in enumerate(args):
         if a.startswith("@") and len(a) > 2:
-            uid = await users.find_by_username(a) or await _ask_telegram(message, a) or await _from_admins(message, a)
+            uid = await users.find_by_username(a) or await _ask_telegram(message, a) or await _from_admins(message, a) or await _from_mtproto(a)
             if uid is None:
                 raise GameError(f"🔎 I haven't seen {a} yet. Just <b>reply to any message of theirs</b> with the command and it works right away.")
             return uid, args[:i] + args[i + 1:]

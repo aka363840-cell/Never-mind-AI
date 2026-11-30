@@ -105,3 +105,16 @@ async def sync_group(chat_id: int) -> int:
         await asyncio.sleep(0)
     log.info("mtproto: group %s - %d members, %d new to the roster", chat_id, len(people), new)
     return new
+
+
+async def resolve_username(username: str) -> tuple[int, str | None, str] | None:
+    """Look a public @username up through MTProto (works for people the bot has never seen). -> (id, username, first_name) or None."""
+    c = await _get_client()
+    if c is None:
+        return None
+    try:
+        ent = await asyncio.wait_for(c.get_entity(username.lstrip("@")), 8)
+    except Exception:
+        return None
+    rows = clean([ent]) if getattr(ent, "first_name", None) is not None else []      # only real users, not channels / groups
+    return rows[0] if rows else None

@@ -269,6 +269,13 @@ async def resolve_target(bot: Bot, m: Message, args: list[str]):
                             uid = adm.user.id
                 except Exception:
                     pass
+            if uid is None:                                      # public @username through MTProto (TELEGRAM_API_ID / _HASH set)
+                try:
+                    from services import mtproto
+                    r = await mtproto.resolve_username(a)
+                    uid = r[0] if r else None
+                except Exception:
+                    uid = None
             if uid is None:
                 raise ModError(f"🔎 I haven't seen {esc(a)} in this group. Reply to one of their messages, or use their numeric ID.")
             return uid, args[:i] + args[i + 1:], None
