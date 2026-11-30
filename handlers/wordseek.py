@@ -14,7 +14,7 @@ from config import get_settings
 from game import wordseek as W
 from services import users, wordseek as ws
 from services.errors import GameError
-from utils.fmt import esc, mention, num
+from utils.fmt import esc, num
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -50,6 +50,12 @@ def _intro(n: int) -> str:
     return (f"I picked a hidden <b>{n}-letter word</b>. Everybody can guess: just type a {n}-letter word in the chat.\n"
             "🟩 right letter, right place\n🟨 right letter, wrong place\n🟥 letter is not in the word\n\n"
             f"You have <b>{W.max_guesses(n)}</b> guesses together. The first to find the word wins points! 🏆")
+
+
+def _who(name: str, username: str | None = None) -> str:
+    """A name that never pings: a t.me link opens the profile silently, while a tg://user mention notifies the member."""
+    n = esc(name)
+    return f'<a href="https://t.me/{username}">{n}</a>' if username else n
 
 
 async def _is_admin(bot: Bot, m: Message) -> bool:
@@ -110,7 +116,7 @@ async def new_cb(cb: CallbackQuery, bot: Bot):
     if cur is not None:
         await ws.finish(cur)
     await ws.start(cb.message.chat.id, cb.from_user.id, length)
-    await cb.message.answer(f"🔎 <b>WordSeek</b> - new game started by {mention(cb.from_user.id, cb.from_user.full_name)}!\n\n" + _intro(length))
+    await cb.message.answer(f"🔎 <b>WordSeek</b> - new game started by {_who(cb.from_user.full_name, cb.from_user.username)}!\n\n" + _intro(length))
 
 
 @router.message(Command("endgame", "endseek"))
@@ -124,14 +130,14 @@ async def end_cmd(m: Message, bot: Bot):
     await m.reply(f"🛑 Game ended. The word was <b>{st.word.upper()}</b>.\n\n{_lines(st, SHOW) if st.guesses else ''}".strip(), reply_markup=_again(st))
 
 
-async def _guess(m: Message, bot: Bot, st: ws.State) -> bool:
+async def _guess(m: Message, st: ws.State) -> bool:
     """Handle one guess. True = the message was used as a guess."""
     async with st.lock:
         if await ws.get(st.chat_id) is not st:                 # the game ended while we waited for the lock
             return False
         word, uid, name = m.text.strip().lower(), m.from_user.id, m.from_user.full_name
         if any(g[0] == word for g in st.guesses):
-            await m.reply(f"⚠️ <code>{word.upper()}</code> was already guessed.")
+            await m.answer(f"⚠️ <code>{word.upper()}</code> was already guessed.")
             return True
         if m.chat.type != "private":
             try:
@@ -139,23 +145,16 @@ async def _guess(m: Message, bot: Bot, st: ws.State) -> bool:
             except Exception:
                 pass
         await ws.add_guess(st, word, uid, name)
-        old = st.board_msg
         if word == st.word:
             await users.touch(uid, m.from_user.username, name)
             pts = await ws.finish(st, (uid, name))
-            msg = await m.reply(f"🎉 <b>{mention(uid, name)}</b> found the word <b>{word.upper()}</b> in <b>{len(st.guesses)}</b> guesses!\n"
-                                f"⭐ <b>+{pts}</b> points\n\n{_lines(st)}", reply_markup=_again(st))
+            await m.answer(f"🎉 <b>{_who(name, m.from_user.username)}</b> found the word <b>{word.upper()}</b> in <b>{len(st.guesses)}</b> guesses!\n"
+                           f"⭐ <b>+{pts}</b> points\n\n{_lines(st)}", reply_markup=_again(st))
         elif len(st.guesses) >= W.max_guesses(len(st.word)):
             await ws.finish(st)
-            msg = await m.reply(f"💀 Out of guesses! The word was <b>{st.word.upper()}</b>.\n\n{_lines(st, SHOW)}", reply_markup=_again(st))
+            await m.answer(f"💀 Out of guesses! The word was <b>{st.word.upper()}</b>.\n\n{_lines(st, SHOW)}", reply_markup=_again(st))
         else:
-            msg = await m.reply(_board(st))
-            st.board_msg = msg.message_id
-        if old:
-            try:
-                await bot.delete_message(m.chat.id, old)       # keep the chat tidy: only the newest board stays
-            except Exception:
-                pass
+            await m.answer(_board(st))
         return True
 
 
@@ -166,7 +165,7 @@ class WordSeekMiddleware(BaseMiddleware):
         try:
             if isinstance(event, Message) and event.text and event.from_user and not event.from_user.is_bot and W.is_candidate(event.text):
                 st = await ws.get(event.chat.id)
-                if st is not None and len(event.text.strip()) == len(st.word) and W.is_valid(event.text) and await _guess(event, data["bot"], st):
+                if st is not None and len(event.text.strip()) == len(st.word) and W.is_valid(event.text) and await _guess(event, st):
                     return None
         except Exception:
             log.exception("wordseek guess failed")

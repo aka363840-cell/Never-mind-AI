@@ -23,7 +23,6 @@ class State:
     guesses: list[list] = field(default_factory=list)      # [word, uid, name]
     started_by: int = 0
     updated: float = 0.0
-    board_msg: int | None = None                            # last board message (deleted when the next one is sent)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
