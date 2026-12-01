@@ -273,7 +273,8 @@ async def _delete_later(msg: Message, delay: int = STICKER_REPLY_TTL_S) -> None:
 
 async def _send(m: Message, text: str, *, expire: bool = False, **kw) -> None:
     sent = await m.reply(text, **kw)
-    await react_random(sent)
+    if m.chat.type in ("group", "supergroup"):              # group chats only: react on Ella's own message
+        await react_random(sent)
     if expire:
         t = asyncio.create_task(_delete_later(sent))
         _bg.add(t)
