@@ -271,10 +271,8 @@ async def _delete_later(msg: Message, delay: int = STICKER_REPLY_TTL_S) -> None:
         pass
 
 
-async def _send(m: Message, text: str, *, expire: bool = False, react: bool = False, **kw) -> None:
+async def _send(m: Message, text: str, *, expire: bool = False, **kw) -> None:
     sent = await m.reply(text, **kw)
-    if react:
-        await react_random(sent)                     # random ⚡/❤/🔥 on Ella's own reply message
     if expire:
         t = asyncio.create_task(_delete_later(sent))
         _bg.add(t)
@@ -460,6 +458,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
             await m.reply("💬 AI chat works only in <b>groups</b>. Add me to your group, then tag me, reply to me or say my name!\n"
                           "All game commands work here too. 🦋")
         return
+    await react_random(m)                           # group: random ⚡/❤/🔥 on the user's own message that called Ella
     if not text:
         await m.reply("Yes? 🦋")
         return
@@ -508,7 +507,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         answer = f"{note}\n\n{answer}"
     for part in split_text(answer):
         part, ents = _with_tags(part, cands)
-        await _send(m, part, parse_mode=None, react=True, **({"entities": ents} if ents else {}))   # model output is untrusted: plain text + only our own mention entities
+        await _send(m, part, parse_mode=None, **({"entities": ents} if ents else {}))   # model output is untrusted: plain text + only our own mention entities
 
 
 @router.message(Command("ask", "chat", "bot"))
