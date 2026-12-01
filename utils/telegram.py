@@ -2,14 +2,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import re
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, ReactionTypeEmoji
 
 log = logging.getLogger(__name__)
 _TAG = re.compile(r"<[^>]+>")
+RANDOM_REACTIONS = ("⚡", "❤", "🔥")
+
+
+async def react_random(msg: Message) -> None:
+    """Put a random ⚡/❤/🔥 reaction on one of Ella's own messages. Never raises (reactions are optional)."""
+    try:
+        await msg.react([ReactionTypeEmoji(emoji=random.choice(RANDOM_REACTIONS))])
+    except Exception:
+        log.debug("could not react", exc_info=True)
 
 
 def strip_html(t: str) -> str:

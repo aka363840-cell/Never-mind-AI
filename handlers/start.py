@@ -4,7 +4,7 @@ from pathlib import Path
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject
-from aiogram.types import ReactionTypeEmoji, BufferedInputFile, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
 from database.models import AppState, GroupSetting, User
 from database.session import db
@@ -13,7 +13,7 @@ from handlers import views
 from keyboards.menus import back, kb
 from utils import brand
 from services.errors import GameError
-from utils.telegram import safe_answer, safe_edit
+from utils.telegram import react_random, safe_answer, safe_edit
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -94,23 +94,22 @@ VIDEO_PATH = Path(__file__).resolve().parent.parent / "assets" / "start_intro.mp
 _VIDEO_FID_KEY = "start_video_fid"
 
 
-async def _intro_video(m: Message, caption: str | None = None, markup=None) -> bool:
+async def _intro_video(m: Message, caption: str | None = None, markup=None) -> Message | None:
     """The /start intro video. Uploaded to Telegram only ONCE ever: the resulting file_id is cached in app_state
     (-> included in every database backup) and reused for every later /start by every user - instant delivery,
     no re-upload, no quality loss. If the cached id ever goes stale, we silently re-upload and re-cache it.
-    Never raises: a video problem must never block the rest of /start."""
+    Returns the sent message (so the caller can react to it), or None when there is no video. Never raises."""
     try:
         async with db.tx() as s:
             row = await s.get(AppState, _VIDEO_FID_KEY)
             fid = row.value if row else None
         if fid:
             try:
-                await m.answer_video(fid, supports_streaming=True, caption=caption, reply_markup=markup)
-                return True
+                return await m.answer_video(fid, supports_streaming=True, caption=caption, reply_markup=markup)
             except TelegramBadRequest:
                 fid = None            # stale/invalid cached id - fall through and re-upload below
         if not VIDEO_PATH.exists():
-            return False
+            return None
         sent = await m.answer_video(FSInputFile(VIDEO_PATH), supports_streaming=True, caption=caption, reply_markup=markup)
         new_fid = sent.video.file_id if sent.video else None
         if new_fid:
@@ -120,10 +119,10 @@ async def _intro_video(m: Message, caption: str | None = None, markup=None) -> b
                     row.value = new_fid
                 else:
                     s.add(AppState(key=_VIDEO_FID_KEY, value=new_fid))
-        return True
+        return sent
     except Exception:
         log.exception("intro video failed - continuing without it")
-        return False
+        return None
 
 
 @router.message(Command("rules", "rule", "guide"))
@@ -171,22 +170,19 @@ async def _contacts(bot: Bot) -> list[tuple[str, str]]:
 
 async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> None:
     text, markup = await views.welcome(first_name, group, None if group else await _contacts(bot))
-    if not await _intro_video(m, text, markup):               # video + short caption in ONE message
-        await m.answer(text, reply_markup=markup)             # no video available: plain text
+    sent = await _intro_video(m, text, markup)                # video + short caption in ONE message
+    if sent is None:
+        sent = await m.answer(text, reply_markup=markup)      # no video available: plain text
+    await react_random(sent)                                  # the ⚡ ❤ 🔥 reaction goes on Ella's own message
 
 
 @router.message(Command("start", "menu"))
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     group = m.chat.type != "private"
-    try:                                                              # every /start (first time or not, DM or group) gets a ⚡ ❤ or 🔥 reaction
-        import random
-        await m.react([ReactionTypeEmoji(emoji=random.choice(("⚡", "❤", "🔥")))])
-    except Exception:
-        log.debug("could not react to /start", exc_info=True)
     payload = (command.args or "").strip().lower()
     if not group and payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
-        await m.answer(text, reply_markup=markup)
+        await react_random(await m.answer(text, reply_markup=markup))
         return
     if m.text and m.text.lstrip().lower().startswith(("/start", "/menu")) or group:
         try:
@@ -195,7 +191,7 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
         except Exception:                                            # /start must never fail: fall back to the plain menu
             log.exception("welcome screen failed")
     text, markup = await views.main(db_user.first_name)
-    await m.answer(text, reply_markup=markup)
+    await react_random(await m.answer(text, reply_markup=markup))
 
 
 @router.callback_query(F.data == "gc:home")

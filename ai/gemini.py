@@ -1,4 +1,4 @@
-"""Google Gemini (free tier) via the REST API. Keys come only from GEMINI_API_KEYS / GEMINI_API_KEY (up to 5).
+"""Google Gemini (free tier) via the REST API. Keys come only from GEMINI_API_KEYS / GEMINI_API_KEY (up to 6).
 
 Multi-key rotation: requests are spread round-robin over the keys. When a key hits its quota (429) it is parked
 for a while and the request instantly retries on the next key, so the bot only pauses if ALL keys are exhausted.
@@ -30,7 +30,7 @@ BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _FORBIDDEN = re.compile(r"(pro|ultra|argon|omni|image|banana|veo|imagen|tts|live|embed|robotics|computer|audio|lyria)", re.I)
 _BLOCKED_FINISH = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 _DELAY = re.compile(r"^(\d+(?:\.\d+)?)s$")
-MAX_KEYS = 5
+MAX_KEYS = 6
 BLOCKED_REPLY = "I can't help with that one, sorry! Let's talk about something else 🦋"
 
 
