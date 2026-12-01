@@ -33,7 +33,7 @@ from utils import brand, deck
 from utils.identity import DEVELOPER_ID, classify, dev_reply, leaks_provider, maybe_identity
 from utils.fmt import esc, num
 from utils.targets import resolve_target
-from utils.addressed import addressed
+from utils.addressed import addressed, name_written
 from utils.fmt import dur
 from utils.telegram import react_random, safe_answer, split_text
 
@@ -458,7 +458,8 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
             await m.reply("💬 AI chat works only in <b>groups</b>. Add me to your group, then tag me, reply to me or say my name!\n"
                           "All game commands work here too. 🦋")
         return
-    await react_random(m)                           # group: random ⚡/❤/🔥 on the user's own message that called Ella
+    if name_written(m):                             # only when the user actually writes her name (not reply/@mention)
+        await react_random(m)
     if not text:
         await m.reply("Yes? 🦋")
         return

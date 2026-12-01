@@ -26,6 +26,12 @@ def _name_re() -> re.Pattern | None:
     return _compile(brand.aliases(get_settings().bot_names))
 
 
+def name_written(m: Message) -> bool:
+    """True only when the message text itself contains the bot's name (not a reply, not an @mention)."""
+    rx = _name_re()
+    return bool(rx and rx.search(unicodedata.normalize("NFKC", m.text or "")))
+
+
 def addressed(m: Message, me) -> tuple[bool, str]:
     """(is addressed to the bot, text to send to the AI). Empty text => user only called her name."""
     text = m.text or ""
