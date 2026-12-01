@@ -15,7 +15,7 @@ RANDOM_REACTIONS = ("⚡", "❤", "🔥")
 
 
 async def react_random(msg: Message) -> None:
-    """Put a random ⚡/❤/🔥 reaction on one of Ella's own messages. Never raises (reactions are optional)."""
+    """Put a random ⚡/❤/🔥 reaction on a message. Never raises (reactions are optional)."""
     try:
         await msg.react([ReactionTypeEmoji(emoji=random.choice(RANDOM_REACTIONS))])
     except Exception:

@@ -273,8 +273,6 @@ async def _delete_later(msg: Message, delay: int = STICKER_REPLY_TTL_S) -> None:
 
 async def _send(m: Message, text: str, *, expire: bool = False, **kw) -> None:
     sent = await m.reply(text, **kw)
-    if m.chat.type in ("group", "supergroup"):              # group chats only: react on Ella's own message
-        await react_random(sent)
     if expire:
         t = asyncio.create_task(_delete_later(sent))
         _bg.add(t)
@@ -496,6 +494,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         log.exception("AI failure")
         await _send(m, unavailable())
         return
+    await react_random(m)                              # gc: random ⚡/❤/🔥 on the user's own message when Ella replies
     if leaks_provider(answer):                        # the AI named a company/model as its maker: never send that
         await m.reply(dev_reply("dev", await _dev_tag(bot)))
         return
