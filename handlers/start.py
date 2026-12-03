@@ -172,39 +172,37 @@ async def _contacts(bot: Bot) -> list[tuple[str, str]]:
     return out
 
 
-_FLASH_CACHE: dict[str, list[str]] = {}     # pack name -> sticker file ids, so a later /start does not hit the API again
+_FLASH_PACK = os.getenv("START_STICKER_PACK", "sexypiyush69_79e604_by_SexyPiyush_BOT").strip().lstrip("@")
+_FLASH_FIDS: list[str] = []      # pack stickers' file ids, so a later /start does not hit the API again
 
 
 async def _flash_sticker(m: Message, bot: Bot) -> None:
-    """On /start in the DM: a premium sticker from the built-in emoji packs (keyboards/style.py, same
-    EMOJI_PACKS setting as the button icons) appears for a moment, is deleted, and the start menu opens
-    right after. Pure flair: never raises and never blocks the menu if anything goes wrong.
-    START_STICKER_FLASH_SECS = how long the sticker stays (default 2.5 s; 0 switches the flash off)."""
+    """On /start in the DM: a premium sticker from the sexypiyush69_79e604_by_SexyPiyush_BOT pack appears for a
+    moment, is deleted, and the start menu opens right after. Pure flair: never raises, never blocks the menu.
+    START_STICKER_FLASH_SECS = how long the sticker stays (default 2.5 s; 0 switches the flash off).
+    START_STICKER_PACK = override the pack name (default = sexypiyush69_79e604_by_SexyPiyush_BOT)."""
     try:
-        from keyboards import style
-        names = tuple(n.strip().lstrip("@") for n in os.getenv("EMOJI_PACKS", "").replace(";", ",").split(",") if n.strip()) or style.DEFAULT_PACKS
         try:
             secs = float(os.getenv("START_STICKER_FLASH_SECS", "2.5"))
         except ValueError:
             secs = 2.5
         if secs <= 0:
             return
-        fids: list[str] = []
-        for name in names:                        # first pack that has stickers wins (same order as the button icons)
-            if name in _FLASH_CACHE:
-                fids = _FLASH_CACHE[name]
-                break
+        if not _FLASH_FIDS:                       # fetch once per process; a public set's file ids work for every later /start
             try:
-                pack = await bot.get_sticker_set(name)
-                fids = [st.file_id for st in pack.stickers]
-            except Exception:
-                continue
-            if fids:
-                _FLASH_CACHE[name] = fids
-                break
-        if not fids:
+                pack = await bot.get_sticker_set(_FLASH_PACK)
+            except Exception as e:
+                log.warning("start sticker pack %s not loaded (%s) - /start goes straight to the menu", _FLASH_PACK, e)
+                return
+            _FLASH_FIDS[:] = [st.file_id for st in pack.stickers]
+            log.info("start sticker pack %s ready: %s stickers", _FLASH_PACK, len(_FLASH_FIDS))
+        if not _FLASH_FIDS:
             return
-        sent = await m.answer_sticker(random.choice(fids))
+        try:
+            sent = await m.answer_sticker(random.choice(_FLASH_FIDS))
+        except TelegramBadRequest as e:
+            log.warning("could not send the start sticker (%s)", e)
+            return
         await asyncio.sleep(secs)                 # let the animation play before it vanishes
         try:
             await sent.delete()
