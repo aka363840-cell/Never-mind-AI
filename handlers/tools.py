@@ -85,51 +85,58 @@ async def font_cmd(m: Message, command: CommandObject):
 
 
 # ------------------------------------------------------------------ /stext
-@router.message(Command("stext", "stickertext", "textsticker"))
+@router.message(Command("stext", "stictext", "stickertext", "textsticker"))
 async def stext_cmd(m: Message, bot: Bot, command: CommandObject):
     rep = m.reply_to_message
     st = rep.sticker if rep and rep.sticker else None
     if st is None:
-        await m.reply("🎨 Reply to a sticker with <code>/stext your text</code> (optional: top / middle / bottom).")
+        await m.reply("🎨 Reply to a sticker with <code>/stext your text [black|white] [top|middle|bottom]</code>.")
         return
-    args = (command.args or "").strip()
-    low = args.lower()
-    pos = None
-    for word in ("top", "middle", "bottom", "center"):
-        if low == word or low.endswith(" " + word):
-            pos = "middle" if word == "center" else word
-            args = args[: len(args) - len(word)].strip()
-            break
-    if not args:
-        await m.reply("✍️ Use: <code>/stext your text</code> (reply to a sticker).")
-        return
-    text = args[:100]
-    if pos is None:                                  # short text in the middle, longer text at the bottom
-        pos = "middle" if len(text.split()) <= 2 and len(text) <= 14 else "bottom"
-    fid = st.file_id if not (st.is_animated or st.is_video) else (st.thumbnail.file_id if st.thumbnail else None)
-    if not fid:
-        await m.reply("😕 I couldn't read that sticker.")
+    tokens = (command.args or "").split()
+    pos, color = "top", "black"
+    if tokens and tokens[-1].lower() in ("top", "middle", "bottom", "center"):
+        pos = "middle" if tokens[-1].lower() == "center" else tokens[-1].lower()
+        tokens.pop()
+    if tokens and tokens[-1].lower() in ("black", "white"):
+        color = tokens[-1].lower()
+        tokens.pop()
+    text = " ".join(tokens).strip()[:100]
+    if not text:
+        await m.reply("✍️ Use: <code>/stext your text [black|white] [top|middle|bottom]</code> (reply to a sticker).")
         return
     try:
         buf = BytesIO()
-        await bot.download(fid, destination=buf)
+        await bot.download(st.file_id, destination=buf)
         data = buf.getvalue()
     except Exception:
         log.warning("stext: download failed", exc_info=True)
         await m.reply("⚠️ Couldn't download that sticker. Try again.")
         return
     try:
-        png = S.render(data, text, pos)
+        if st.is_animated:
+            out, name = S.render_tgs(data, text, color, pos), "stext.webm"
+        elif st.is_video:
+            out, name = S.render_webm(data, text, color, pos), "stext.webm"
+        else:
+            out, name = S.to_webp(S.render_image(data, text, color, pos)), "stext.webp"
     except Exception:
         log.exception("stext: render failed")
-        await m.reply("⚠️ Couldn't write on that sticker right now.")
-        return
-    if st.is_animated or st.is_video:                # TGS / WebM can't be edited without a renderer: use the still thumbnail
-        await m.reply_photo(BufferedInputFile(png, "stext.png"))
-        return
-    webp = S.to_webp(png)
-    try:
-        await m.reply_sticker(BufferedInputFile(webp, "stext.webp"))
-    except Exception:
-        log.warning("stext: sticker send failed", exc_info=True)
-        await m.reply_document(BufferedInputFile(webp, "stext.webp"))
+        out = None
+    if out:
+        try:
+            await m.reply_sticker(BufferedInputFile(out, name))
+            return
+        except Exception:
+            log.warning("stext: sticker send failed, sending file", exc_info=True)
+            await m.reply_document(BufferedInputFile(out, name))
+            return
+    if (st.is_animated or st.is_video) and st.thumbnail:      # renderer missing: draw on the still thumbnail
+        try:
+            buf = BytesIO()
+            await bot.download(st.thumbnail.file_id, destination=buf)
+            png = S.render_image(buf.getvalue(), text, color, pos)
+            await m.reply_photo(BufferedInputFile(png, "stext.png"))
+            return
+        except Exception:
+            log.warning("stext: thumbnail fallback failed", exc_info=True)
+    await m.reply("⚠️ Couldn't write on that sticker right now.")

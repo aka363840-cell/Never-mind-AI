@@ -106,7 +106,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('help', '📖 Command guide'),
     ('report', '🚩 Report a message to the admins (reply with /report [reason] or @admin)'),
     ('font', '🔤 Turn plain text into stylish fonts (/font <text>)'),
-    ('stext', '🎨 Write text on a sticker (reply to a sticker: /stext <text> [top|middle|bottom])'),
+    ('stext', '🎨 Write text on a sticker (reply: /stext <text> [black|white] [top|middle|bottom])'),
     ('rules', '📜 Rules: kill, rob, protection, money… with the exact numbers'),
     ('about', 'ℹ️ About this bot'),
     ('profile', '👤 Your profile & stats'),
@@ -350,7 +350,7 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'unfamily': ('removefamily', 'cutoff'),
     'withdraw': ('wd',),
     'wyr': ('wouldyourather',),
-    'stext': ('stickertext', 'textsticker'),
+    'stext': ('stictext', 'stickertext', 'textsticker'),
 }
 
 
