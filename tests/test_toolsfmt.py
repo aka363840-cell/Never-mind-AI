@@ -25,3 +25,10 @@ def test_language_names():
     from utils.langs import resolve
     assert resolve("Hindi") == "hi" and resolve("odia") == "or" and resolve("oriya") == "or" and resolve("pt-br") == "pt"
     assert resolve("xx") is None and resolve("") is None
+
+
+def test_insta_url():
+    from utils.insta import find_url
+    assert find_url("see https://www.instagram.com/reel/Cabc123_x/?igsh=1 ok") == "https://www.instagram.com/reel/Cabc123_x/"
+    assert find_url("https://instagram.com/p/AbC-1/") == "https://instagram.com/p/AbC-1/"
+    assert find_url("https://example.com/reel/x") is None and find_url("") is None

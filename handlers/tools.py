@@ -9,9 +9,14 @@ from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, Message
 
-from services import webtools
+import shutil
+
+from aiogram.types import FSInputFile
+
+from services import insta as insta_svc, webtools
 from utils import stextfmt as S
 from utils import toolsfmt as T
+from utils import insta as insta_u
 from utils.langs import LANGS, resolve
 
 log = logging.getLogger(__name__)
@@ -160,3 +165,23 @@ async def translate_cmd(m: Message, command: CommandObject):
         return await m.reply("❌ I couldn't translate that.")
     text, detected = r
     await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
+
+
+@router.message(Command("insta", "ig"))
+async def insta_cmd(m: Message, command: CommandObject):
+    url = insta_u.find_url(command.args or "") or insta_u.find_url((m.reply_to_message.text or m.reply_to_message.caption or "") if m.reply_to_message else "")
+    if not url:
+        return await m.reply("📥 Send a public Instagram video or reel link:\n<code>/insta https://www.instagram.com/reel/…</code>")
+    wait = await m.reply("⏳ Downloading…")
+    folder = insta_svc.tmpdir()
+    try:
+        path = await insta_svc.fetch(url, folder)
+        await m.reply_video(FSInputFile(path), caption="📥 via Ella")
+        await wait.delete()
+    except insta_svc.InstaError as e:
+        await wait.edit_text("❌ I couldn't download that. The post must be public (Instagram sometimes blocks bots too).\n<i>" + html.escape(str(e))[:160] + "</i>")
+    except Exception:
+        log.exception("insta failed")
+        await wait.edit_text("❌ I couldn't download that. Try again later.")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
