@@ -1,4 +1,7 @@
+import asyncio
 import logging
+import os
+import random
 from pathlib import Path
 
 from aiogram import Bot, F, Router
@@ -169,6 +172,48 @@ async def _contacts(bot: Bot) -> list[tuple[str, str]]:
     return out
 
 
+_FLASH_CACHE: dict[str, list[str]] = {}     # pack name -> sticker file ids, so a later /start does not hit the API again
+
+
+async def _flash_sticker(m: Message, bot: Bot) -> None:
+    """On /start in the DM: a premium sticker from the built-in emoji packs (keyboards/style.py, same
+    EMOJI_PACKS setting as the button icons) appears for a moment, is deleted, and the start menu opens
+    right after. Pure flair: never raises and never blocks the menu if anything goes wrong.
+    START_STICKER_FLASH_SECS = how long the sticker stays (default 2.5 s; 0 switches the flash off)."""
+    try:
+        from keyboards import style
+        names = tuple(n.strip().lstrip("@") for n in os.getenv("EMOJI_PACKS", "").replace(";", ",").split(",") if n.strip()) or style.DEFAULT_PACKS
+        try:
+            secs = float(os.getenv("START_STICKER_FLASH_SECS", "2.5"))
+        except ValueError:
+            secs = 2.5
+        if secs <= 0:
+            return
+        fids: list[str] = []
+        for name in names:                        # first pack that has stickers wins (same order as the button icons)
+            if name in _FLASH_CACHE:
+                fids = _FLASH_CACHE[name]
+                break
+            try:
+                pack = await bot.get_sticker_set(name)
+                fids = [st.file_id for st in pack.stickers]
+            except Exception:
+                continue
+            if fids:
+                _FLASH_CACHE[name] = fids
+                break
+        if not fids:
+            return
+        sent = await m.answer_sticker(random.choice(fids))
+        await asyncio.sleep(secs)                 # let the animation play before it vanishes
+        try:
+            await sent.delete()
+        except TelegramBadRequest:
+            pass                                  # already gone - fine
+    except Exception:
+        log.exception("start sticker flash failed - continuing without it")
+
+
 async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> None:
     text, markup = await views.welcome(first_name, group, None if group else await _contacts(bot))
     if not await _intro_video(m, text, markup):               # video + short caption in ONE message
@@ -190,6 +235,8 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
         return
     if m.text and m.text.lstrip().lower().startswith(("/start", "/menu")) or group:
         try:
+            if not group:                                  # DM: premium sticker flashes first, gets deleted, then the menu
+                await _flash_sticker(m, bot)
             await _send_start(m, bot, db_user.first_name, group)
             return
         except Exception:                                            # /start must never fail: fall back to the plain menu
