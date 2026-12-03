@@ -4,6 +4,7 @@ import logging
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware
+from aiogram.dispatcher.event.bases import CancelHandler, RejectHandler, SkipHandler
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
@@ -85,6 +86,8 @@ class ErrorMiddleware(BaseMiddleware):
             if "query is too old" in str(e) or "not modified" in str(e):
                 return
             log.exception("Telegram bad request")
+        except (SkipHandler, CancelHandler, RejectHandler):
+            raise                                   # control flow, not an error: let the dispatcher try the next handler
         except Exception:
             log.exception("Unhandled error in handler")
             try:
