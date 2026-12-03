@@ -50,19 +50,17 @@ async def cmd_report(m: Message, command: CommandObject, bot: Bot):
     if rid is None:
         raise ModError("ℹ️ You already reported that message - the admins have been notified.")
     admins = [a for a in (await perms.admins(bot, m.chat.id)).values() if not a.user.is_bot and not getattr(a, "is_anonymous", False)]
-    ping = "".join(f'<a href="tg://user?id={a.user.id}">\u200b</a>' for a in admins[:15])
+    ping = " ".join(mention(a.user.id, a.user.first_name) for a in admins[:10])
+    if len(admins) > 10:
+        ping += f" +{len(admins) - 10}"
+    head = f"🚩 <b>Report #{rid}</b>" + (f"\n🔔 Admins: {ping}" if ping else "")
     link = ""
     if mid:
         ch = m.chat
         link = f'\n🔗 <a href="https://t.me/{ch.username}/{mid}">message</a>' if ch.username else f'\n🔗 <a href="https://t.me/c/{str(ch.id)[4:]}/{mid}">message</a>'
-    text = (f"🚩 <b>Report #{rid}</b>{ping}\n👤 Reported: {await perms.label(bot, m.chat.id, target, user)}\n🙋 By: {mention(uid, m.from_user.full_name)}"
+    text = (f"{head}\n👤 Reported: {await perms.label(bot, m.chat.id, target, user)}\n🙋 By: {mention(uid, m.from_user.full_name)}"
             + (f"\n📝 {esc(reason)}" if reason else "") + (f"\n💬 <i>{esc(excerpt)}</i>" if excerpt else "") + link)
-    sent = await m.reply(text, reply_markup=_report_kb(rid), disable_web_page_preview=True)
-    for a in admins[:15]:                                   # best-effort DM: only works for admins who started the bot
-        try:
-            await bot.send_message(a.user.id, f"🚩 New report in <b>{esc(m.chat.title)}</b> (#{rid})" + (f"\n📝 {esc(reason)}" if reason else "") + f"\n{sent.get_url() or ''}")
-        except Exception:
-            pass
+    await m.reply(text, reply_markup=_report_kb(rid), disable_web_page_preview=True)
     await store.log_action(m.chat.id, uid, target, "report", reason=reason, detail=f"#{rid}")
 
 
