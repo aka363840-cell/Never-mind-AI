@@ -23,6 +23,7 @@ from services import arcade, economy
 from services.errors import GameError
 from services.kv import kv
 from utils import deck, paging
+from utils import repwords as rep_words
 from utils.fmt import bar, dur, esc, mention, num, parse_amount
 from utils.targets import resolve_target
 from utils.telegram import safe_answer, safe_edit
@@ -121,7 +122,7 @@ async def solo(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             "✊ /rps <i>[bet]</i> — rock-paper-scissors vs me · reply to someone or <code>/rps open</code> to play a friend\n"
             "🔤 /hangman — guess the word, win 💎\n"
             "🧩 /riddle · 💡 /fact · 🔮 /horoscope · 🥠 /fortune\n"
-            "🌟 /rep <i>(reply)</i> · /toprep — give respect, climb the board\n"
+            "🌟 reply + / thanks to give rep · /rep (yours or a tagged user's) · /toprep top 10\n"
             f"🏦 /interest — daily interest on your bank (from {arcade.INTEREST_MIN_BANK:,} 💎)")
     rows = [[B(text="🎟 Scratch card", callback_data="ar:sc"), B(text="🔤 Hangman", callback_data="ar:hm")],
             [B(text="🧩 Riddle", callback_data="ar:rd"), B(text="💡 Fun fact", callback_data="ar:fc")],
@@ -672,15 +673,31 @@ async def fortune_cmd(m: Message, db_user: User):
 # =============================================================== reputation
 @router.message(Command("rep", "respect"))
 async def rep_cmd(m: Message, command: CommandObject, db_user: User):
+    """Your own reputation, or - reply / tag / @username / id - somebody else's. (Points are given by replying "+" / "thanks" / "-".)"""
     target, _ = await resolve_target(m, (command.args or "").split())
-    if target is None:
-        total, rem = await arcade.rep_of(db_user.id), await arcade.rep_cooldown(db_user.id)
-        await m.reply(f"🌟 Your reputation: <b>{num(total)}</b>\n"
-                      + (f"You can give rep again in <b>{dur(rem)}</b>." if rem else "Reply to someone with <b>/rep</b> to give them +1 🌟 (once every 12 h)."))
-        return
-    total = await arcade.give_rep(db_user.id, target)
-    await m.reply(f"🌟 {mention(db_user.id, db_user.first_name)} gave <b>+1 reputation</b> to {mention(target, await _name(target))}!\n"
+    uid = target if target is not None else db_user.id
+    total = await arcade.rep_of(uid)
+    who = "Your" if uid == db_user.id else f"{mention(uid, await _name(uid))}'s"
+    await m.reply(f"🌟 {who} reputation: <b>{num(total)}</b>\n<i>Give it by replying to someone's message with + · +1 · thanks (or - · -1 · noob to take it).</i>")
+
+
+@router.message(F.text, F.reply_to_message, F.chat.type.in_({"group", "supergroup"}))
+async def rep_reply(m: Message):
+    """Replying to someone with + / +1 / thanks gives +1 reputation, - / -1 / noob takes 1. Never consumes the message."""
+    d = rep_words.vote(m.text)
+    src = m.reply_to_message
+    if not d or not m.from_user or not src.from_user or src.from_user.is_bot or src.from_user.id == m.from_user.id:
+        raise SkipHandler
+    if not await kv.set_nx(f"rp:{m.from_user.id}:{src.from_user.id}", 300):      # same pair: once per 5 min
+        raise SkipHandler
+    try:
+        total = await arcade.vote_rep(m.from_user.id, src.from_user.id, d)
+    except GameError:
+        raise SkipHandler
+    word = "+1 reputation" if d > 0 else "-1 reputation"
+    await m.reply(f"{'🌟' if d > 0 else '👎'} {mention(m.from_user.id, m.from_user.first_name)} gave <b>{word}</b> to {mention(src.from_user.id, src.from_user.first_name)}\n"
                   f"<i>They now have {num(total)} 🌟</i>")
+    raise SkipHandler
 
 
 REP_PER = 10

@@ -208,13 +208,12 @@ def test_every_new_command_answers_and_buttons_work():
         out = await h.say(1, "/horoscope dragon")
         assert any("don't know that sign" in t for t in out)
 
-        # --- reputation (reply) + cooldown + board
+        # --- reputation: points come from reply keywords (group handler); /rep only shows them
+        await arcade.vote_rep(1, 2, 1)
         out = await h.say(1, "/rep", reply_to=2)
-        assert any("+1 reputation" in t for t in out)
-        out = await h.say(1, "/rep", reply_to=2)
-        assert any("cooldown" in t for t in out)
-        out = await h.say(2, "/rep", reply_to=1)
-        assert any("+1 reputation" in t for t in out)
+        assert any("reputation: <b>1</b>" in t or "reputation: 1" in t for t in out)
+        out = await h.say(2, "/rep")
+        assert any("Your reputation: " in t for t in out)
         assert any("Top reputation" in t for t in await h.say(1, "/toprep"))
 
         # --- bank interest: refused when the bank is small

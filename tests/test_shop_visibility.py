@@ -94,7 +94,7 @@ def test_profile_shows_partner_and_reputation():
         async with db.tx() as s:
             await economy.apply(s, 2, wallet=5000, kind="test")
         await extras.marry(1, 2, "m1")
-        await arcade.give_rep(2, 1)
+        await arcade.vote_rep(2, 1, 1)
         text, _ = await views.profile(1)
         assert "Married to" in text and "User2" in text and "Reputation" in text
     run(go())

@@ -212,26 +212,15 @@ async def hangman_finish(uid: int, gid: str, won: bool, lives_left: int) -> int:
 
 
 # =============================================================== reputation
-REP_CD_S = 12 * 3600
-
-
-async def give_rep(giver: int, target: int) -> int:
-    """One rep point per giver every 12 h, never to yourself. Returns the receiver's new total."""
+async def vote_rep(giver: int, target: int, delta: int) -> int:
+    """+1 / -1 reputation (reply keywords). Never to yourself. Returns the receiver's new total."""
     if giver == target:
-        raise GameError("😅 You can't give reputation to yourself.")
+        raise GameError("😅 You can't vote for yourself.")
     async with db.tx() as s:
         await users.require(s, target)
-        rem = await cooldowns.claim(s, giver, "rep_give", REP_CD_S)
-        if rem:
-            raise OnCooldown(rem, "Giving reputation")
-        await _bump(s, target, "rep")
+        await _bump(s, target, "rep", 1 if delta > 0 else -1)
         from services import realm
         return await realm.stat(s, target, "rep")
-
-
-async def rep_cooldown(uid: int) -> int:
-    async with db.tx() as s:
-        return await cooldowns.remaining(s, uid, "rep_give")
 
 
 async def rep_of(uid: int) -> int:

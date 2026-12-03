@@ -158,19 +158,18 @@ def test_hangman_reward_is_paid_once():
 def test_reputation_rules_and_leaderboard():
     async def go():
         from services import arcade
-        from services.errors import GameError, OnCooldown
+        from services.errors import GameError
         db = await _setup()
         with pytest.raises(GameError):
-            await arcade.give_rep(1, 1)                                      # not to yourself
-        assert await arcade.give_rep(1, 2) == 1
-        with pytest.raises(OnCooldown):
-            await arcade.give_rep(1, 3)                                      # one per 12 h per giver
-        assert await arcade.give_rep(3, 2) == 2
+            await arcade.vote_rep(1, 1, 1)                                   # not to yourself
+        assert await arcade.vote_rep(1, 2, 1) == 1
+        assert await arcade.vote_rep(3, 2, 1) == 2
         with pytest.raises(GameError):
-            await arcade.give_rep(3, 999)                                    # unknown player
+            await arcade.vote_rep(3, 999, 1)                                 # unknown player
         top = await arcade.top_rep()
         assert top[0][0] == 2 and top[0][2] == 2
-        assert await arcade.rep_of(2) == 2 and await arcade.rep_cooldown(1) > 0
+        assert await arcade.vote_rep(1, 2, -1) == 1                          # downvote
+        assert await arcade.rep_of(2) == 1
         await db.dispose()
     run(go())
 
