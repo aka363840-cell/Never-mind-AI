@@ -22,7 +22,8 @@ router = Router()
 GROUPS = {"group", "supergroup"}
 KINDS = ("photo", "sticker", "animation", "video", "document", "audio", "voice", "video_note")
 USAGE = ("💬 <b>Filters</b>\n<code>/filter hello Hi there!</code>\n<code>/filter \"good morning\" Rise and shine</code>\n"
-         "Or reply to a message/sticker/gif/file with <code>/filter keyword</code>.\nSeparate several replies with <code>%%%</code> - one is picked at random.")
+         "Or reply to a message/sticker/gif/file with <code>/filter keyword</code>.\nSeparate several replies with <code>%%%</code> - one is picked at random.\n"
+         "<i>Moderation filters (delete/warn/mute…): /filter phrase warn free money</i>")
 
 
 def _after_command(m: Message) -> str:
@@ -103,11 +104,11 @@ async def listing(chat_id: int) -> str:
     return "💬 <b>Reply filters</b> (" + str(len(kws)) + ")\n" + "\n".join(f"• <code>{html.escape(k)}</code>" for k in kws[:80]) if kws else ""
 
 
-@router.message(F.text | F.caption, F.chat.type.in_(GROUPS))
+@router.message(F.text | F.caption)
 async def trigger(m: Message, bot: Bot):
     """Answers a keyword. Never consumes the message: every other handler still sees it."""
     text = m.text or m.caption or ""
-    if text.startswith(("/", "!")):
+    if m.chat.type not in GROUPS or text.startswith(("/", "!")):
         raise SkipHandler
     data = await store.load(m.chat.id)
     if not data:
@@ -118,9 +119,9 @@ async def trigger(m: Message, bot: Bot):
         try:
             if r["k"] == "text":
                 await m.reply(r["t"] or "…")
-            else:
-                await getattr(bot, "send_" + r["k"])(m.chat.id, r["f"], reply_to_message_id=m.message_id,
-                                                      **({"caption": r["t"]} if r.get("t") and r["k"] not in ("sticker", "video_note") else {}))
+            else:                                          # m.reply_sticker / reply_photo / reply_animation ... (replies to the trigger message)
+                cap = {"caption": r["t"]} if r.get("t") and r["k"] not in ("sticker", "video_note") else {}
+                await getattr(m, "reply_" + r["k"])(r["f"], **cap)
         except Exception:
             log.exception("filter reply failed in %s", m.chat.id)
     raise SkipHandler

@@ -273,7 +273,7 @@ async def cmd_whitelist(m: Message, command: CommandObject, bot: Bot):
 @command("filter", cat="security", usage="/filter <word|phrase|link|domain> <delete|warn|mute|kick|ban|reply>[:duration] <text> [=> reply text]",
          desc="Custom filter: match text and react (delete / warn / mute / kick / ban) and/or auto-reply")
 async def cmd_filter(m: Message, command: CommandObject, bot: Bot):
-    if (command.args or "").strip() and (command.args.split(None, 1)[0].lower() not in ("word", "phrase", "link", "domain")):
+    if not (command.args or "").strip() or (command.args.split(None, 1)[0].lower() not in ("word", "phrase", "link", "domain")):
         from handlers import rosefilters                    # /filter <keyword> <reply> - the simple keyword reply filter
         return await rosefilters.add_filter(m, bot)
     r = await prepare(m, command, bot, right="info", bot_right=None)
