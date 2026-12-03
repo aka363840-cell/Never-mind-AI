@@ -106,6 +106,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('help', '📖 Command guide'),
     ('report', '🚩 Report a message to the admins (reply with /report [reason] or @admin)'),
     ('font', '🔤 Turn plain text into stylish fonts (/font <text>)'),
+    ('stext', '🎨 Write text on a sticker (reply to a sticker: /stext <text> [top|middle|bottom])'),
     ('rules', '📜 Rules: kill, rob, protection, money… with the exact numbers'),
     ('about', 'ℹ️ About this bot'),
     ('profile', '👤 Your profile & stats'),
@@ -349,6 +350,7 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'unfamily': ('removefamily', 'cutoff'),
     'withdraw': ('wd',),
     'wyr': ('wouldyourather',),
+    'stext': ('stickertext', 'textsticker'),
 }
 
 
@@ -433,7 +435,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
                          "fortune", "iq", "lucky", "rate", "waifu", "afk", "sex", "whisper", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "academyremind", "reportcard", "halloffame", "academyhelp"]),
-    ("🧰 Tools", ["meaning", "convert", "report", "font"]),
+    ("🧰 Tools", ["meaning", "convert", "report", "font", "stext"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics", "mxautoplay"]),
 ]
