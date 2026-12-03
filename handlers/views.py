@@ -248,7 +248,7 @@ def rules(topic: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
 def family_help() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n👨‍👩‍👧‍👦 <b>Love &amp; Family</b>\n{DIV}\n"
             "💍 <b>Getting married</b>\n/marry <i>(reply)</i> — propose · /engage <i>(reply)</i> — get engaged first, /engage break to call it off\n"
-            "/wedding — plan the venue, card &amp; gift · /couple — your marriage · /divorce — end it\n\n"
+            "/wedding — plan the venue, card &amp; gift · /marriage — your marriage · /divorce — end it\n\n"
             "💞 <b>Keeping it alive</b>\n/date — go on a date · /gift /gifts — gift your partner (flowers, chocolate, teddy, cake…)\n"
             "/sendgift — the full gift shop · /loveletter — send a styled love letter (max 300 chars)\n"
             "/anniversary — days together, milestones &amp; yearly bonus · /honeymoon — a 6h trip after your wedding\n"
@@ -569,7 +569,7 @@ def casino_help() -> tuple[str, InlineKeyboardMarkup]:
 
 def fun_help() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n🎉 <b>Fun &amp; Social</b>\n\n/hug /slap /pat /poke /highfive /cuddle <i>(reply or @user)</i>\n"
-            "/kiss /dance /wave /yeet … — see /actions for all of them\n/fish · /mine · /trivia — earn 💎 with mini-games\n/marry · /couple · /divorce 💍\n/date · /gift · /baby · /adopt · /family 👨‍👩‍👧‍👦\n/houses · /collect 🏠 · /familybonus\n"
+            "/kiss /dance /wave /yeet … — see /actions for all of them\n/fish · /mine · /trivia — earn 💎 with mini-games\n/marry · /marriage · /divorce 💍\n/date · /gift · /baby · /adopt · /family 👨‍👩‍👧‍👦\n/houses · /collect 🏠 · /familybonus\n"
             "/birthday <i>DD-MM</i> — I wish you + gift 🎂 · /birthdays · /wish <i>(reply)</i>\n/roast · /compliment · /rate · /choose · /iq · /lucky\n/ship — love calculator 💘\n/roll <i>2d6</i> — dice 🎲\n/8ball <i>question</i> 🎱\n/truth · /dare · /joke\n"
             "\n👥 Whisper, tag-all, quote, afk, waifu… → <b>Group Tools</b> button · 🕹 all games → <b>Games</b> button\n\n"
             f"/ask <i>anything</i> — talk to {brand.name()} {brand.EMOJI} (or just say my name in a group!)"), kb([back()])

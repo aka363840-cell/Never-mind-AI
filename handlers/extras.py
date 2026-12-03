@@ -163,7 +163,7 @@ async def divorce_cmd(m: Message, db_user: User):
     await m.reply(f"💔 {mention(db_user.id, db_user.first_name)} and <a href=\"tg://user?id={other}\">their ex</a> are now divorced.")
 
 
-@router.message(Command("couple", "marriage", "partner"))
+@router.message(Command("marriage", "partner"))
 async def couple_cmd(m: Message, db_user: User):
     c = await extras.couple(db_user.id)
     if not c:
