@@ -10,7 +10,7 @@ import secrets
 from aiogram import F, Router
 from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command, CommandObject
-from aiogram.types import CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, ReactionTypeEmoji, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 
 from database.models import User
@@ -565,7 +565,7 @@ async def wyr_vote(cb: CallbackQuery):
 
 
 # =============================================================== riddle & fact
-RIDDLE_HINT = "<i>Reply to this message with your answer - I'll tell you if it's right!</i>"
+RIDDLE_HINT = "<i>Just type your answer in the chat - I'll tell you if it's right!</i>"
 
 
 def _riddle_text(idx: int, done: str = "") -> str:
@@ -575,7 +575,7 @@ def _riddle_text(idx: int, done: str = "") -> str:
 async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
     idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
     sent = await _say(msg, _riddle_text(idx), kb([[B(text="🔁 Another", callback_data="ar:rd")]]), reply)
-    await kv.put(f"rdq:{sent.chat.id}:{sent.message_id}", str(idx), 3600)
+    await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 3600)      # the chat's open riddle: any plain message is an answer
 
 
 @router.message(Command("riddle"))
@@ -583,28 +583,39 @@ async def riddle_cmd(m: Message, db_user: User):
     await do_riddle(m, db_user)
 
 
-@router.message(F.text, F.reply_to_message.from_user.is_bot, ~F.text.startswith("/"))
+@router.message(F.text, ~F.text.startswith("/"))
 async def riddle_guess(m: Message):
-    """A reply to a riddle message is the answer: tell right or wrong (anything else falls through to the other handlers)."""
-    rep = m.reply_to_message
-    key = f"rdq:{m.chat.id}:{rep.message_id}"
-    raw = await kv.get(key)
+    """Any message in a chat with an open riddle is an answer (reply or plain text). Others fall through to the other handlers."""
+    raw = await kv.get(f"rdc:{m.chat.id}")
     if raw is None:
         raise SkipHandler
-    idx = int(raw)
+    idx, mid = (int(x) for x in raw.split(":"))
+    rep = m.reply_to_message
+    direct = bool(rep and rep.message_id == mid)
+    if not direct and len(m.text) > 60:                  # a long chat message is not an answer attempt
+        raise SkipHandler
     q, a = arcade.RIDDLES[idx]
+    who = esc(m.from_user.first_name or "Player")
     if arcade.riddle_ok(m.text, a):
-        await kv.take(key)
-        await m.reply(f"✅ <b>Right!</b> {esc(m.from_user.first_name or 'Player')} got it - {esc(a)}")
-        await safe_edit_msg(rep, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {esc(m.from_user.first_name or 'Player')}</i>"),
+        if await kv.take(f"rdc:{m.chat.id}") is None:    # somebody else solved it a moment ago
+            raise SkipHandler
+        await m.reply(f"✅ <b>Right!</b> {who} got it - {esc(a)}")
+        await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {who}</i>"),
                             kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
-    else:
+        return
+    if direct:
         await m.reply("❌ <b>Wrong</b> - try again!")
+    else:
+        try:
+            await m.react([ReactionTypeEmoji(emoji="👎")])
+        except Exception:
+            pass
+        raise SkipHandler                                 # still normal chat for everybody else (AI, word games...)
 
 
-async def safe_edit_msg(msg: Message, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
+async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
     try:
-        await msg.edit_text(text, reply_markup=markup)
+        await bot.edit_message_text(text, chat_id=chat_id, message_id=mid, reply_markup=markup)
     except Exception:
         pass
 

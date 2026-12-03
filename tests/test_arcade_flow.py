@@ -198,7 +198,7 @@ def test_every_new_command_answers_and_buttons_work():
         # --- riddle / fact / horoscope / fortune
         out = await h.say(1, "/riddle")
         assert not [b for b in h.buttons() if b.startswith("rd:")]      # no "show answer" button any more
-        assert any("Reply to this message" in t for t in out)
+        assert any("type your answer" in t for t in out)
         assert any("Did you know" in t for t in await h.say(1, "/fact"))
         assert any("Leo" in t for t in await h.say(1, "/horoscope leo"))
         await h.say(1, "/horoscope")
