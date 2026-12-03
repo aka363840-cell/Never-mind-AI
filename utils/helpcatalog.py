@@ -104,6 +104,8 @@ DESC_LIST: list[tuple[str, str]] = [
     ('afk', '😴 Go away: /afk [reason] - I tell people who tag you, and welcome you back when you write'),
     ('waifu', '🌸 Your Waifu of the Day: a random member of this group, the same one for 24h in every group (not family)'),
     ('help', '📖 Command guide'),
+    ('report', '🚩 Report a message to the admins (reply with /report [reason] or @admin)'),
+    ('font', '🔤 Turn plain text into stylish fonts (/font <text>)'),
     ('rules', '📜 Rules: kill, rob, protection, money… with the exact numbers'),
     ('about', 'ℹ️ About this bot'),
     ('profile', '👤 Your profile & stats'),
@@ -431,7 +433,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
                          "fortune", "iq", "lucky", "rate", "waifu", "afk", "sex", "whisper", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "academyremind", "reportcard", "halloffame", "academyhelp"]),
-    ("🧰 Tools", ["meaning", "convert"]),
+    ("🧰 Tools", ["meaning", "convert", "report", "font"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics", "mxautoplay"]),
 ]

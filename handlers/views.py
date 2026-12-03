@@ -586,6 +586,8 @@ def group_tools() -> tuple[str, InlineKeyboardMarkup]:
             "/whisper — secret message only one person can read (inline: @bot name text) · or whisper to me: @bot ella text (I whisper back)\n"
             "/tagall · /etagall — tag everyone (or @all / @eall) · /cancel — stop tagging\n"
             "/q — quote sticker (reply to a message) · /members — what I know about the group\n"
+            "/report <i>[reason]</i> — reply to a message to report it to the admins · or reply with <code>@admin</code>\n"
+            "/font <i>text</i> — turn plain text into stylish fonts\n"
             "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n\n"
             "🛡 Admins: moderation commands are under the <b>Moderation</b> button.\n🕹 Games: the <b>Games</b> button · /games"), kb([[B(text="👋 Welcome & Leave on/off", callback_data="wl:page")], back()])
 

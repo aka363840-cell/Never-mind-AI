@@ -1,4 +1,4 @@
-"""🧰 Tools: /meaning <word> · /convert <amount> <from> <to>."""
+"""🧰 Tools: /meaning <word> · /convert <amount> <from> <to> · /font <text>."""
 from __future__ import annotations
 
 import logging
@@ -42,3 +42,41 @@ async def convert_cmd(m: Message, command: CommandObject):
     if r is None:
         return await m.reply(f"❌ I don't know the currency <b>{a}</b> or <b>{b}</b>. Use 3-letter codes like USD, INR, EUR.")
     await m.reply(T.convert_text(amount, a, b, r))
+
+
+# ------------------------------------------------------------------ /font
+def _font_table(upper: int, lower: int | None = None, digits: int | None = None) -> dict[str, str]:
+    table = {chr(65 + i): chr(upper + i) for i in range(26)}
+    table.update({chr(97 + i): chr((upper if lower is None else lower) + i) for i in range(26)})
+    if digits is not None:
+        table.update({str(i): chr(digits + i) for i in range(10)})
+    return table
+
+
+_SMALL_CAPS = dict(zip("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"))
+_SMALL_CAPS.update({k.upper(): v for k, v in list(_SMALL_CAPS.items())})
+FONT_STYLES: list[tuple[str, dict[str, str]]] = [
+    ("Bold", _font_table(0x1D400, 0x1D41A, 0x1D7CE)),
+    ("Bold italic", _font_table(0x1D468, 0x1D482)),
+    ("Sans", _font_table(0x1D5A0, 0x1D5BA)),
+    ("Sans bold", _font_table(0x1D5D4, 0x1D5EE)),
+    ("Sans italic", _font_table(0x1D608, 0x1D622)),
+    ("Sans bold italic", _font_table(0x1D63C, 0x1D656)),
+    ("Monospace", _font_table(0x1D670, 0x1D68A, 0x1D7F6)),
+    ("Circled", _font_table(0x24B6, 0x24D0)),
+    ("Squared", _font_table(0x1F130)),
+    ("Negative circled", _font_table(0x1F150)),
+    ("Parenthesized", _font_table(0x1F110, 0x249C)),
+    ("Fullwidth", _font_table(0xFF21, 0xFF41, 0xFF10)),
+    ("Small caps", _SMALL_CAPS),
+]
+
+
+@router.message(Command("font"))
+async def font_cmd(m: Message, command: CommandObject):
+    text = (command.args or "").strip()[:120]
+    if not text:
+        await m.reply("🔤 <b>Fonts</b>\nUsage: <code>/font your text</code>", parse_mode="HTML")
+        return
+    out = "\n\n".join(f"{name}:\n{''.join(table.get(ch, ch) for ch in text)}" for name, table in FONT_STYLES)
+    await m.reply("🔤 Fonts\n\n" + out, parse_mode=None)

@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from aiogram import Bot, F
 from aiogram.filters import CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
 from . import actions, confirm, perms, store
-from .base import COMMANDS, HELP, command, prepare, reply, router, throttled
+from .base import COMMANDS, GROUP, HELP, command, prepare, reply, router, throttled
 from .perms import ModError, esc, tg
 from .util import edit_in_place, fmt_duration, mention
 
@@ -68,6 +69,13 @@ async def cmd_report(m: Message, command: CommandObject, bot: Bot):
 def _kind(msg) -> str:
     from .defaults import kinds_of
     return ", ".join(sorted(kinds_of(msg))) or "message"
+
+
+@router.message(GROUP, F.text.regexp(r"(?i)(?:^|\s)@admin\b"), flags={"moderation": True})
+async def admin_report_trigger(m: Message, bot: Bot):
+    """Reply to a message with @admin to report it to the admins (same as /report)."""
+    rest = re.sub(r"(?i)(?:^|\s)@admin\b", " ", m.text or "").strip()
+    await cmd_report(m, CommandObject(command="admin", args=rest), bot)
 
 
 @command("reports", cat="report", usage="/reports", desc="Pending reports with one-tap actions (admins)")
