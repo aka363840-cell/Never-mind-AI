@@ -1,0 +1,21 @@
+from utils import toolsfmt as T
+
+
+def test_parse_convert():
+    assert T.parse_convert("1 usd inr") == (1.0, "USD", "INR")
+    assert T.parse_convert("1 USD to INR") == (1.0, "USD", "INR")
+    assert T.parse_convert("2.5usd eur") == (2.5, "USD", "EUR")
+    assert T.parse_convert("1,000 usd inr")[0] == 1000
+    for bad in ("", "x", "1 usd", "-1 usd inr", "usd inr 1", "1 dollar rupee"):
+        assert T.parse_convert(bad) is None
+
+
+def test_convert_text_matches_example():
+    assert "1.0 USD = 75.505 INR" in T.convert_text(1, "USD", "INR", 75.505)
+
+
+def test_meaning_text():
+    d = [{"word": "hi", "phonetic": "/haɪ/", "meanings": [{"partOfSpeech": "noun", "definitions": [{"definition": "a greeting", "example": "say hi"}], "synonyms": ["hello"]}]}]
+    t = T.meaning_text("hi", d)
+    assert "a greeting" in t and "hello" in t and "noun" in t
+    assert T.meaning_text("x", []) is None
