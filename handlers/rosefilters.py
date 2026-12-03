@@ -7,8 +7,7 @@ import html
 import logging
 import re
 
-from aiogram import Bot, F, Router
-from aiogram.dispatcher.event.bases import SkipHandler
+from aiogram import BaseMiddleware, Bot, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
@@ -104,24 +103,36 @@ async def listing(chat_id: int) -> str:
     return "💬 <b>Reply filters</b> (" + str(len(kws)) + ")\n" + "\n".join(f"• <code>{html.escape(k)}</code>" for k in kws[:80]) if kws else ""
 
 
-@router.message(F.text | F.caption)
-async def trigger(m: Message, bot: Bot):
-    """Answers a keyword. Never consumes the message: every other handler still sees it."""
+async def run(m: Message, bot: Bot) -> None:
+    """Answers a keyword in a group."""
     text = m.text or m.caption or ""
     if m.chat.type not in GROUPS or text.startswith(("/", "!")):
-        raise SkipHandler
+        return
     data = await store.load(m.chat.id)
     if not data:
-        raise SkipHandler
+        return
     hit = U.matches(text, data)
-    if hit:
-        r = U.choose(data[max(hit, key=len)])
-        try:
-            if r["k"] == "text":
-                await m.reply(r["t"] or "…")
-            else:                                          # m.reply_sticker / reply_photo / reply_animation ... (replies to the trigger message)
-                cap = {"caption": r["t"]} if r.get("t") and r["k"] not in ("sticker", "video_note") else {}
-                await getattr(m, "reply_" + r["k"])(r["f"], **cap)
-        except Exception:
-            log.exception("filter reply failed in %s", m.chat.id)
-    raise SkipHandler
+    if not hit:
+        return
+    r = U.choose(data[max(hit, key=len)])
+    try:
+        if r["k"] == "text":
+            await m.reply(r["t"] or "…")
+        else:                                          # m.reply_sticker / reply_photo / reply_animation ... (replies to the trigger message)
+            cap = {"caption": r["t"]} if r.get("t") and r["k"] not in ("sticker", "video_note") else {}
+            await getattr(m, "reply_" + r["k"])(r["f"], **cap)
+    except Exception:
+        log.exception("filter reply failed in %s", m.chat.id)
+
+
+class FilterMiddleware(BaseMiddleware):
+    """Outer middleware: the core middleware drops group chatter that isn't addressed to the bot, so keyword filters
+    have to look at the message BEFORE it. Never blocks or changes the message."""
+
+    async def __call__(self, handler, event, data):
+        if isinstance(event, Message) and (event.text or event.caption):
+            try:
+                await run(event, data["bot"])
+            except Exception:
+                log.exception("filter middleware error")
+        return await handler(event, data)

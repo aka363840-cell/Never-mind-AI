@@ -5,9 +5,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import secrets
 
-from aiogram import F, Router
+from aiogram import BaseMiddleware, F, Router
 from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, ReactionTypeEmoji, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
@@ -28,6 +29,7 @@ from utils.fmt import bar, dur, esc, mention, num, parse_amount
 from utils.targets import resolve_target
 from utils.telegram import safe_answer, safe_edit
 
+log = logging.getLogger(__name__)
 router = Router()
 router.include_router(numdrop_h.router)     # 🎯 /numdrop · /g <number> (+ /endgame while it runs)
 router.include_router(speed_h.router)      # ⚡ /tap /jointap · 💥 /crash /joincrash · /endgame while a speed game runs
@@ -584,26 +586,25 @@ async def riddle_cmd(m: Message, db_user: User):
     await do_riddle(m, db_user)
 
 
-@router.message(F.text, ~F.text.startswith("/"))
-async def riddle_guess(m: Message):
-    """Any message in a chat with an open riddle is an answer (reply or plain text). Others fall through to the other handlers."""
+async def riddle_run(m: Message) -> bool:
+    """Any message in a chat with an open riddle is an answer (reply or plain text). True when it solved the riddle."""
     raw = await kv.get(f"rdc:{m.chat.id}")
     if raw is None:
-        raise SkipHandler
+        return False
     idx, mid = (int(x) for x in raw.split(":"))
     rep = m.reply_to_message
     direct = bool(rep and rep.message_id == mid)
     if not direct and len(m.text) > 60:                  # a long chat message is not an answer attempt
-        raise SkipHandler
+        return False
     q, a = arcade.RIDDLES[idx]
     who = esc(m.from_user.first_name or "Player")
     if arcade.riddle_ok(m.text, a):
         if await kv.take(f"rdc:{m.chat.id}") is None:    # somebody else solved it a moment ago
-            raise SkipHandler
+            return False
         await m.reply(f"✅ <b>Right!</b> {who} got it - {esc(a)}")
         await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {who}</i>"),
                             kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
-        return
+        return True
     if direct:
         await m.reply("❌ <b>Wrong</b> - try again!")
     else:
@@ -611,7 +612,7 @@ async def riddle_guess(m: Message):
             await m.react([ReactionTypeEmoji(emoji="👎")])
         except Exception:
             pass
-        raise SkipHandler                                 # still normal chat for everybody else (AI, word games...)
+    return False                                          # still normal chat for everybody else
 
 
 async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
@@ -681,23 +682,37 @@ async def rep_cmd(m: Message, command: CommandObject, db_user: User):
     await m.reply(f"🌟 {who} reputation: <b>{num(total)}</b>\n<i>Give it by replying to someone's message with + · +1 · thanks (or - · -1 · noob to take it).</i>")
 
 
-@router.message(F.text, F.reply_to_message, F.chat.type.in_({"group", "supergroup"}))
-async def rep_reply(m: Message):
-    """Replying to someone with + / +1 / thanks gives +1 reputation, - / -1 / noob takes 1. Never consumes the message."""
+async def rep_run(m: Message) -> None:
+    """Replying to someone with + / +1 / thanks gives +1 reputation, - / -1 / noob takes 1."""
     d = rep_words.vote(m.text)
     src = m.reply_to_message
     if not d or not m.from_user or not src.from_user or src.from_user.is_bot or src.from_user.id == m.from_user.id:
-        raise SkipHandler
+        return
     if not await kv.set_nx(f"rp:{m.from_user.id}:{src.from_user.id}", 300):      # same pair: once per 5 min
-        raise SkipHandler
+        return
     try:
         total = await arcade.vote_rep(m.from_user.id, src.from_user.id, d)
     except GameError:
-        raise SkipHandler
+        return
     word = "+1 reputation" if d > 0 else "-1 reputation"
     await m.reply(f"{'🌟' if d > 0 else '👎'} {mention(m.from_user.id, m.from_user.first_name)} gave <b>{word}</b> to {mention(src.from_user.id, src.from_user.first_name)}\n"
                   f"<i>They now have {num(total)} 🌟</i>")
-    raise SkipHandler
+
+
+class ChatGamesMiddleware(BaseMiddleware):
+    """Outer middleware for things typed as normal group messages (riddle answers, + / thanks reputation). The core middleware drops group
+    chatter that isn't addressed to the bot, so these have to look at the message before it. Never changes the message."""
+
+    async def __call__(self, handler, event, data):
+        if isinstance(event, Message) and event.text and event.from_user and not event.text.startswith("/") and event.chat.type in ("group", "supergroup"):
+            try:
+                if await riddle_run(event):
+                    return None
+                if event.reply_to_message:
+                    await rep_run(event)
+            except Exception:
+                log.exception("chat games middleware error")
+        return await handler(event, data)
 
 
 REP_PER = 10
