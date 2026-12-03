@@ -273,10 +273,14 @@ async def cmd_whitelist(m: Message, command: CommandObject, bot: Bot):
 @command("filter", cat="security", usage="/filter <word|phrase|link|domain> <delete|warn|mute|kick|ban|reply>[:duration] <text> [=> reply text]",
          desc="Custom filter: match text and react (delete / warn / mute / kick / ban) and/or auto-reply")
 async def cmd_filter(m: Message, command: CommandObject, bot: Bot):
+    if (command.args or "").strip() and (command.args.split(None, 1)[0].lower() not in ("word", "phrase", "link", "domain")):
+        from handlers import rosefilters                    # /filter <keyword> <reply> - the simple keyword reply filter
+        return await rosefilters.add_filter(m, bot)
     r = await prepare(m, command, bot, right="info", bot_right=None)
     plain = " ".join(r.args)
     if len(r.args) < 3 or r.args[0].lower() not in ("word", "phrase", "link", "domain"):
-        raise ModError("ℹ️ Usage: <code>/filter phrase warn free money =&gt; Please don't advertise.</code>\n"
+        raise ModError("ℹ️ Reply filter: <code>/filter hello Hi there!</code> (or reply to a message/sticker/gif with <code>/filter hello</code>) - more in /help.\n"
+                       "Moderation filter: <code>/filter phrase warn free money =&gt; Please don't advertise.</code>\n"
                        "Kinds: word · phrase · link · domain. Actions: delete · warn · mute[:1h] · kick · ban · reply.\n"
                        "Everything after <code>=&gt;</code> is posted as an automatic reply.")
     kind = r.args[0].lower()
@@ -309,10 +313,15 @@ async def cmd_filter(m: Message, command: CommandObject, bot: Bot):
 @command("filters", cat="security", usage="/filters", desc="List every custom filter (blocklist entries too)")
 async def cmd_filters(m: Message, command: CommandObject, bot: Bot):
     r = await prepare(m, command, bot, right=None, bot_right=None)
+    from handlers import rosefilters
     flt = await store.filters_of(r.chat_id)
-    if not flt:
+    rose = await rosefilters.listing(r.chat_id)
+    if not flt and not rose:
         return await reply(m, "ℹ️ No filters yet. See <code>/filter</code> and <code>/blocklist</code>.")
-    await reply(m, f"🧰 <b>Filters</b> ({len(flt)})\n" + "\n".join(_fmt_filter(f) for f in flt[:60]) + "\n\nRemove: <code>/stopfilter &lt;#id or text&gt;</code>")
+    parts = [f"🧰 <b>Filters</b> ({len(flt)})\n" + "\n".join(_fmt_filter(f) for f in flt[:60]) + "\n\nRemove: <code>/stopfilter &lt;#id or text&gt;</code>"] if flt else []
+    if rose:
+        parts.append(rose + "\n\nRemove: <code>/stop &lt;keyword&gt;</code> · everything: <code>/stopall</code>")
+    await reply(m, "\n\n".join(parts))
 
 
 @command("stopfilter", "unfilter", cat="security", usage="/stopfilter <#id | text>", desc="Delete a filter")
