@@ -19,3 +19,9 @@ def test_meaning_text():
     t = T.meaning_text("hi", d)
     assert "a greeting" in t and "hello" in t and "noun" in t
     assert T.meaning_text("x", []) is None
+
+
+def test_language_names():
+    from utils.langs import resolve
+    assert resolve("Hindi") == "hi" and resolve("odia") == "or" and resolve("oriya") == "or" and resolve("pt-br") == "pt"
+    assert resolve("xx") is None and resolve("") is None

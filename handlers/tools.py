@@ -1,6 +1,7 @@
 """🧰 Tools: /meaning <word> · /convert <amount> <from> <to> · /font <text> · /stext <text>."""
 from __future__ import annotations
 
+import html
 import logging
 from io import BytesIO
 
@@ -11,6 +12,7 @@ from aiogram.types import BufferedInputFile, Message
 from services import webtools
 from utils import stextfmt as S
 from utils import toolsfmt as T
+from utils.langs import LANGS, resolve
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -140,3 +142,21 @@ async def stext_cmd(m: Message, bot: Bot, command: CommandObject):
         except Exception:
             log.warning("stext: thumbnail fallback failed", exc_info=True)
     await m.reply("⚠️ Couldn't write on that sticker right now.")
+
+
+@router.message(Command("tr", "translate"))
+async def translate_cmd(m: Message, command: CommandObject):
+    parts = (command.args or "").split(None, 1)
+    lang = resolve(parts[0]) if parts else None
+    src = (parts[1] if len(parts) > 1 else "") or ((m.reply_to_message.text or m.reply_to_message.caption or "") if m.reply_to_message else "")
+    if not lang or not src.strip():
+        return await m.reply("🌐 <b>Translate</b>\nReply to a message with <code>/tr hindi</code> (or a code like <code>/tr hi</code>),\nor <code>/tr odia good morning</code>.")
+    try:
+        r = await webtools.translate(src.strip(), lang)
+    except Exception:
+        log.exception("translate failed")
+        return await m.reply("⚠️ The translator isn't reachable right now. Try again in a minute.")
+    if not r:
+        return await m.reply("❌ I couldn't translate that.")
+    text, detected = r
+    await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")

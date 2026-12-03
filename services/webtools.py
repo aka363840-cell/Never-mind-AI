@@ -30,3 +30,12 @@ async def rate(a: str, b: str) -> float | None:
             return None
         hit = _rates[a] = (time.time(), d.get("rates", {}))
     return hit[1].get(b)
+
+
+async def translate(text: str, to: str) -> tuple[str, str] | None:
+    """-> (translated text, detected source language code) via Google's free web endpoint; None when it fails."""
+    d = await _get_json("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + quote(to) + "&q=" + quote(text[:3000], safe=""))
+    if not d or not d[0]:
+        return None
+    out = "".join(seg[0] for seg in d[0] if seg and seg[0])
+    return (out, str(d[2]) if len(d) > 2 and d[2] else "auto") if out else None
