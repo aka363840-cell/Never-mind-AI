@@ -172,18 +172,20 @@ async def _contacts(bot: Bot) -> list[tuple[str, str]]:
     return out
 
 
-# A NORMAL sticker pack (t.me/addstickers/<name>). Custom EMOJI packs (like sexypiyush69_79e604_by_SexyPiyush_BOT,
-# used for the button icons) cannot be sent in messages - Telegram refuses with "can't send emoji stickers in messages".
-_FLASH_PACK = os.getenv("START_STICKER_PACK", "UtyaDuck").strip().lstrip("@")
+# The DM /start flash. Default: the 🔥 emoji message (START_STICKER_EMOJI). To flash a real sticker instead, set
+# START_STICKER_PACK to a NORMAL sticker pack (the part after t.me/addstickers/). Custom EMOJI packs (like
+# sexypiyush69_79e604_by_SexyPiyush_BOT, used for the button icons) cannot be sent in messages - Telegram refuses.
+_FLASH_PACK = os.getenv("START_STICKER_PACK", "").strip().lstrip("@")
+_FLASH_EMOJI = os.getenv("START_STICKER_EMOJI", "🔥").strip()
 _FLASH_FIDS: list[str] = []      # pack stickers' file ids, so a later /start does not hit the API again
 
 
 async def _flash_sticker(m: Message, bot: Bot) -> None:
-    """On /start in the DM: a premium sticker from START_STICKER_PACK (default: Telegram's official animated
-    UtyaDuck set) appears for a moment, is deleted, and the start menu opens right after. Pure flair: never raises,
-    never blocks the menu.
-    START_STICKER_FLASH_SECS = how long the sticker stays (default 2.5 s; 0 switches the flash off).
-    START_STICKER_PACK = any normal sticker pack name (the part after t.me/addstickers/)."""
+    """On /start in the DM: a short flash appears, is deleted, and the start menu opens right after.
+    Default flash = the 🔥 emoji message. If START_STICKER_PACK is set, a sticker from that normal sticker
+    pack is flashed instead (falling back to the emoji if the pack can't be loaded).
+    START_STICKER_FLASH_SECS = how long the flash stays (default 2.5 s; 0 switches the flash off).
+    Pure flair: never raises, never blocks the menu."""
     try:
         try:
             secs = float(os.getenv("START_STICKER_FLASH_SECS", "2.5"))
@@ -191,32 +193,36 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
             secs = 2.5
         if secs <= 0:
             return
-        if not _FLASH_FIDS:                       # fetch once per process; a public set's file ids work for every later /start
-            try:
-                pack = await bot.get_sticker_set(_FLASH_PACK)
-            except Exception as e:
-                log.warning("start sticker pack %s not loaded (%s) - /start goes straight to the menu", _FLASH_PACK, e)
-                return
-            if getattr(pack, "sticker_type", "regular") == "custom_emoji":
-                log.warning("start sticker pack %s is a custom EMOJI pack - Telegram does not allow sending these as "
-                            "stickers; set START_STICKER_PACK to a normal sticker pack (t.me/addstickers/<name>)", _FLASH_PACK)
-                return
-            _FLASH_FIDS[:] = [st.file_id for st in pack.stickers]
-            log.info("start sticker pack %s ready: %s stickers", _FLASH_PACK, len(_FLASH_FIDS))
-        if not _FLASH_FIDS:
+        sent: Message | None = None
+        if _FLASH_PACK:                      # sticker flash (a normal sticker pack was configured)
+            if not _FLASH_FIDS:               # fetch once per process; a public set's file ids work for every later /start
+                try:
+                    pack = await bot.get_sticker_set(_FLASH_PACK)
+                except Exception as e:
+                    log.warning("start sticker pack %s not loaded (%s) - using the emoji flash", _FLASH_PACK, e)
+                else:
+                    if getattr(pack, "sticker_type", "regular") == "custom_emoji":
+                        log.warning("start sticker pack %s is a custom EMOJI pack - Telegram does not allow sending these as "
+                                    "stickers; set START_STICKER_PACK to a normal sticker pack (t.me/addstickers/<name>)", _FLASH_PACK)
+                    else:
+                        _FLASH_FIDS[:] = [st.file_id for st in pack.stickers]
+                        log.info("start sticker pack %s ready: %s stickers", _FLASH_PACK, len(_FLASH_FIDS))
+            if _FLASH_FIDS:
+                try:
+                    sent = await m.answer_sticker(random.choice(_FLASH_FIDS))
+                except TelegramBadRequest as e:
+                    log.warning("could not send the start sticker (%s) - using the emoji flash", e)
+        if sent is None and _FLASH_EMOJI:     # default: emoji message flash (or the pack's fallback)
+            sent = await m.answer(_FLASH_EMOJI)
+        if sent is None:
             return
-        try:
-            sent = await m.answer_sticker(random.choice(_FLASH_FIDS))
-        except TelegramBadRequest as e:
-            log.warning("could not send the start sticker (%s)", e)
-            return
-        await asyncio.sleep(secs)                 # let the animation play before it vanishes
+        await asyncio.sleep(secs)                 # let it play before it vanishes
         try:
             await sent.delete()
         except TelegramBadRequest:
             pass                                  # already gone - fine
     except Exception:
-        log.exception("start sticker flash failed - continuing without it")
+        log.exception("start flash failed - continuing without it")
 
 
 async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> None:
@@ -240,7 +246,7 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
         return
     if m.text and m.text.lstrip().lower().startswith(("/start", "/menu")) or group:
         try:
-            if not group:                                  # DM: premium sticker flashes first, gets deleted, then the menu
+            if not group:                                  # DM: flash (🔥 emoji / sticker) first, gets deleted, then the menu
                 await _flash_sticker(m, bot)
             await _send_start(m, bot, db_user.first_name, group)
             return
