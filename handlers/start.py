@@ -172,15 +172,18 @@ async def _contacts(bot: Bot) -> list[tuple[str, str]]:
     return out
 
 
-_FLASH_PACK = os.getenv("START_STICKER_PACK", "sexypiyush69_79e604_by_SexyPiyush_BOT").strip().lstrip("@")
+# A NORMAL sticker pack (t.me/addstickers/<name>). Custom EMOJI packs (like sexypiyush69_79e604_by_SexyPiyush_BOT,
+# used for the button icons) cannot be sent in messages - Telegram refuses with "can't send emoji stickers in messages".
+_FLASH_PACK = os.getenv("START_STICKER_PACK", "UtyaDuck").strip().lstrip("@")
 _FLASH_FIDS: list[str] = []      # pack stickers' file ids, so a later /start does not hit the API again
 
 
 async def _flash_sticker(m: Message, bot: Bot) -> None:
-    """On /start in the DM: a premium sticker from the sexypiyush69_79e604_by_SexyPiyush_BOT pack appears for a
-    moment, is deleted, and the start menu opens right after. Pure flair: never raises, never blocks the menu.
+    """On /start in the DM: a premium sticker from START_STICKER_PACK (default: Telegram's official animated
+    UtyaDuck set) appears for a moment, is deleted, and the start menu opens right after. Pure flair: never raises,
+    never blocks the menu.
     START_STICKER_FLASH_SECS = how long the sticker stays (default 2.5 s; 0 switches the flash off).
-    START_STICKER_PACK = override the pack name (default = sexypiyush69_79e604_by_SexyPiyush_BOT)."""
+    START_STICKER_PACK = any normal sticker pack name (the part after t.me/addstickers/)."""
     try:
         try:
             secs = float(os.getenv("START_STICKER_FLASH_SECS", "2.5"))
@@ -193,6 +196,10 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
                 pack = await bot.get_sticker_set(_FLASH_PACK)
             except Exception as e:
                 log.warning("start sticker pack %s not loaded (%s) - /start goes straight to the menu", _FLASH_PACK, e)
+                return
+            if getattr(pack, "sticker_type", "regular") == "custom_emoji":
+                log.warning("start sticker pack %s is a custom EMOJI pack - Telegram does not allow sending these as "
+                            "stickers; set START_STICKER_PACK to a normal sticker pack (t.me/addstickers/<name>)", _FLASH_PACK)
                 return
             _FLASH_FIDS[:] = [st.file_id for st in pack.stickers]
             log.info("start sticker pack %s ready: %s stickers", _FLASH_PACK, len(_FLASH_FIDS))
