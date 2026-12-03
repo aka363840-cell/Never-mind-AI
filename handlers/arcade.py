@@ -8,6 +8,7 @@ import json
 import secrets
 
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 from sqlalchemy import select
@@ -512,12 +513,22 @@ async def hangman_pick(cb: CallbackQuery):
 
 
 # =============================================================== would you rather
-def _wy_text(q: tuple[str, str], votes: dict) -> str:
+def _wy_names(votes: dict, names: dict, side: int) -> str:
+    who = [esc(names.get(u, "Player")) for u, v in votes.items() if v == side]
+    if not who:
+        return ""
+    shown = ", ".join(who[:12]) + (f" +{len(who) - 12}" if len(who) > 12 else "")
+    return f"\n<i>{shown}</i>"
+
+
+def _wy_text(q: tuple[str, str], votes: dict, names: dict | None = None) -> str:
+    names = names or {}
     a = sum(1 for v in votes.values() if v == 0)
     b = sum(1 for v in votes.values() if v == 1)
     tot = max(1, a + b)
-    return (f"🤔 <b>Would you rather…</b>\n\n🅰️ {esc(q[0])}\n{bar(a, tot)} <b>{a}</b> ({round(100 * a / tot) if a + b else 0}%)\n\n"
-            f"🅱️ {esc(q[1])}\n{bar(b, tot)} <b>{b}</b> ({round(100 * b / tot) if a + b else 0}%)\n\n<i>{a + b} vote{'s' if a + b != 1 else ''} · tap to vote (you can change it)</i>")
+    return (f"🤔 <b>Would you rather…</b>\n\n🅰️ {esc(q[0])}\n{bar(a, tot)} <b>{a}</b> ({round(100 * a / tot) if a + b else 0}%){_wy_names(votes, names, 0)}\n\n"
+            f"🅱️ {esc(q[1])}\n{bar(b, tot)} <b>{b}</b> ({round(100 * b / tot) if a + b else 0}%){_wy_names(votes, names, 1)}\n\n"
+            f"<i>{a + b} vote{'s' if a + b != 1 else ''} · tap to vote (you can change it)</i>")
 
 
 def _wy_kb(gid: str) -> InlineKeyboardMarkup:
@@ -528,7 +539,7 @@ def _wy_kb(gid: str) -> InlineKeyboardMarkup:
 async def do_wyr(msg: Message, user: User, reply: bool = True) -> None:
     idx = deck.draw("wyr", len(arcade.WYR), deck.chat_of(msg))      # shuffle-bag: no repeats until all were shown
     gid = _gid()
-    await kv.put(f"wy:{gid}", json.dumps({"q": idx, "v": {}}), 86400)
+    await kv.put(f"wy:{gid}", json.dumps({"q": idx, "v": {}, "n": {}}), 86400)
     await _say(msg, _wy_text(arcade.WYR[idx], {}), _wy_kb(gid), reply)
 
 
@@ -545,17 +556,26 @@ async def wyr_vote(cb: CallbackQuery):
         await safe_answer(cb, "This poll expired. Start a new one with /wyr", alert=True)
         return
     st = json.loads(raw)
-    st["v"][str(cb.from_user.id)] = int(choice)
+    uid = str(cb.from_user.id)
+    st["v"][uid] = int(choice)
+    st.setdefault("n", {})[uid] = cb.from_user.first_name or "Player"
     await kv.put(f"wy:{gid}", json.dumps(st), 86400)
-    await safe_edit(cb, _wy_text(arcade.WYR[st["q"]], st["v"]), _wy_kb(gid))
+    await safe_edit(cb, _wy_text(arcade.WYR[st["q"]], st["v"], st["n"]), _wy_kb(gid))
     await safe_answer(cb, "Vote saved ✅")
 
 
 # =============================================================== riddle & fact
+RIDDLE_HINT = "<i>Reply to this message with your answer - I'll tell you if it's right!</i>"
+
+
+def _riddle_text(idx: int, done: str = "") -> str:
+    return f"🧩 <b>Riddle</b>\n\n{esc(arcade.RIDDLES[idx][0])}\n\n" + (done or RIDDLE_HINT)
+
+
 async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
     idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
-    await _say(msg, f"🧩 <b>Riddle</b>\n\n{esc(arcade.RIDDLES[idx][0])}\n\n<i>Think you know it? Reply in the chat, then reveal!</i>",
-               kb([[B(text="💡 Show answer", callback_data=f"rd:{idx}"), B(text="🔁 Another", callback_data="ar:rd")]]), reply)
+    sent = await _say(msg, _riddle_text(idx), kb([[B(text="🔁 Another", callback_data="ar:rd")]]), reply)
+    await kv.put(f"rdq:{sent.chat.id}:{sent.message_id}", str(idx), 3600)
 
 
 @router.message(Command("riddle"))
@@ -563,14 +583,30 @@ async def riddle_cmd(m: Message, db_user: User):
     await do_riddle(m, db_user)
 
 
-@router.callback_query(F.data.regexp(r"^rd:\d+$"))
-async def riddle_answer(cb: CallbackQuery):
-    idx = int(cb.data.split(":")[1])
-    if idx >= len(arcade.RIDDLES):
-        raise GameError("❌ Unknown riddle.")
+@router.message(F.text, F.reply_to_message.from_user.is_bot, ~F.text.startswith("/"))
+async def riddle_guess(m: Message):
+    """A reply to a riddle message is the answer: tell right or wrong (anything else falls through to the other handlers)."""
+    rep = m.reply_to_message
+    key = f"rdq:{m.chat.id}:{rep.message_id}"
+    raw = await kv.get(key)
+    if raw is None:
+        raise SkipHandler
+    idx = int(raw)
     q, a = arcade.RIDDLES[idx]
-    await safe_edit(cb, f"🧩 <b>Riddle</b>\n\n{esc(q)}\n\n✅ <b>Answer:</b> {esc(a)}", kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
-    await safe_answer(cb)
+    if arcade.riddle_ok(m.text, a):
+        await kv.take(key)
+        await m.reply(f"✅ <b>Right!</b> {esc(m.from_user.first_name or 'Player')} got it - {esc(a)}")
+        await safe_edit_msg(rep, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {esc(m.from_user.first_name or 'Player')}</i>"),
+                            kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
+    else:
+        await m.reply("❌ <b>Wrong</b> - try again!")
+
+
+async def safe_edit_msg(msg: Message, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
+    try:
+        await msg.edit_text(text, reply_markup=markup)
+    except Exception:
+        pass
 
 
 async def do_fact(msg: Message, user: User, reply: bool = True) -> None:

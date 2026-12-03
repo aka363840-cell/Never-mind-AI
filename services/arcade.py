@@ -9,6 +9,8 @@ Rules of the house (same as the rest of the bot):
 """
 from __future__ import annotations
 
+import re
+
 import hashlib
 import random
 from datetime import date, timedelta
@@ -399,4 +401,17 @@ FACTS: list[str] = [
 # Appended (never reordered): old riddle buttons / polls keep pointing at the same entries.
 WYR += content.WYR_MORE
 RIDDLES += content.RIDDLES_MORE
+
+
+def _riddle_words(t: str) -> list[str]:
+    t = re.sub(r"\(.*?\)", " ", t.lower())
+    return [w for w in re.findall(r"[^\W_]+", t) if w not in ("a", "an", "the", "your", "my", "its", "it", "is")]
+
+
+def riddle_ok(guess: str, answer: str) -> bool:
+    """True when a typed guess matches the riddle's answer (emoji, articles and the bracketed note are ignored)."""
+    g, a = _riddle_words(guess), _riddle_words(answer)
+    if not g or not a:
+        return False
+    return g == a or set(a) <= set(g) or (set(g) <= set(a) and len("".join(g)) >= 3)
 FACTS += content.FACTS_MORE
