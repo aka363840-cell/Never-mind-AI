@@ -32,3 +32,13 @@ def test_insta_url():
     assert find_url("see https://www.instagram.com/reel/Cabc123_x/?igsh=1 ok") == "https://www.instagram.com/reel/Cabc123_x/"
     assert find_url("https://instagram.com/p/AbC-1/") == "https://instagram.com/p/AbC-1/"
     assert find_url("https://example.com/reel/x") is None and find_url("") is None
+
+
+def test_wiktionary_answer_is_formatted_like_the_dictionary_one():
+    import pytest
+    pytest.importorskip("aiohttp")
+    from services import webtools
+    e = webtools._wiktionary_to_entries("run", {"en": [{"partOfSpeech": "Verb", "definitions": [{"definition": "To <a>move</a> fast &amp; far", "examples": ["I run daily"]}]}]})
+    t = T.meaning_text("run", e)
+    assert "To move fast &amp; far" in t and "verb" in t and "I run daily" in t
+    assert webtools._wiktionary_to_entries("x", {"title": "Not found."}) is None
