@@ -2,16 +2,21 @@
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
+
+from .lexicon import default_topics
 
 # Everything security-related is OFF by default: adding the bot to a group changes nothing until an admin opts in.
 DEFAULTS: dict[str, Any] = {
     "rules": "",
     "welcome": {"on": False, "text": "", "clean": False},
-    "goodbye": {"on": False, "text": ""},
+    "goodbye": {"on": False, "text": "", "clean": False},
     "warn": {"limit": 3, "mode": "mute", "duration": 3600, "expire": 0},       # expire: seconds a warning stays active (0 = forever)
     "locks": {},
-    "flood": {"on": False, "limit": 8, "window": 10, "action": "mute", "duration": 600},
+    # flood has TWO independent rules: the timer rule (on / limit / window) and the consecutive rule (consec = N messages in a row, 0 = off).
+    # action + duration are shared by both. duration 0 = permanent (only meaningful for mute / ban); tmute / tban always carry a duration.
+    "flood": {"on": False, "limit": 8, "window": 10, "action": "mute", "duration": 600, "consec": 0, "clear": False},
     "spam": {"on": False, "dup_limit": 3, "dup_window": 60, "repeat_chars": 15, "mentions": 10,
              "suspicious_links": True, "cross_user": True, "action": "delete", "duration": 3600},
     "antibot": {"on": False, "action": "kick"},
@@ -27,9 +32,20 @@ DEFAULTS: dict[str, Any] = {
     "protection": "off",
     "lockdown": {"on": False, "until": 0, "prev": None},
     "suspicious": {"on": True},
+    "cleancommand": {"mode": "off"},                                          # off | all | admin | users  (/cleancommand, /keepcommand)
+    "joinreq": {"on": True},                                                  # announce join requests with Accept / Decline buttons (/request) - ON by default
+    "nightmode": {"on": False, "state": ""},            # stickers & GIFs deleted 12 AM - 7 AM IST; state = what the group was last told ("night" | "day")
+    "logchannel": 0,                                    # id of the linked log channel (0 = none)
+    # delayed clean-up of edited messages / media (/sweep). delays in seconds, 0 = off. `trusted` = people the sweep ignores
+    "sweep": {"on": False, "edit": 0, "media": 0, "trusted": [], "kinds": [], "notice": False},
+    # abusive / scam / adult text filter (/wordshield). action: none | warn | mute | ban ; strikes: repeat offenders within 10 min escalate (0 = off)
+    "wordshield": {"on": False, "delete": True, "action": "none", "duration": 600, "strikes": 0, "topics": default_topics(), "words": [], "allow": [],
+                   "scope": "both"},
 }
 
 ACTIONS = ("delete", "warn", "mute", "kick", "ban")          # what a security feature does after deleting the message
+FLOOD_ACTIONS = ACTIONS + ("tmute", "tban")                   # anti-flood also knows the timed forms (tmute / tban always have a duration)
+TIMED_ACTIONS = ("mute", "ban", "tmute", "tban")               # actions that can carry a duration
 WARN_MODES = ("ban", "kick", "mute", "tmute", "tban")
 SERVICE_TYPES = ("join", "leave", "pin", "title", "photo", "other")
 
@@ -82,13 +98,32 @@ LOCKS: dict[str, tuple[tuple[str, ...], frozenset[str], str]] = {
     "invite":     (("can_invite_users",), frozenset(), "members inviting others (native)"),
     "pin":        (("can_pin_messages",), frozenset(), "members pinning messages (native)"),
     "info":       (("can_change_info",), frozenset(), "members changing group info (native)"),
+    # ---- bot-side locks added later (the bot deletes the message); each one is detected from the message itself ----
+    "commands":   ((), frozenset({"command"}), "bot commands like /start or /help@bot (bot-side)"),
+    "inline":     ((), frozenset({"inline"}), "messages sent through inline bots, e.g. @gif / @vid (bot-side)"),
+    "email":      ((), frozenset({"email"}), "e-mail addresses (bot-side)"),
+    "phone":      ((), frozenset({"phone"}), "phone numbers (bot-side)"),
+    "mention":    ((), frozenset({"mention"}), "@username mentions and tagging people by name (bot-side)"),
+    "hashtag":    ((), frozenset({"hashtag"}), "#hashtags and $cashtags (bot-side)"),
+    "rtl":        ((), frozenset({"rtl"}), "right-to-left scripts (Arabic, Hebrew, Urdu...) and RTL-override tricks (bot-side)"),
+    "customemoji": ((), frozenset({"custom_emoji"}), "premium / custom emoji (bot-side)"),
+    "dice":       ((), frozenset({"dice"}), "dice / dart / basketball / slot emoji games (bot-side)"),
+    "spoiler":    ((), frozenset({"spoiler"}), "spoiler-hidden text or media (bot-side)"),
+    "buttons":    ((), frozenset({"buttons"}), "messages that carry inline buttons (bot-side)"),
+    "forwardchannel": ((), frozenset({"forward_channel"}), "messages forwarded from a channel (bot-side)"),
 }
 LOCK_ALIASES = {"gif": "gifs", "sticker": "stickers", "photo": "photos", "video": "videos", "audio": "audios",
                 "document": "documents", "doc": "documents", "docs": "documents", "file": "documents", "files": "documents",
                 "voicemessages": "voice", "voicenotes": "voice", "videonote": "videonotes", "poll": "polls",
                 "link": "links", "url": "links", "urls": "links", "forward": "forwarded", "forwards": "forwarded",
                 "contacts": "contact", "locations": "location", "animation": "animations", "everything": "all",
-                "messages": "text", "preview": "previews"}
+                "messages": "text", "preview": "previews",
+                "command": "commands", "cmd": "commands", "cmds": "commands", "via": "inline", "inlinebot": "inline", "inlinebots": "inline",
+                "emails": "email", "mail": "email", "phones": "phone", "number": "phone", "numbers": "phone",
+                "mentions": "mention", "username": "mention", "usernames": "mention", "hashtags": "hashtag", "cashtag": "hashtag", "tag": "hashtag",
+                "arabic": "rtl", "hebrew": "rtl", "customemojis": "customemoji", "emojicustom": "customemoji", "premiumemoji": "customemoji",
+                "emojigame": "dice", "dices": "dice", "spoilers": "spoiler", "button": "buttons", "keyboard": "buttons", "inlinebuttons": "buttons",
+                "forwardchannels": "forwardchannel", "fwdchannel": "forwardchannel", "forwardedchannel": "forwardchannel"}
 
 
 def lock_name(raw: str) -> str | None:
@@ -120,6 +155,18 @@ def compute_permissions(current: dict[str, bool | None], locks: dict[str, bool],
     for f in now:
         out[f] = False
     return out
+
+
+_RTL_CHARS = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff\u200f\u202b\u202e\u2067]")
+
+
+def has_rtl(text: str | None) -> bool:
+    """True for text containing right-to-left script letters (Hebrew / Arabic / Syriac / Thaana / N'Ko ...) or RTL control marks."""
+    return bool(text) and _RTL_CHARS.search(text) is not None
+
+
+_ENTITY_KIND = {"bot_command": "command", "email": "email", "phone_number": "phone", "mention": "mention", "text_mention": "mention",
+                "hashtag": "hashtag", "cashtag": "hashtag", "custom_emoji": "custom_emoji", "spoiler": "spoiler"}
 
 
 def kinds_of(m) -> set[str]:
@@ -157,8 +204,25 @@ def kinds_of(m) -> set[str]:
         k.add("dice")
     if g("game"):
         k.add("game")
-    if g("forward_origin") or g("forward_date"):
+    fo = g("forward_origin")
+    if fo or g("forward_date"):
         k.add("forward")
+        ft = getattr(fo, "type", None)
+        if getattr(ft, "value", ft) == "channel":
+            k.add("forward_channel")
+    for e in list(g("entities") or ()) + list(g("caption_entities") or ()):
+        et = getattr(e, "type", None)
+        kind = _ENTITY_KIND.get(str(getattr(et, "value", et)))
+        if kind:
+            k.add(kind)
+    if g("via_bot"):
+        k.add("inline")
+    if g("has_media_spoiler"):
+        k.add("spoiler")
+    if getattr(g("reply_markup"), "inline_keyboard", None):
+        k.add("buttons")
+    if has_rtl(g("text")) or has_rtl(g("caption")):
+        k.add("rtl")
     return k
 
 
@@ -179,7 +243,7 @@ def locked_by(locks: dict[str, bool], kinds: set[str], has_link: bool) -> str | 
 
 # ---------------------------------------------------------------------------------------------- protection levels
 PRESETS: dict[str, dict[str, Any]] = {
-    "off": {"flood": {"on": False}, "spam": {"on": False}, "antibot": {"on": False}, "antiforward": {"on": False},
+    "off": {"flood": {"on": False, "consec": 0}, "spam": {"on": False}, "antibot": {"on": False}, "antiforward": {"on": False},
             "antilink": {"on": False}, "antiraid": {"on": False}, "captcha": {"on": False}, "slowmode": 0},
     "low": {"flood": {"on": True, "limit": 10, "window": 10, "action": "mute", "duration": 300},
             "spam": {"on": True, "action": "delete"}, "antibot": {"on": True}},
@@ -205,3 +269,50 @@ def apply_preset(settings: dict, level: str) -> dict:
     out = deep_merge(settings, PRESETS[level])
     out["protection"] = level
     return out
+
+
+def flood_active(st: dict) -> bool:
+    """Anti-flood is active when EITHER rule is on (timer rule `on`, consecutive rule `consec` > 0)."""
+    f = st.get("flood", {})
+    return bool(f.get("on") or f.get("consec"))
+
+
+def flood_punishment(f: dict) -> tuple[str, int | None]:
+    """-> (action, duration seconds or None) exactly as enforcement will use them. tmute / tban always have a duration (default 1h);
+    mute / ban use the stored duration when it is > 0 (older settings) and are permanent when it is 0; the other actions never have one."""
+    act, dur = f.get("action", "mute"), int(f.get("duration") or 0)
+    if act in ("tmute", "tban"):
+        return act, dur or 3600
+    if act in ("mute", "ban"):
+        return act, dur or None
+    return act, None
+
+
+# ---------------------------------------------------------------------------------------------- night mode (pure)
+IST_OFFSET = 5 * 3600 + 1800          # India has no daylight saving: a fixed UTC+5:30
+NIGHT_START, NIGHT_END = 0, 7         # 12:00 AM (inclusive) to 07:00 AM (exclusive), IST
+NIGHT_KINDS = frozenset({"sticker", "gif"})
+
+
+def ist_parts(ts: float) -> tuple[int, int]:
+    """(hour, minute) in IST for a UNIX timestamp."""
+    t = int(ts) + IST_OFFSET
+    return (t // 3600) % 24, (t // 60) % 60
+
+
+def is_night(ts: float) -> bool:
+    h, _ = ist_parts(ts)
+    return NIGHT_START <= h < NIGHT_END
+
+
+def night_blocks(kinds) -> bool:
+    """True if a message made of these kinds is a sticker or a GIF (what night mode deletes)."""
+    return bool(NIGHT_KINDS & set(kinds))
+
+
+def next_night_change(ts: float) -> int:
+    """Seconds until night mode next switches (on at 12 AM, off at 7 AM IST)."""
+    t = int(ts) + IST_OFFSET
+    day = t - t % 86400
+    target = day + (NIGHT_END if is_night(ts) else 24 + NIGHT_START) * 3600
+    return max(1, target - t)

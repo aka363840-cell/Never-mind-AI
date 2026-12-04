@@ -70,7 +70,7 @@ DESC = {
     "nav:pet": "hunt, adopt and raise a pet", "nav:clan": "make or join a clan", "nav:casino": "slots, spin, flip and luck games", "nav:arcade": "every game: word games, UNO, Ludo, Chess, riddles",
     "ella:app": "free HTML5 games app (Mini App)", "nav:academy": "school life: classes, clubs, exams, crushes", "nav:family": "marry, kids, relatives, family tree",
     "nav:fun": "actions with GIFs, horoscope, waifu, whisper and more", "nav:ai": "chat, voice replies and pictures with Ella", "nav:music": "play songs and radio in the voice chat",
-    "nav:tools": "tag all, quotes, reports, fonts, whisper", "nav:modhelp": "every admin command, explained", "wl:page": "welcome / leaving messages on or off",
+    "nav:tools": "tag all, quotes, reports, fonts, whisper", "nav:modhelp": "every admin command: bans, locks, night mode, log channel, global actions", "wl:page": "welcome / leaving messages on or off",
     "nav:settings": "group settings and chat memory",
 }
 

@@ -310,8 +310,8 @@ MSG_NOTE = ("ℹ️ Telegram doesn't report which of the submitted message ids s
             "Bots can't delete messages older than 48 hours in most chats.")
 
 
-@command("purge", cat="mass", usage="/purge (reply to the first message to delete)  or  /purge <N>", desc="Delete everything from the replied message down to now (runs at once, no YES/NO)")
-async def cmd_purge(m: Message, command: CommandObject, bot: Bot):
+async def _purge(m: Message, command: CommandObject, bot: Bot, silent: bool) -> None:
+    """Delete everything from the replied message (or the last N) down to the command itself, in chunks of 100. Runs at once, no YES/NO."""
     r = await prepare(m, command, bot, right="delete")
     if m.reply_to_message:
         first = m.reply_to_message.message_id
@@ -320,12 +320,25 @@ async def cmd_purge(m: Message, command: CommandObject, bot: Bot):
     else:
         raise ModError(f"↩️ Reply to the first message you want gone, or use <code>/purge 50</code> (max {MAX_PURGE}).")
     last = m.message_id
+    if first > last:
+        raise ModError("↩️ Reply to a message that is <b>older</b> than your command.")
     n = last - first + 1
     if n > MAX_PURGE:
         raise ModError(f"✂️ That's {n} messages; the limit per purge is {MAX_PURGE}. Reply to a more recent message.")
     done = await actions.delete_many(bot, r.chat_id, list(range(first, last + 1)))        # no YES/NO: the owner asked for it to run at once
-    await store.log_action(r.chat_id, r.actor, None, "purge", detail=f"{first}-{last} submitted={done}", source="manual")
-    await bot.send_message(r.chat_id, f"🗑 Done - {done} messages cleaned.")             # stays: it is NOT auto-deleted
+    await store.log_action(r.chat_id, r.actor, None, "spurge" if silent else "purge", detail=f"{first}-{last} submitted={done}", source="manual")
+    if not silent:
+        await bot.send_message(r.chat_id, f"🗑 Done - {done} messages cleaned.")         # stays: it is NOT auto-deleted
+
+
+@command("purge", cat="mass", dot=True, usage="/purge (reply to the first message to delete)  or  /purge <N>  (also .purge)", desc="Delete everything from the replied message down to now, in chunks of 100 (runs at once, no YES/NO) and say how many")
+async def cmd_purge(m: Message, command: CommandObject, bot: Bot):
+    await _purge(m, command, bot, silent=False)
+
+
+@command("spurge", cat="mass", dot=True, usage="/spurge (reply to the first message to delete)  or  /spurge <N>  (also .spurge)", desc="Silent purge: same as /purge but without the confirmation note - nothing is left behind")
+async def cmd_spurge(m: Message, command: CommandObject, bot: Bot):
+    await _purge(m, command, bot, silent=True)
 
 
 async def _vanish(ctx: Ctx, secs: int = 6) -> None:

@@ -11,6 +11,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton
 
 from . import actions, confirm, perms, store
 from .base import COMMANDS, GROUP, HELP, command, prepare, reply, router, throttled
+from .defaults import flood_active
 from .perms import ModError, esc, tg
 from .util import edit_in_place, fmt_duration, mention
 
@@ -223,7 +224,7 @@ async def cmd_health(m: Message, command: CommandObject, bot: Bot):
         total = await tg(bot.get_chat_member_count, r.chat_id)
     except Exception:
         total = None
-    on = sum(1 for k in ("flood", "spam", "antilink", "antibot", "antiraid", "captcha") if r.st[k]["on"])
+    on = sum(1 for k in ("flood", "spam", "antilink", "antibot", "antiraid", "captcha") if (flood_active(r.st) if k == "flood" else r.st[k]["on"]))
     act_ratio = ms["active_7d"] / ms["tracked"] if ms["tracked"] else 0
     raids = week.get("raid", 0)
     score = max(0, min(100, int(40 + on * 7 + act_ratio * 20 - min(rc.get("pending", 0) * 3, 15) - min(raids * 8, 20) + (5 if ms["new_7d"] else 0))))
@@ -256,15 +257,17 @@ async def cmd_securityreport(m: Message, command: CommandObject, bot: Bot):
 
 # ------------------------------------------------------------------------------------------------------------ help
 CATS = {"member": "👤 Members", "mass": "📦 Mass actions", "admin": "👮 Admins", "message": "💬 Messages & locks", "settings": "⚙️ Group settings",
-        "security": "🛡 Security", "report": "🚩 Reports, logs & more"}
+        "security": "🛡 Security", "guard": "🧼 Sweep, word & media guard", "report": "🚩 Reports, logs & more", "global": "🌐 Global actions (Owner | Dev)"}
 NOTES = ("ℹ️ <b>Good to know</b>\n• Target = reply to a message, <code>@username</code> (members I have seen) or a numeric ID.\n"
+         "• Commands work with <code>/</code>, <code>!</code> and <code>.</code> (e.g. <code>.lock url</code>, <code>.mute 30m</code>). A dot-command from a non-admin is ignored silently.\n"
          "• Durations: <code>30s 15m 2h 3d 1w 1h30m</code> (min 30s). Reasons are free text after them.\n"
          "• Serious actions ask <b>YES / NO</b> first; only you can answer, requests expire in 90s.\n"
          "• Admins, the bot owner, protected accounts and I are never moderated.\n"
          "• I must be an admin. Needed rights: Ban users, Delete messages, Pin messages, Add new admins (promote/demote), Change group info.\n"
          "• Telegram can't list all members: mass actions cover the members I have seen.\n"
          "• AI chat has no moderation powers - everything here is a dedicated command.\n"
-         "• <code>/modpanel</code> opens the interactive dashboard.")
+         "• <code>/modpanel</code> opens the interactive dashboard.\n"
+         "• Sweep / word shield also answer to a leading dot (<code>.sweep</code>, <code>.ws</code>); all start OFF.")
 
 
 _LEGEND = ("🔤 <b>How to read this:</b> &lt;required&gt; · [optional] · <i>target</i> = reply to their message, "

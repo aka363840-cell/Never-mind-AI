@@ -5,6 +5,8 @@ import re
 import unicodedata
 from collections import defaultdict, deque
 
+from .lexicon import contains_word
+
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
 _TLDS = ("com|net|org|io|me|co|in|ru|xyz|top|info|biz|tv|cc|gg|ly|to|link|click|site|online|shop|app|dev|ai|us|uk|de|fr|"
          "tk|ml|ga|cf|gq|pw|ws|vip|club|live|fun|icu|cn|jp|kr|br|ir|pk|bd|lk|np|id|ph|tr|ua|it|es|nl|pl|se|ch|at|be|cz|"
@@ -76,8 +78,8 @@ def match_filters(filters: list[dict], text: str, hosts: list[str]) -> dict | No
         kind, pat = f["kind"], normalize(f["pattern"])
         if not pat:
             continue
-        if kind == "word" and re.search(rf"(?<!\w){re.escape(pat)}(?!\w)", norm):
-            return f
+        if kind == "word" and (re.search(rf"(?<!\w){re.escape(pat)}(?!\w)", norm) or contains_word(text, pat)):
+            return f                                            # contains_word also sees f*ck / f u c k / fancy fonts / stretched letters
         if kind == "phrase" and pat in norm:
             return f
         if kind == "link" and (pat in norm or any(pat in h for h in hosts)):
@@ -108,6 +110,60 @@ class SlidingCounter:
     def _gc(self, now: float, window: float) -> None:
         for k in [k for k, q in self._d.items() if not q or now - q[-1] > window]:
             self._d.pop(k, None)
+
+
+class FloodGuard:
+    """Both anti-flood rules in one pure, unit-testable object (the clock is injected).
+
+    * consecutive rule  (`consec` = N, 0 = off): the N-th message IN A ROW from the same member triggers. "In a row" = nobody else wrote in
+      between AND each message came within CONSEC_GAP seconds of the previous one (so an old, quiet streak never counts).
+    * timer rule        (`on`, `limit`, `window`): MORE than `limit` messages from one member within `window` seconds triggers.
+    check() returns None, or (reason, ids of the member's messages that made up the burst - the triggering message included)."""
+    CONSEC_GAP = 30.0
+    MAX_IDS = 100
+
+    def __init__(self, max_keys: int = 20000) -> None:
+        self._streak: dict[int, tuple[int, int, float, list[int]]] = {}      # chat -> (uid, count, last time, message ids)
+        self._win: dict[tuple[int, int], deque] = {}                          # (chat, uid) -> deque[(time, message id)]
+        self._max = max_keys
+
+    def check(self, chat: int, uid: int, mid: int, now: float, *, consec: int = 0, on: bool = False, limit: int = 8, window: int = 10):
+        hit: tuple[str, list[int]] | None = None
+        if consec > 0:
+            s = self._streak.get(chat)
+            if s and s[0] == uid and now - s[2] <= self.CONSEC_GAP:
+                count, ids = s[1] + 1, (s[3] + [mid])[-self.MAX_IDS:]
+            else:
+                count, ids = 1, [mid]
+            self._streak[chat] = (uid, count, now, ids)
+            if count >= consec:
+                hit = (f"flood ({count} messages in a row)", ids)
+        else:
+            self._streak.pop(chat, None)
+        if on:
+            q = self._win.setdefault((chat, uid), deque())
+            q.append((now, mid))
+            while q and now - q[0][0] > window:
+                q.popleft()
+            if len(q) > limit and hit is None:
+                hit = (f"flood (> {limit} in {window}s)", [i for _, i in q][-self.MAX_IDS:])
+        if hit is not None:
+            self.reset(chat, uid)
+        elif len(self._win) > self._max or len(self._streak) > self._max:
+            self._gc(now, window)
+        return hit
+
+    def reset(self, chat: int, uid: int) -> None:
+        self._win.pop((chat, uid), None)
+        s = self._streak.get(chat)
+        if s and s[0] == uid:
+            self._streak.pop(chat, None)
+
+    def _gc(self, now: float, window: float) -> None:
+        for k in [k for k, q in self._win.items() if not q or now - q[-1][0] > max(window, 120)]:
+            self._win.pop(k, None)
+        for k in [k for k, v in self._streak.items() if now - v[2] > self.CONSEC_GAP]:
+            self._streak.pop(k, None)
 
 
 class DuplicateTracker:

@@ -12,7 +12,7 @@ from .perms import ModError, esc, tg
 from .util import strip_command
 
 
-@command("del", "delete", cat="message", usage="/del (reply)", desc="Delete the replied message (and your command)")
+@command("del", "delete", "dly", cat="message", usage="/del (reply)", desc="Delete the replied message and your command")
 async def cmd_del(m: Message, command: CommandObject, bot: Bot):
     r = await prepare(m, command, bot, right="delete")
     if not m.reply_to_message:
@@ -126,34 +126,48 @@ async def apply_locks(bot: Bot, chat_id: int, names: list[str], value: bool, act
     return ("🔒 Locked" if value else "🔓 Unlocked") + f": <b>{esc(', '.join(names))}</b>"
 
 
-def _parse_locks(args: list[str]) -> list[str]:
+def _parse_locks(args: list[str], verb: str = "lock") -> list[str]:
     names, bad = [], []
     for a in args:
         n = lock_name(a)
         (names if n else bad).append(n or a)
     if bad or not names:
-        raise ModError(("❓ Unknown lock type: <b>" + esc(", ".join(bad)) + "</b>\n" if bad else "") + "See <code>/locktypes</code> for the list.")
+        raise ModError(("❓ Unknown lock type: <b>" + esc(", ".join(bad)) + "</b>\n" if bad else "")
+                       + f"Usage: <code>/{verb} url rtl photo</code> (one or more types) · all {len(LOCKS)} types: <code>/locktypes</code>")
     return list(dict.fromkeys(names))
+
+
+def lock_mode(name: str) -> str:
+    fields, kinds, _ = LOCKS[name]
+    return "native" if fields and not kinds - {"*"} and name != "all" else "native+bot" if fields else "bot"
 
 
 async def _lock_cmd(m: Message, command: CommandObject, bot: Bot, value: bool):
     r = await prepare(m, command, bot, right="info", bot_right=None)
-    names = _parse_locks(r.args)
+    names = _parse_locks(r.args, "lock" if value else "unlock")
+    if "all" in names and not value:                      # /unlock all = remove EVERY active lock (the 'all' lock included)
+        active = [k for k, v in r.st["locks"].items() if v and k in LOCKS]
+        if not active:
+            raise ModError("ℹ️ No locks are active, so there is nothing to unlock.")
+        await confirm.request(m, bot, "locks", {"names": active, "value": False}, title="Unlock EVERYTHING",
+                              lines=[f"Every active lock will be removed ({len(active)}): <b>{esc(', '.join(active))}</b>"],
+                              warning="This changes what every member of the group can do.")
+        return
     if "all" in names:
-        await confirm.request(m, bot, "locks", {"names": ["all"], "value": value},
-                              title=("Lock EVERYTHING" if value else "Unlock EVERYTHING"),
-                              lines=["Nobody except admins will be able to send anything." if value else "The 'all' lock will be removed."],
+        await confirm.request(m, bot, "locks", {"names": ["all"], "value": True},
+                              title="Lock EVERYTHING",
+                              lines=["Nobody except admins will be able to send anything."],
                               warning="This changes what every member of the group can do.")
         return
     await reply(m, await apply_locks(bot, r.chat_id, names, value, r.actor))
 
 
-@command("lock", cat="message", usage="/lock <types…>", desc="Forbid message types for everyone but admins (see /locktypes). 'all' asks YES/NO")
+@command("lock", cat="message", usage="/lock <types…>   e.g. /lock url rtl photo", desc="Forbid message types for everyone but admins - several at once; 34 types, see /locktypes. 'all' asks YES/NO")
 async def cmd_lock(m: Message, command: CommandObject, bot: Bot):
     await _lock_cmd(m, command, bot, True)
 
 
-@command("unlock", cat="message", usage="/unlock <types…>", desc="Allow message types again")
+@command("unlock", cat="message", usage="/unlock <types…>  |  /unlock all", desc="Allow message types again. '/unlock all' removes EVERY active lock (asks YES/NO)")
 async def cmd_unlock(m: Message, command: CommandObject, bot: Bot):
     await _lock_cmd(m, command, bot, False)
 
@@ -165,11 +179,11 @@ async def _run_locks(ctx: confirm.Ctx) -> str:
 confirm.register("locks", confirm.Spec(actor_right="info", bot_right=None, run=_run_locks))
 
 
-@command("locktypes", "locks", cat="message", usage="/locktypes", desc="All lock types and which are currently on", gate=False)
-async def cmd_locktypes(m: Message, bot: Bot):
+@command("locks", cat="message", usage="/locks", desc="List the locks that are ON right now (all 34 types with toggles: /locktypes)", gate=False)
+async def cmd_locks(m: Message, bot: Bot):
     st = await store.get_settings(m.chat.id)
-    lines = ["🔐 <b>Lock types</b>  <i>(native = Telegram enforces it · bot = I delete the message)</i>"]
-    for n, (fields, kinds, desc) in LOCKS.items():
-        mode = "native" if fields and not kinds - {"*"} and n not in ("all",) else "native+bot" if fields else "bot"
-        lines.append(f"{'🔒' if st['locks'].get(n) else '▫️'} <code>{n}</code> - {esc(desc)} <i>[{mode}]</i>")
-    await reply(m, "\n".join(lines))
+    on = [n for n, v in st["locks"].items() if v and n in LOCKS]
+    if not on:
+        return await reply(m, f"🔓 No locks are active.\nLock something: <code>/lock url photo</code> · all {len(LOCKS)} types: <code>/locktypes</code>")
+    await reply(m, f"🔒 <b>Active locks</b> ({len(on)})\n" + "\n".join(f"• <code>{n}</code> - {esc(LOCKS[n][2])} <i>[{lock_mode(n)}]</i>" for n in on)
+                + "\n<i>Admins and approved members are never affected. Change: /lock · /unlock · /locktypes</i>")

@@ -70,16 +70,27 @@ async def _target_ok_for_admin_change(r: Req) -> None:
         raise ModError("🛡 The group owner can't be changed by anyone.")
 
 
-@command("promote", cat="admin", usage="/promote <target> [basic|mod|full|all] [+right -right …] [title]",
-         desc="Make someone admin (rights presets: basic, mod, full; tune with +pin -info). Asks YES/NO first")
+def has_rights_tokens(args: list[str]) -> bool:
+    """True when the first word is a rights preset / +right / -right (the direct form); a bare title or nothing opens the panel."""
+    if not args:
+        return False
+    a = args[0].lower()
+    return a in PRESETS or a == "all" or (a[0] in "+-" and a[1:] in SHORT)
+
+
+@command("promote", cat="admin", usage="/promote <target> [title]   (opens the 3-page rights panel)   ·   direct: /promote <target> [basic|mod|full|all] [+right -right …] [title]",
+         desc="Make someone admin: pick the rights on a 3-page panel, or type a preset (basic, mod, full) and tune with +pin -info. Asks YES/NO before applying")
 async def cmd_promote(m: Message, command: CommandObject, bot: Bot):
     r = await prepare(m, command, bot, right="promote", target=True, allow_admin_target=True)
     await _target_ok_for_admin_change(r)
     if r.target == bot.id or r.target == perms.owner_id():
         raise ModError("🛡 No need - that account can't be promoted this way.")
-    rights, title = parse_rights(r.args, "basic")
-    await _check_grantable(bot, r.chat_id, rights)
     is_admin = perms.is_staff_status(status_of(r.member))
+    if not has_rights_tokens(r.args):                       # "/promote @user [title]" -> pick the rights on the 3-page panel
+        from . import panels
+        return await panels.open_promote(m, bot, r, " ".join(r.args)[:16], is_admin)
+    rights, title = parse_rights(r.args, "basic")           # "/promote @user mod +info Head" -> the direct form, as before
+    await _check_grantable(bot, r.chat_id, rights)
     await confirm.request(m, bot, "promote", {"uid": r.target, "rights": rights, "title": title}, title="Promote to admin",
                           lines=[f"👤 {await r.who()}" + (" <i>(already an admin: rights will be replaced)</i>" if is_admin else ""),
                                  f"🔑 Rights: {esc(_rights_line(rights))}", *([f"🏷 Title: {esc(title)}"] if title else [])],
@@ -104,31 +115,54 @@ async def cmd_setadmin(m: Message, command: CommandObject, bot: Bot):
                           warning="Their current rights will be replaced. Telegram only lets me edit admins that I promoted.")
 
 
-async def _run_promote(ctx: confirm.Ctx) -> str:
-    p, bot = ctx.payload, ctx.bot
-    uid, rights, title = int(p["uid"]), p["rights"], p.get("title", "")
-    st = await store.get_settings(ctx.chat_id)
-    why, member = await perms.protection_reason(bot, ctx.chat_id, uid, st)
+async def do_promote(bot: Bot, chat_id: int, issuer: int, uid: int, rights: list[str], title: str = "", set_: bool = False) -> str:
+    """The one place that really changes admin rights (used by the YES/NO flow AND by the rights panel). Re-checks everything."""
+    st = await store.get_settings(chat_id)
+    why, member = await perms.protection_reason(bot, chat_id, uid, st)
     if status_of(member) == "creator" or uid in (bot.id, perms.owner_id()):
         raise ModError("🛡 Not possible: that account can't be changed.")
-    await _check_grantable(bot, ctx.chat_id, rights)
+    await _check_grantable(bot, chat_id, rights)
     try:
-        await _apply_rights(bot, ctx.chat_id, uid, rights)
+        await _apply_rights(bot, chat_id, uid, rights)
     except Exception as e:
-        await store.log_action(ctx.chat_id, ctx.issuer, uid, "set-admin" if p.get("set") else "promote", result="failed", detail=str(e)[:200])
+        await store.log_action(chat_id, issuer, uid, "set-admin" if set_ else "promote", result="failed", detail=str(e)[:200])
         raise ModError(perms.explain(e))
-    perms.invalidate(ctx.chat_id)
+    perms.invalidate(chat_id)
     note = ""
     if title:
         try:
-            await tg(bot.set_chat_administrator_custom_title, ctx.chat_id, uid, title)
+            await tg(bot.set_chat_administrator_custom_title, chat_id, uid, title)
         except Exception as e:
             note = "\n⚠️ Rights applied, but the title failed: " + perms.explain(e)
-    await store.log_action(ctx.chat_id, ctx.issuer, uid, "set-admin" if p.get("set") else "promote", reason=_rights_line(rights) + (f" | title: {title}" if title else ""))
-    return f"✅ {await perms.label(bot, ctx.chat_id, uid)} is now an admin with: {esc(_rights_line(rights))}" + (f"\n🏷 {esc(title)}" if title and not note else "") + note
+    await store.log_action(chat_id, issuer, uid, "set-admin" if set_ else "promote", reason=_rights_line(rights) + (f" | title: {title}" if title else ""))
+    return f"✅ {await perms.label(bot, chat_id, uid)} is now an admin with: {esc(_rights_line(rights))}" + (f"\n🏷 {esc(title)}" if title and not note else "") + note
+
+
+async def _run_promote(ctx: confirm.Ctx) -> str:
+    p = ctx.payload
+    return await do_promote(ctx.bot, ctx.chat_id, ctx.issuer, int(p["uid"]), p["rights"], p.get("title", ""), bool(p.get("set")))
 
 
 confirm.register("promote", confirm.Spec(actor_right="promote", bot_right="promote", run=_run_promote))
+
+
+@command("fullpromote", cat="admin", usage="/fullpromote <target> [title]",
+         desc="Promote with ALL the admin rights I can hand out (every right I hold myself, incl. 'Add new admins' when I have it). Asks YES/NO first")
+async def cmd_fullpromote(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right="promote", target=True, allow_admin_target=True)
+    await _target_ok_for_admin_change(r)
+    if r.target == bot.id or r.target == perms.owner_id():
+        raise ModError("🛡 No need - that account can't be promoted this way.")
+    me = await perms.bot_member(bot, r.chat_id, force=True)
+    rights = list(RIGHTS) if status_of(me) == "creator" else [f for f in RIGHTS if getattr(me, f, False)]
+    if not rights:
+        raise ModError("🔒 I hold no admin rights myself, so I have nothing to hand out.")
+    title = " ".join(r.args)[:16]
+    is_admin = perms.is_staff_status(status_of(r.member))
+    await confirm.request(m, bot, "promote", {"uid": r.target, "rights": rights, "title": title}, title="FULL promote",
+                          lines=[f"👤 {await r.who()}" + (" <i>(already an admin: rights will be replaced)</i>" if is_admin else ""),
+                                 f"🔑 Rights (everything I can give): {esc(_rights_line(rights))}", *([f"🏷 Title: {esc(title)}"] if title else [])],
+                          warning="This person gets every right I hold" + (", including the power to add or remove other admins" if "can_promote_members" in rights else "") + ". Only continue if you fully trust them.")
 
 
 @command("demote", cat="admin", usage="/demote <target>", desc="Remove someone's admin rights (asks YES/NO). Telegram only allows it for admins I promoted")

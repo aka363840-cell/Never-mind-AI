@@ -7,8 +7,8 @@ from aiogram.filters import CommandObject
 from aiogram.types import Message
 
 from . import greet, perms, store
-from .base import command, prepare, reply
-from .defaults import ACTIONS, WARN_MODES
+from .base import command, prepare, reply, throttled
+from .defaults import ACTIONS, FLOOD_ACTIONS, WARN_MODES, flood_punishment
 from .perms import ModError, esc, tg
 from .util import fmt_duration, parse_duration, strip_command
 
@@ -62,10 +62,10 @@ async def _set_greeting(m: Message, command: CommandObject, bot: Bot, key: str):
     txt = _body(m, command)
     if not txt:
         raise ModError(f"✍️ Write the {key} text after the command. Placeholders: <code>{esc(greet.HELP_VARS)}</code>\n"
-                       f"Buttons: <code>[Label](buttonurl://example.com)</code> (add <code>:same</code> to keep on the same row).")
+                       f"Buttons: <code>[Label](buttonurl://https://link.com:same:primary)</code> (<code>:same</code> = same row, <code>:primary</code> / <code>:success</code> / <code>:danger</code> = colour).")
     if len(txt) > 1500:
         raise ModError("✂️ Too long (max 1500 characters).")
-    text, kb = greet.build(txt, m.from_user, m.chat.title, m.chat.id, None)
+    text, kb = greet.build(txt, m.from_user, m.chat.title, m.chat.id, None, (await bot.me()).username)
     await tg(bot.send_message, m.chat.id, "👁 <b>Preview</b>\n\n" + text, reply_markup=kb, disable_web_page_preview=True)   # invalid markup raises here: nothing saved
     await store.save_settings(r.chat_id, lambda s: s[key].update(text=txt, on=True))
     from . import api
@@ -74,12 +74,12 @@ async def _set_greeting(m: Message, command: CommandObject, bot: Bot, key: str):
     await reply(m, f"✅ {key.capitalize()} message saved and <b>enabled</b>.")
 
 
-@command("setwelcome", cat="settings", usage="/setwelcome <text> (placeholders, buttons)", desc="Custom welcome message with {first} {mention} {chatname} {count}… and buttons")
+@command("setwelcome", cat="settings", dot=True, usage="/setwelcome <text> (or .setwelcome) - reply to a message or type text", desc="Custom welcome message with {first} {mention} {chatname} {count} {chatid} {botuser}… and buttons")
 async def cmd_setwelcome(m: Message, command: CommandObject, bot: Bot):
     await _set_greeting(m, command, bot, "welcome")
 
 
-@command("setgoodbye", cat="settings", usage="/setgoodbye <text>", desc="Custom goodbye message when someone leaves")
+@command("setgoodbye", cat="settings", dot=True, usage="/setgoodbye <text> (or .setgoodbye)", desc="Custom goodbye message when someone leaves (same placeholders and buttons as /setwelcome)")
 async def cmd_setgoodbye(m: Message, command: CommandObject, bot: Bot):
     await _set_greeting(m, command, bot, "goodbye")
 
@@ -92,10 +92,17 @@ async def _greeting_cmd(m: Message, command: CommandObject, bot: Bot, key: str):
         await perms.require_actor(bot, m.chat.id, m.from_user.id, None)
         from . import api
         off = await api.greeting_switched_off(m.chat.id, "join" if key == "welcome" else "leave")
-        lines = [f"👋 <b>{key.capitalize()}</b>: {'🔴 OFF' if off else '🟢 ON'}" + (f" · clean: {'on' if sec.get('clean') else 'off'}" if key == 'welcome' else "")]
+        lines = [f"👋 <b>{key.capitalize()}</b>: {'🔴 OFF' if off else '🟢 ON'}" + f" · clean: {'on' if sec.get('clean') else 'off'}"]
         lines.append("Text:\n" + (esc(sec["text"]) if sec["text"] else "<i>(not set - " + ("the bot's default greeting is used)" if key == "welcome" else "no goodbye is sent)") + "</i>"))
-        lines.append(f"\n<code>/{key} on|off</code> · <code>/set{key} …</code> · <code>/reset{key}</code>")
-        return await reply(m, "\n".join(lines))
+        lines.append(f"\n<code>/{key} on|off</code> · <code>/{key} clean on|off</code> · <code>/set{key} …</code> · <code>/reset{key}</code>")
+        await reply(m, "\n".join(lines))
+        if sec["text"]:                                                   # status + preview: show exactly what a member would see (you are the sample member)
+            try:
+                text, kb = greet.build(sec["text"], m.from_user, m.chat.title, m.chat.id, None, (await bot.me()).username)
+                await tg(bot.send_message, m.chat.id, "👁 <b>Preview</b>\n\n" + text, reply_markup=kb, disable_web_page_preview=True)
+            except Exception:
+                pass
+        return
     r = await prepare(m, command, bot, right="info", bot_right=None)
     if arg[0] in ("on", "off", "yes", "no"):
         on = arg[0] in ("on", "yes")
@@ -105,26 +112,53 @@ async def _greeting_cmd(m: Message, command: CommandObject, bot: Bot, key: str):
             await store.save_settings(r.chat_id, lambda s: s[key].update(on=on))
         await store.log_action(r.chat_id, r.actor, None, f"{key}-{'on' if on else 'off'}")
         return await reply(m, f"✅ {key.capitalize()} is now <b>{'ON' if on else 'OFF'}</b>.")
-    if key == "welcome" and arg[0] == "clean" and len(arg) > 1:
-        on = arg[1] in ("on", "yes")
-        await store.save_settings(r.chat_id, lambda s: s["welcome"].update(clean=on))
-        return await reply(m, f"🧽 Deleting the previous welcome: <b>{'ON' if on else 'OFF'}</b>.")
-    raise ModError(f"ℹ️ Usage: <code>/{key} on|off</code>" + (" or <code>/welcome clean on|off</code>" if key == "welcome" else ""))
+    if arg[0] == "clean" and len(arg) > 1 and arg[1] in ("on", "off", "yes", "no"):
+        return await _set_clean(m, r, key, arg[1] in ("on", "yes"))
+    raise ModError(f"ℹ️ Usage: <code>/{key} on|off</code> or <code>/{key} clean on|off</code>")
 
 
-@command("welcome", cat="settings", usage="/welcome [on|off|clean on|off]", desc="Show or toggle the welcome message", gate=False)
+async def _set_clean(m: Message, r, key: str, on: bool):
+    await store.save_settings(r.chat_id, lambda s: s[key].update(clean=on))
+    await store.log_action(r.chat_id, r.actor, None, f"clean{key}-{'on' if on else 'off'}")
+    return await reply(m, f"🧽 Deleting the previous {key} message when a new one is sent: <b>{'ON' if on else 'OFF'}</b>.")
+
+
+async def _clean_cmd(m: Message, command: CommandObject, bot: Bot, key: str):
+    st = await store.get_settings(m.chat.id)
+    arg = (command.args or "").strip().lower()
+    if not arg:
+        await perms.require_actor(bot, m.chat.id, m.from_user.id, None)
+        return await reply(m, f"🧽 Clean {key}: <b>{'ON' if st[key].get('clean') else 'OFF'}</b>\n"
+                              f"<code>/clean{key} on|off</code> - when ON, I delete my previous {key} message before sending the next one.")
+    if arg not in ("on", "off", "yes", "no"):
+        raise ModError(f"ℹ️ Usage: <code>/clean{key} on|off</code>")
+    r = await prepare(m, command, bot, right="info", bot_right=None)
+    await _set_clean(m, r, key, arg in ("on", "yes"))
+
+
+@command("cleanwelcome", cat="settings", usage="/cleanwelcome [on|off]", desc="Delete the previous welcome message when a new one is sent (same as /welcome clean on|off)")
+async def cmd_cleanwelcome(m: Message, command: CommandObject, bot: Bot):
+    await _clean_cmd(m, command, bot, "welcome")
+
+
+@command("cleangoodbye", cat="settings", usage="/cleangoodbye [on|off]", desc="Delete the previous goodbye message when a new one is sent (same as /goodbye clean on|off)")
+async def cmd_cleangoodbye(m: Message, command: CommandObject, bot: Bot):
+    await _clean_cmd(m, command, bot, "goodbye")
+
+
+@command("welcome", cat="settings", usage="/welcome [on|off|clean on|off]", desc="Show the welcome status + a preview, or toggle it (on|off, clean on|off)", gate=False)
 async def cmd_welcome(m: Message, command: CommandObject, bot: Bot):
     await _greeting_cmd(m, command, bot, "welcome")
 
 
-@command("goodbye", cat="settings", usage="/goodbye [on|off]", desc="Show or toggle the goodbye message", gate=False)
+@command("goodbye", cat="settings", usage="/goodbye [on|off|clean on|off]", desc="Show the goodbye status + a preview, or toggle it (on|off, clean on|off)", gate=False)
 async def cmd_goodbye(m: Message, command: CommandObject, bot: Bot):
     await _greeting_cmd(m, command, bot, "goodbye")
 
 
 async def _reset_greeting(m, command, bot, key):
     r = await prepare(m, command, bot, right="info", bot_right=None)
-    await store.save_settings(r.chat_id, lambda s: s.update({key: {"on": False, "text": "", **({"clean": False} if key == "welcome" else {})}}))
+    await store.save_settings(r.chat_id, lambda s: s.update({key: {"on": False, "text": "", "clean": False}}))
     await store.log_action(r.chat_id, r.actor, None, f"reset{key}")
     await reply(m, f"🧹 {key.capitalize()} reset" + (" - the bot's default greeting is back." if key == "welcome" else "."))
 
@@ -137,6 +171,35 @@ async def cmd_resetwelcome(m: Message, command: CommandObject, bot: Bot):
 @command("resetgoodbye", cat="settings", usage="/resetgoodbye", desc="Remove the custom goodbye")
 async def cmd_resetgoodbye(m: Message, command: CommandObject, bot: Bot):
     await _reset_greeting(m, command, bot, "goodbye")
+
+
+# ------------------------------------------------------------------------------------------------------------ bot permissions
+_BOT_RIGHTS = (("delete", "Delete messages", "/purge /spurge /del · locks · filters · clean-up"),
+               ("restrict", "Ban users", "/ban /kick /mute /warn · captcha · raid / flood punishments"),
+               ("invite", "Invite users via link", "join requests: Accept / Decline buttons (/request)"),
+               ("pin", "Pin messages", "/pin /unpin"),
+               ("info", "Change group info", "/settitle /setdescription"),
+               ("promote", "Add new admins", "/promote /demote /setadmin /title"))
+
+
+@command("botperms", cat="settings", usage="/botperms", desc="What I can and can't do in this group: my admin rights and the features each one powers", gate=False)
+async def cmd_botperms(m: Message, command: CommandObject, bot: Bot):
+    if m.from_user and throttled(m.from_user.id, "botperms", 10):
+        return
+    try:
+        mem = await perms.bot_member(bot, m.chat.id, force=True)
+    except Exception as e:
+        raise ModError(perms.explain(e))
+    if perms.status_of(mem) not in ("administrator", "creator"):
+        return await reply(m, "🤖 <b>My permissions</b>\n\n❌ I'm <b>not an admin</b> here, so moderation commands, clean-up and join requests can't work.\n"
+                              "Make me an admin (Group settings → Administrators), then run <code>/botperms</code> again.")
+    lines, missing = ["🤖 <b>My permissions in " + esc(m.chat.title) + "</b>\n"], 0
+    for key, label, feats in _BOT_RIGHTS:
+        ok = perms.has_right(mem, key)
+        missing += 0 if ok else 1
+        lines.append(f"{'✅' if ok else '❌'} <b>{label}</b> - <i>{esc(feats)}</i>")
+    lines.append("\n🟢 I have every right I use." if not missing else f"\n⚠️ {missing} right(s) missing: enable them for me under Group settings → Administrators → me.")
+    await reply(m, "\n".join(lines))
 
 
 # ------------------------------------------------------------------------------------------------------------ group info
@@ -193,33 +256,147 @@ async def cmd_slowmode(m: Message, command: CommandObject, bot: Bot):
     await reply(m, f"🐌 Slow mode <b>{'OFF' if not secs else 'ON: 1 message per ' + fmt_duration(secs)}</b> (admins and approved members are exempt).")
 
 
-@command("setflood", cat="settings", usage="/setflood <messages|off> [seconds] [delete|warn|mute|kick|ban]", desc="Anti-flood: max messages per time window, and the punishment")
+# ---- anti-flood: two independent rules (consecutive + timer) that share one punishment -------------------------------------------------
+def _punish_text(f: dict) -> str:
+    act, dur = flood_punishment(f)
+    if act in ("mute", "ban", "tmute", "tban"):
+        verb = "mute" if "mute" in act else "ban"
+        return f"{verb} for {fmt_duration(dur)}" if dur else f"{verb} (permanent)"
+    return {"delete": "delete the messages only", "warn": "delete + warn", "kick": "kick"}.get(act, act)
+
+
+def describe_flood(f: dict) -> str:
+    c = int(f.get("consec") or 0)
+    return ("🌊 <b>Anti-flood</b>  <i>(two independent rules - either one can trigger)</i>\n"
+            + (f"• 🟢 Consecutive rule: <b>{c}</b> messages IN A ROW from one member (nobody else in between, each within 30s of the last) - the {c}th one triggers\n"
+               if c else "• 🔴 Consecutive rule: off  → <code>/setflood 7</code>\n")
+            + (f"• 🟢 Timer rule: MORE than <b>{f['limit']}</b> messages within <b>{f['window']}s</b>\n"
+               if f["on"] else f"• 🔴 Timer rule: off  → <code>/setfloodtimer {f['limit']} {f['window']}s</code>\n")
+            + f"👊 Punishment: <b>{_punish_text(f)}</b>  → <code>/floodmode</code>\n"
+            + f"🧹 Delete ALL the flood messages (not only the last): <b>{'yes' if f.get('clear') else 'no'}</b>  → <code>/clearflood yes|no</code>\n"
+            + "<i>Admins, approved members and the bot owner are never affected.</i>")
+
+
+async def _need_flood_rights(bot: Bot, chat_id: int, action: str) -> None:
+    await perms.require_bot(bot, chat_id, "delete")
+    if action != "delete":
+        await perms.require_bot(bot, chat_id, "restrict")
+
+
+@command("flood", cat="settings", usage="/flood", desc="Show the current anti-flood settings: consecutive rule, timer rule, punishment, clear-flood")
+async def cmd_flood(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right=None, bot_right=None)
+    await reply(m, describe_flood(r.st["flood"]) + "\n\n<code>/setflood</code> · <code>/setfloodtimer</code> · <code>/floodmode</code> · <code>/clearflood</code>")
+
+
+@command("setflood", cat="settings", usage="/setflood <n|off|no>   (n messages IN A ROW)   ·   older form: /setflood <n> <seconds> [action] = timer rule",
+         desc="Anti-flood, consecutive rule: n messages in a row trigger the punishment. 'off' / 'no' switches ALL anti-flood off. With extra numbers it sets the timer rule like before")
 async def cmd_setflood(m: Message, command: CommandObject, bot: Bot):
     r = await prepare(m, command, bot, right="info", bot_right=None)
     if not r.args:
-        f = r.st["flood"]
-        return await reply(m, f"🌊 Anti-flood: <b>{'ON' if f['on'] else 'OFF'}</b> - {f['limit']} messages / {f['window']}s → {f['action']}"
-                              + (f" ({fmt_duration(f['duration'])})" if f["action"] == "mute" else "") + "\nSet: <code>/setflood 8 10 mute</code> · off: <code>/setflood off</code>")
-    if r.args[0].lower() in ("off", "0", "no"):
-        await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=False))
+        return await reply(m, describe_flood(r.st["flood"]) + "\n\nSet: <code>/setflood 7</code> (7 messages in a row) · off: <code>/setflood off</code>")
+    a0 = r.args[0].lower()
+    if a0 in ("off", "0", "no", "false"):
+        await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=False, consec=0))
         await store.log_action(r.chat_id, r.actor, None, "antiflood-off")
-        return await reply(m, "🌊 Anti-flood <b>OFF</b>.")
-    if not r.args[0].isdigit() or not 2 <= int(r.args[0]) <= 50:
-        raise ModError("🔢 The message limit must be a number from 2 to 50.")
-    limit, window, action = int(r.args[0]), r.st["flood"]["window"], r.st["flood"]["action"]
+        return await reply(m, "🌊 Anti-flood <b>OFF</b> (consecutive rule and timer rule).")
+    if not a0.isdigit() or not 2 <= int(a0) <= 50:
+        raise ModError("🔢 The message count must be a number from 2 to 50 (or <code>off</code>). Example: <code>/setflood 7</code>")
+    n = int(a0)
+    f = r.st["flood"]
+    if len(r.args) == 1:                                                      # NEW: consecutive rule
+        await _need_flood_rights(bot, r.chat_id, f["action"])
+        await store.save_settings(r.chat_id, lambda s: s["flood"].update(consec=n))
+        await store.log_action(r.chat_id, r.actor, None, "setflood", detail=f"{n} in a row")
+        return await reply(m, f"🌊 Consecutive anti-flood <b>ON</b>: <b>{n}</b> messages in a row → <b>{_punish_text(f)}</b>.\n"
+                              "<i>The timer rule is unchanged (/flood shows both).</i>")
+    window, action = f["window"], f["action"]                                 # older form: /setflood <n> [seconds] [action] = timer rule
     for a in r.args[1:]:
         if a.isdigit() and 2 <= int(a) <= 120:
             window = int(a)
-        elif a.lower() in ACTIONS:
+        elif a.lower() in FLOOD_ACTIONS:
             action = a.lower()
         else:
-            raise ModError(f"❓ I don't understand <b>{esc(a)}</b>. Actions: {', '.join(ACTIONS)}.")
-    if action != "delete":
-        await perms.require_bot(bot, r.chat_id, "restrict")
-    await perms.require_bot(bot, r.chat_id, "delete")
-    await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=True, limit=limit, window=window, action=action))
-    await store.log_action(r.chat_id, r.actor, None, "setflood", detail=f"{limit}/{window}s {action}")
-    await reply(m, f"🌊 Anti-flood <b>ON</b>: more than {limit} messages in {window}s → <b>{action}</b>.")
+            raise ModError(f"❓ I don't understand <b>{esc(a)}</b>. Use seconds (2-120) and/or an action: {', '.join(FLOOD_ACTIONS)}.")
+    await _need_flood_rights(bot, r.chat_id, action)
+    await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=True, limit=n, window=window, action=action))
+    await store.log_action(r.chat_id, r.actor, None, "setflood", detail=f"{n}/{window}s {action}")
+    await reply(m, f"🌊 Timer anti-flood <b>ON</b>: more than {n} messages in {window}s → <b>{action}</b>.")
+
+
+@command("setfloodtimer", cat="settings", usage="/setfloodtimer <count> <duration>  |  off",
+         desc="Anti-flood, timer rule: MORE than <count> messages within <duration> (2s-2m) trigger the punishment, e.g. /setfloodtimer 10 30s")
+async def cmd_setfloodtimer(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right="info", bot_right=None)
+    f = r.st["flood"]
+    if not r.args:
+        return await reply(m, describe_flood(f) + "\n\nSet: <code>/setfloodtimer 10 30s</code> · off: <code>/setfloodtimer off</code>")
+    if r.args[0].lower() in ("off", "0", "no", "false"):
+        await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=False))
+        await store.log_action(r.chat_id, r.actor, None, "setfloodtimer-off")
+        return await reply(m, "🌊 Timer rule <b>OFF</b>." + (f" (The consecutive rule - {f['consec']} in a row - is still on; <code>/setflood off</code> switches everything off.)" if f.get("consec") else ""))
+    if len(r.args) < 2 or not r.args[0].isdigit() or not 2 <= int(r.args[0]) <= 50:
+        raise ModError("ℹ️ Usage: <code>/setfloodtimer &lt;count 2-50&gt; &lt;duration&gt;</code>, e.g. <code>/setfloodtimer 10 30s</code> (more than 10 messages in 30 seconds).")
+    secs = parse_duration(r.args[1]) or (int(r.args[1]) if r.args[1].isdigit() else None)
+    if not secs or not 2 <= secs <= 120:
+        raise ModError("⏱ The time window must be between 2 seconds and 2 minutes, e.g. <code>30s</code> or <code>1m</code>.")
+    n = int(r.args[0])
+    await _need_flood_rights(bot, r.chat_id, f["action"])
+    await store.save_settings(r.chat_id, lambda s: s["flood"].update(on=True, limit=n, window=secs))
+    await store.log_action(r.chat_id, r.actor, None, "setfloodtimer", detail=f"{n}/{secs}s")
+    await reply(m, f"🌊 Timer anti-flood <b>ON</b>: more than <b>{n}</b> messages within <b>{fmt_duration(secs)}</b> → <b>{_punish_text(f)}</b>.")
+
+
+@command("floodmode", cat="settings", usage="/floodmode <ban|mute|kick|tban|tmute|delete|warn> [duration]",
+         desc="What anti-flood does (both rules): ban / mute / kick are permanent-or-instant, tban / tmute are timed (default 1h), delete only removes messages")
+async def cmd_floodmode(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right="info", bot_right=None)
+    f = r.st["flood"]
+    if not r.args:
+        return await reply(m, f"🌊 Anti-flood punishment: <b>{_punish_text(f)}</b>\nChange: <code>/floodmode tmute 1h</code> · <code>/floodmode ban</code> · <code>/floodmode delete</code>\nChoices: {', '.join(FLOOD_ACTIONS)}")
+    act = r.args[0].lower()
+    if act not in FLOOD_ACTIONS:
+        raise ModError(f"❓ Unknown mode <b>{esc(act)}</b>. Choose one of: {', '.join(FLOOD_ACTIONS)}.")
+    dur = None
+    if len(r.args) > 1:
+        dur = parse_duration(r.args[1])
+        if dur is None or dur < 30:
+            raise ModError("⏱ The duration must be at least 30 seconds, like <code>30m</code>, <code>2h</code> or <code>3d</code>.")
+        if act not in ("tmute", "tban"):
+            raise ModError(f"ℹ️ A duration only goes with <b>tmute</b> / <b>tban</b>. For a timed punishment use <code>/floodmode t{act if act in ('mute', 'ban') else 'mute'} {esc(r.args[1])}</code>.")
+    if act in ("tmute", "tban"):
+        new_dur = dur or 3600                                                 # no duration given -> 1 hour, stated in the reply
+    elif act in ("mute", "ban"):
+        new_dur = 0                                                           # 0 = permanent
+    else:
+        new_dur = int(f.get("duration") or 0)                                 # irrelevant for delete / warn / kick: keep what was stored
+    await _need_flood_rights(bot, r.chat_id, act)
+    await store.save_settings(r.chat_id, lambda s: s["flood"].update(action=act, duration=new_dur))
+    await store.log_action(r.chat_id, r.actor, None, "floodmode", detail=f"{act} {new_dur}")
+    now = (await store.get_settings(r.chat_id))["flood"]
+    off = "" if (now["on"] or now.get("consec")) else "\n⚠️ No flood rule is on yet: <code>/setflood 7</code> or <code>/setfloodtimer 10 30s</code>."
+    await reply(m, f"🌊 Anti-flood punishment: <b>{_punish_text(now)}</b>." + (" <i>(no duration given: 1 hour)</i>" if act in ("tmute", "tban") and not dur else "") + off)
+
+
+_YES, _NO = ("yes", "on", "true", "1", "y"), ("no", "off", "false", "0", "n")
+
+
+@command("clearflood", cat="settings", usage="/clearflood <yes|no|on|off>",
+         desc="yes = when someone floods, delete ALL the flood messages they sent (needs 'Delete messages'); no = only the message that triggered it")
+async def cmd_clearflood(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right="info", bot_right=None)
+    cur = bool(r.st["flood"].get("clear"))
+    if not r.args:
+        return await reply(m, f"🧹 Clear flood messages: <b>{'ON' if cur else 'OFF'}</b>\nSet: <code>/clearflood yes</code> · <code>/clearflood no</code>")
+    a = r.args[0].lower()
+    if a not in _YES + _NO:
+        raise ModError("ℹ️ Say <code>/clearflood yes</code> or <code>/clearflood no</code> (on / off also work).")
+    val = a in _YES
+    if val:
+        await perms.require_bot(bot, r.chat_id, "delete")
+    await store.save_settings(r.chat_id, lambda s: s["flood"].update(clear=val))
+    await store.log_action(r.chat_id, r.actor, None, "clearflood", detail="on" if val else "off")
+    await reply(m, "🧹 Clear flood messages <b>ON</b>: the whole burst is deleted." if val else "🧹 Clear flood messages <b>OFF</b>: only the message that triggered it is deleted.")
 
 
 @command("setwarnlimit", cat="settings", usage="/setwarnlimit <1-20>", desc="How many warnings trigger the automatic punishment")

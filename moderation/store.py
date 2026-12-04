@@ -11,8 +11,8 @@ from sqlalchemy import delete, func, inspect, select, text, update
 
 from database.session import db, insert_ignore
 from . import defaults
-from .models import (ModAction, ModApproved, ModBase, ModCaptcha, ModFilter, ModMember, ModMeta, ModMsg, ModPending,
-                     ModPunishment, ModReport, ModSettings, ModWarn)
+from .models import (ModAction, ModApproved, ModBase, ModCaptcha, ModFilter, ModGlobal, ModMember, ModMeta, ModMsg, ModPending,
+                     ModPunishment, ModReport, ModSettings, ModTimer, ModWarn)
 
 log = logging.getLogger("moderation.store")
 SCHEMA_VERSION = 1
@@ -154,6 +154,14 @@ async def warn_stats(chat_id: int) -> dict:
 
 
 # ------------------------------------------------------------------------------------------------ action log
+_mirror: dict = {"fn": None}
+
+
+def set_mirror(fn) -> None:
+    """fn(chat_id, actor, target, action, reason, duration, result, detail, source) is called after every logged action (log channel)."""
+    _mirror["fn"] = fn
+
+
 async def log_action(chat_id: int, actor_id: int, target_id: int | None, action: str, *, reason: str = "",
                      duration: int | None = None, result: str = "ok", detail: str = "", source: str = "manual") -> None:
     """Never raises: a logging failure must not break (or hide) the moderation action itself."""
@@ -163,6 +171,12 @@ async def log_action(chat_id: int, actor_id: int, target_id: int | None, action:
                             duration=duration, result=result, detail=(detail or "")[:300], source=source, created_at=now()))
     except Exception:
         log.exception("could not write moderation log")
+    hook = _mirror["fn"]
+    if hook is not None:                       # log channel: fire-and-forget, never delays or breaks the action itself
+        try:
+            hook(chat_id, actor_id, target_id, action, reason, duration, result, detail, source)
+        except Exception:
+            log.debug("log mirror failed", exc_info=True)
 
 
 async def recent_actions(chat_id: int, limit: int = 10, target_id: int | None = None, actions: tuple[str, ...] | None = None) -> list[ModAction]:
@@ -437,6 +451,14 @@ async def unapprove(chat_id: int, user_id: int) -> bool:
     return (r.rowcount or 0) > 0
 
 
+async def unapprove_all(chat_id: int) -> int:
+    """Remove every approval of this group; returns how many were removed."""
+    async with db.tx() as s:
+        r = await s.execute(delete(ModApproved).where(ModApproved.chat_id == chat_id))
+    _approved[chat_id] = set()
+    return int(r.rowcount or 0)
+
+
 # ------------------------------------------------------------------------------------------------ filters (blocklist + custom filters)
 _filters: dict[int, list[dict]] = {}
 MAX_FILTERS = 200
@@ -692,3 +714,148 @@ async def import_chat(chat_id: int, data: dict, replace_settings: bool = True) -
 async def reopen_report(rid: int) -> None:
     async with db.tx() as s:
         await s.execute(update(ModReport).where(ModReport.id == rid).values(status="pending", resolved_by=None, resolved_at=None, resolution=""))
+
+
+# ------------------------------------------------------------------------------------------------ global bans / mutes
+def _gl_row(r: ModGlobal) -> dict:
+    try:
+        groups = [int(x) for x in json.loads(r.groups or "[]")]
+    except Exception:
+        groups = []
+    return {"kind": r.kind, "user_id": r.user_id, "by_id": r.by_id, "name": r.name, "username": r.username, "reason": r.reason,
+            "groups": groups, "created_at": r.created_at}
+
+
+async def gl_all() -> list[dict]:
+    async with db.tx() as s:
+        return [_gl_row(r) for r in (await s.execute(select(ModGlobal).order_by(ModGlobal.created_at))).scalars()]
+
+
+async def gl_get(kind: str, uid: int) -> dict | None:
+    async with db.tx() as s:
+        r = await s.get(ModGlobal, (kind, uid))
+        return _gl_row(r) if r else None
+
+
+async def gl_add(kind: str, uid: int, by_id: int, name: str = "", username: str | None = None, reason: str = "") -> bool:
+    """True if newly added, False if the user was already on that list (reason / name are refreshed)."""
+    async with db.tx() as s:
+        r = await s.get(ModGlobal, (kind, uid))
+        if r is not None:
+            return False
+        s.add(ModGlobal(kind=kind, user_id=uid, by_id=by_id, name=(name or "")[:128], username=(username or None), reason=(reason or "")[:300],
+                        groups="[]", created_at=now()))
+    return True
+
+
+async def gl_remove(kind: str, uid: int) -> dict | None:
+    async with db.tx() as s:
+        r = await s.get(ModGlobal, (kind, uid))
+        if r is None:
+            return None
+        row = _gl_row(r)
+        await s.delete(r)
+    return row
+
+
+async def gl_clear(kind: str) -> list[dict]:
+    async with db.tx() as s:
+        rows = list((await s.execute(select(ModGlobal).where(ModGlobal.kind == kind))).scalars())
+        out = [_gl_row(r) for r in rows]
+        await s.execute(delete(ModGlobal).where(ModGlobal.kind == kind))
+    return out
+
+
+async def gl_note_chat(kind: str, uid: int, chat_id: int) -> None:
+    """Remember a group where the global ban was applied (so /ungban can lift it there)."""
+    try:
+        async with db.tx() as s:
+            r = await s.get(ModGlobal, (kind, uid))
+            if r is None:
+                return
+            groups = _gl_row(r)["groups"]
+            if chat_id not in groups:
+                groups.append(chat_id)
+                r.groups = json.dumps(groups)
+    except Exception:
+        log.exception("could not record the global ban group")
+
+
+async def known_chats() -> list[int]:
+    """Every group the bot has data for (from the moderation tables only): where it has seen members or has settings."""
+    async with db.tx() as s:
+        a = set((await s.execute(select(ModMember.chat_id).distinct())).scalars())
+        b = set((await s.execute(select(ModSettings.chat_id))).scalars())
+    return sorted(c for c in (a | b) if c < 0)
+
+
+async def find_username_anywhere(username: str) -> int | None:
+    u = username.lstrip("@").lower()
+    async with db.tx() as s:
+        return (await s.execute(select(ModMember.user_id).where(ModMember.username_lc == u).order_by(ModMember.last_seen.desc()).limit(1))).scalar()
+
+
+async def any_name(uid: int) -> tuple[str, str | None]:
+    """Best known (name, username) for a user from any group."""
+    async with db.tx() as s:
+        r = (await s.execute(select(ModMember).where(ModMember.user_id == uid).order_by(ModMember.last_seen.desc()).limit(1))).scalars().first()
+    return ((r.name or ""), r.username) if r else ("", None)
+
+
+# ------------------------------------------------------------------------------------------------ small key/value notes (log-channel set-up tokens)
+async def meta_set(key: str, value: str) -> None:
+    async with db.tx() as s:
+        r = await s.get(ModMeta, key[:64])
+        if r is None:
+            s.add(ModMeta(key=key[:64], value=value[:256]))
+        else:
+            r.value = value[:256]
+
+
+async def meta_get(key: str) -> str | None:
+    async with db.tx() as s:
+        r = await s.get(ModMeta, key[:64])
+        return r.value if r else None
+
+
+async def meta_del(key: str) -> None:
+    async with db.tx() as s:
+        await s.execute(delete(ModMeta).where(ModMeta.key == key[:64]))
+
+
+# ------------------------------------------------------------------------------------------------ delayed deletions (sweep)
+async def add_timer(chat_id: int, message_id: int, kind: str, due_at: int) -> None:
+    """Schedule a deletion. A message has ONE timer: when it already has one, the earlier due time is kept."""
+    async with db.tx() as s:
+        row = await s.get(ModTimer, (chat_id, message_id))
+        if row is None:
+            s.add(ModTimer(chat_id=chat_id, message_id=message_id, kind=kind, due_at=due_at, created_at=now()))
+        elif due_at < row.due_at:
+            row.kind, row.due_at = kind, due_at
+
+
+async def due_timers(limit: int = 300) -> list[tuple[int, int]]:
+    async with db.tx() as s:
+        rows = (await s.execute(select(ModTimer.chat_id, ModTimer.message_id).where(ModTimer.due_at <= now()).order_by(ModTimer.due_at).limit(limit))).all()
+    return [(r[0], r[1]) for r in rows]
+
+
+async def drop_timers(chat_id: int, ids: list[int]) -> None:
+    if not ids:
+        return
+    async with db.tx() as s:
+        await s.execute(delete(ModTimer).where(ModTimer.chat_id == chat_id, ModTimer.message_id.in_(ids)))
+
+
+async def cancel_timers(chat_id: int, kind: str | None = None) -> int:
+    async with db.tx() as s:
+        q = delete(ModTimer).where(ModTimer.chat_id == chat_id)
+        if kind:
+            q = q.where(ModTimer.kind == kind)
+        return (await s.execute(q)).rowcount or 0
+
+
+async def count_timers(chat_id: int) -> dict[str, int]:
+    async with db.tx() as s:
+        rows = (await s.execute(select(ModTimer.kind, func.count()).where(ModTimer.chat_id == chat_id).group_by(ModTimer.kind))).all()
+    return {k: n for k, n in rows}

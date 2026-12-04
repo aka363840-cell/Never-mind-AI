@@ -20,6 +20,7 @@ STAFF = frozenset({
     "unmute", "userinfo", "logs", "maintenance", "broadcast", "syncusers", "emojiid", "seticon", "delicon", "aitest", "aivoice", "drop",
     "boss", "wordstats", "purgeadopted", "academyadvance", "academyreset",
     "abuse", "giveaway", "gw", "gameban", "gameunban", "gamemute", "gameunmute", "botban", "botunban", "botmute", "botunmute",
+    "gmute", "ungmute", "gmuted", "gban", "ungban", "gbanned", "ungmuteall", "ungbanall",
 })
 
 # The "/" menu: only the commands players use all the time (everything else is in /help).

@@ -158,3 +158,25 @@ class ModCaptcha(ModBase):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     expires_at: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class ModGlobal(ModBase):
+    """Global (all-groups) punishments set by the bot owner: kind = 'ban' | 'mute'. `groups` = JSON list of chats where the global ban was applied."""
+    __tablename__ = "mod_global"
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    by_id: Mapped[int] = mapped_column(BigInteger, default=0)
+    name: Mapped[str] = mapped_column(String(128), default="")
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    groups: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class ModTimer(ModBase):
+    """One delayed deletion (sweep feature). Stored in the database so pending timers survive restarts. One timer per message: the earliest wins."""
+    __tablename__ = "mod_timers"
+    chat_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    message_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    kind: Mapped[str] = mapped_column(String(8), default="media")          # edit | media
+    due_at: Mapped[int] = mapped_column(BigInteger, index=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, default=0)

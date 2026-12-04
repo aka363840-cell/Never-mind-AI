@@ -10,7 +10,8 @@ REQUIRED = """ban unban kick mute unmute restrict unrestrict warn unwarn warning
 userinfo admininfo banall unbanall muteall unmuteall kickall restrictall unrestrictall warnall purge delall cleanservice cleandownloads kickinactive
 zombies promote demote adminlist setadmin title permissions admincache staff del pin unpin unpinall pinned edit lock unlock locktypes report reports
 setrules rules setwelcome welcome resetwelcome setgoodbye goodbye setdescription settitle setabout slowmode setflood setwarnlimit setwarnmode
-antispam antiflood antibot antiforward antilink antiraid captcha blocklist blacklist whitelist approve unapprove approvedlist""".split()
+antispam antiflood antibot antiforward antilink antiraid captcha blocklist blacklist whitelist approve unapprove approvedlist
+flood setfloodtimer floodmode clearflood unapproveall fullpromote locks raid raidmode""".split()
 SERIOUS = ("banall", "unbanall", "muteall", "unmuteall", "kickall", "restrictall", "unrestrictall", "warnall", "unwarnall", "purge", "promote", "demote",
            "unpinall", "delall", "kickinactive", "banme", "lockdown", "modrestore", "cleanservice", "cleandownloads", "zombies", "setadmin", "permissions")
 SHARED_WITH_GAME = {"ban", "unban", "mute", "unmute", "userinfo", "rules", "kick"}     # deliberately overlapping; see MODERATION.md
@@ -50,6 +51,12 @@ def test_every_required_command_exists_with_help():
     assert not set(REQUIRED) - have, sorted(set(REQUIRED) - have)
     for extra in ("lockdown", "protection", "raidmode", "modpanel", "modhelp", "modlog", "modbackup", "modrestore", "health", "securityreport", "suspicious", "filter"):
         assert extra in have, extra
+
+
+def test_group_tools_upgrade_commands_exist():
+    have = {n for names in _mod_commands().values() for n in names}
+    need = "cleanwelcome cleangoodbye botperms spurge dly cleancommand keepcommand request".split()
+    assert not set(need) - have, sorted(set(need) - have)
 
 
 def test_no_duplicate_command_names():
@@ -189,3 +196,22 @@ def test_database_tables_are_prefixed_and_separate():
               if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "__tablename__"]
     assert tables and all(t.startswith("mod_") for t in tables), tables
     assert "class ModBase(DeclarativeBase)" in (MOD / "models.py").read_text()       # own metadata: game's create_all / Alembic never see it
+
+
+def test_dot_prefix_panels_and_flood_upgrade_are_wired():
+    base = (MOD / "base.py").read_text()
+    assert '"/!."' in base and "class DotOk" in base and "[/!.]" in base          # .lock / .mute work; non-admin dot commands are ignored silently
+    panels = (MOD / "panels.py").read_text()
+    assert 'F.data.startswith("mod:lk:")' in panels and 'F.data.startswith("mod:pp:")' in panels
+    assert "require_actor" in panels                                                      # every tap re-checks the admin right
+    assert "panels" in (MOD / "install.py").read_text()
+    assert "FloodGuard" in (MOD / "enforce.py").read_text() and "extra_ids" in (MOD / "enforce.py").read_text()
+    # /promote must still keep its direct YES/NO form, and the panel is only reached through it
+    admin = (MOD / "commands_admin.py").read_text()
+    assert "has_rights_tokens" in admin and "panels.open_promote" in admin and "def do_promote" in admin
+
+
+def test_flood_and_lock_names_do_not_clash_with_the_game():
+    game = _game_commands()
+    new = {"flood", "setfloodtimer", "floodmode", "clearflood", "unapproveall", "fullpromote", "locks", "raid"}
+    assert not (new & game), sorted(new & game)

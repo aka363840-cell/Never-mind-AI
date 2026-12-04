@@ -25,6 +25,7 @@ GROUP = F.chat.type.in_({"group", "supergroup"})
 COMMANDS: dict[str, dict] = {}
 HELP: list[dict] = []
 GATED: set[str] = set()
+DOT: set[str] = set()          # names that also answer to the '.' prefix (.setwelcome, .purge, .spurge, .request ...)
 _dp = {"dp": None}
 
 
@@ -58,10 +59,37 @@ class IsStaff(BaseFilter):
             return False
 
 
-def command(*names: str, cat: str, usage: str, desc: str, gate: bool = True, staff_shared: bool = False, shared: bool = False):
-    """Register a moderation command (prefixes / and !). Every name must also appear in HELP so /modhelp never lies."""
+class DotOk(BaseFilter):
+    """The dot form (`.lock url`, `.mute 30m`) is accepted too. Ordinary chat can start with a dot, so the dot form of an admin command
+    from a NON-admin is ignored silently (no 'only admins' reply, nothing deleted); public commands (gate=False) work for everybody."""
+    def __init__(self, gated: bool) -> None:
+        self.gated = gated
+
+    async def __call__(self, m: Message, bot: Bot) -> bool:
+        if not (m.text or m.caption or "").startswith(".") or not self.gated:
+            return True
+        if m.sender_chat and m.sender_chat.id == m.chat.id:
+            return True                                    # anonymous admin: AnonGate asks for verification
+        if m.from_user is None:
+            return False
+        try:
+            return await perms.staff_role(bot, m.chat.id, m.from_user.id) != "none"
+        except Exception:
+            return False
+
+
+def command(*names: str, cat: str, usage: str, desc: str, gate: bool = True, staff_shared: bool = False, shared: bool = False,
+            dot: bool = False, prefix: str = "/!.", group_only: bool = True):
+    """Register a moderation command (prefixes / ! and . - `prefix` can narrow that). Every name must also appear in HELP so /modhelp never lies.
+    group_only=False: also works in private chat (owner-level global commands). dot=True is kept for older call sites (every command takes '.' now)."""
     def deco(fn):
-        flt = [Command(*names, prefix="/!"), GROUP]
+        flt = [Command(*names, prefix=prefix)]
+        if group_only:
+            flt.append(GROUP)
+        if "." in prefix:
+            flt.append(DotOk(gate))
+        if dot:
+            DOT.update(names)
         if staff_shared:
             flt.append(IsStaff())
         router.message.register(fn, *flt, flags={"moderation": True})
@@ -106,7 +134,7 @@ tail_router.message.middleware(ModErrors())
 
 # ----------------------------------------------------------------------------------------------------------- anonymous admins
 _anon: dict[str, tuple[float, Message]] = {}
-_CMD = re.compile(r"^[/!](\w+)(?:@(\w+))?")
+_CMD = re.compile(r"^([/!.])(\w+)(?:@(\w+))?")
 
 
 class AnonGate(BaseMiddleware):
@@ -117,10 +145,10 @@ class AnonGate(BaseMiddleware):
             return await handler(m, data)
         mt = _CMD.match(m.text)
         bot: Bot = data["bot"]
-        if not mt or mt.group(1).lower() not in GATED:
+        if not mt or mt.group(2).lower() not in GATED:
             return await handler(m, data)
         me = await bot.me()
-        if mt.group(2) and mt.group(2).lower() != (me.username or "").lower():
+        if mt.group(3) and mt.group(3).lower() != (me.username or "").lower():
             return await handler(m, data)
         now = time.monotonic()
         for k in [k for k, (t, _) in _anon.items() if now - t > 600]:

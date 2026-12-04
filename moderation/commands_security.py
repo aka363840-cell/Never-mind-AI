@@ -7,7 +7,7 @@ from aiogram.types import Message
 
 from . import confirm, lockdown, perms, store
 from .base import Req, command, prepare, reply
-from .defaults import ACTIONS, LEVELS, PRESETS, apply_preset
+from .defaults import ACTIONS, FLOOD_ACTIONS, LEVELS, PRESETS, apply_preset
 from .matching import host_of
 from .perms import ModError, esc
 from .util import fmt_duration, parse_duration, strip_command
@@ -49,7 +49,8 @@ OPTIONS = {
     "spam": {"dup": ("dup_limit", _int(2, 10)), "window": ("dup_window", _int(10, 600)), "repeat": ("repeat_chars", _int(0, 100)),
              "mentions": ("mentions", _int(0, 100)), "links": ("suspicious_links", _bool), "cross": ("cross_user", _bool),
              "action": ("action", _choice(*ACTIONS)), "duration": ("duration", _dur)},
-    "flood": {"limit": ("limit", _int(2, 50)), "window": ("window", _int(2, 120)), "action": ("action", _choice(*ACTIONS)), "duration": ("duration", _dur)},
+    "flood": {"limit": ("limit", _int(2, 50)), "window": ("window", _int(2, 120)), "action": ("action", _choice(*FLOOD_ACTIONS)), "duration": ("duration", _dur),
+              "consec": ("consec", _int(0, 50)), "clear": ("clear", _bool)},
     "antibot": {"action": ("action", _choice("kick", "ban"))},
     "antiforward": {"action": ("action", _choice(*ACTIONS)), "duration": ("duration", _dur)},
     "antilink": {"action": ("action", _choice(*ACTIONS)), "duration": ("duration", _dur)},
@@ -63,9 +64,13 @@ NEEDS_RESTRICT = {"antibot", "antiraid", "captcha"}
 def _summary(key: str, sec: dict) -> str:
     bits = []
     for k, v in sec.items():
-        if k in ("on", "until"):
+        if k in ("on", "until") or (key == "flood" and k == "consec"):
             continue
-        bits.append(f"{k}={fmt_duration(v) if k in ('duration', 'lockdown') else str(v).lower() if isinstance(v, bool) else v}")
+        bits.append(f"{k}={('permanent' if k == 'duration' and not v else fmt_duration(v)) if k in ('duration', 'lockdown') else str(v).lower() if isinstance(v, bool) else v}")
+    if key == "flood":                                    # two independent rules: say which one is on
+        c = int(sec.get("consec") or 0)
+        head = f"timer rule {'🟢 ON' if sec['on'] else '🔴 OFF'}  ·  consecutive rule " + (f"🟢 {c} in a row" if c else "🔴 OFF")
+        return head + "  ·  " + "  ".join(bits)
     return f"{'🟢 ON' if sec['on'] else '🔴 OFF'}  ·  " + "  ".join(bits)
 
 
@@ -118,8 +123,8 @@ def _feat(names, key, title, what, usage, desc):
 
 _feat(("antispam",), "spam", "🧹 <b>Anti-spam</b>", "Duplicate messages, repeated characters, mention floods, spam waves from several accounts, suspicious links.",
       "/antispam on|off [dup=3 window=60 repeat=15 mentions=10 links=on cross=on action=delete duration=1h]", "Duplicate / repeated-character / mention / link-spam protection")
-_feat(("antiflood",), "flood", "🌊 <b>Anti-flood</b>", "Too many messages in a short time.",
-      "/antiflood on|off [limit=8 window=10 action=mute duration=10m]", "Message-frequency limit (also see /setflood)")
+_feat(("antiflood",), "flood", "🌊 <b>Anti-flood</b>", "Too many messages in a short time (timer rule: limit/window; consecutive rule: consec=N in a row).",
+      "/antiflood on|off [limit=8 window=10 action=mute duration=10m consec=0 clear=no]", "Message-frequency limit: on/off switches the timer rule; consec= sets the in-a-row rule (also see /flood, /setflood, /setfloodtimer, /floodmode, /clearflood)")
 _feat(("antibot",), "antibot", "🤖 <b>Anti-bot</b>", "Non-admins who add bots to the group get the bot removed.",
       "/antibot on|off [action=kick|ban]", "Remove bots added by non-admins")
 _feat(("antiforward",), "antiforward", "↪️ <b>Anti-forward</b>", "Forwarded messages from non-admins are deleted.",
@@ -155,7 +160,27 @@ async def cmd_approvedlist(m: Message, command: CommandObject, bot: Bot):
     ids = sorted(await store.approved_set(r.chat_id))
     if not ids:
         return await reply(m, "ℹ️ Nobody is approved.")
-    await reply(m, f"✅ <b>Approved members</b> ({len(ids)})\n" + "\n".join(f"• {await perms.label(bot, r.chat_id, u)}" for u in ids[:60]))
+    await reply(m, f"✅ <b>Approved members</b> ({len(ids)})\n" + "\n".join(f"• {await perms.label(bot, r.chat_id, u)}" for u in ids[:60])
+                + (f"\n… and {len(ids) - 60} more" if len(ids) > 60 else "") + "\n<i>Remove one: /unapprove · remove everybody: /unapproveall</i>")
+
+
+@command("unapproveall", cat="security", usage="/unapproveall", desc="Remove the exemption of EVERY approved member in this group (asks YES/NO)")
+async def cmd_unapproveall(m: Message, command: CommandObject, bot: Bot):
+    r = await prepare(m, command, bot, right="restrict", bot_right=None)
+    n = len(await store.approved_set(r.chat_id))
+    if not n:
+        raise ModError("ℹ️ Nobody is approved, so there is nothing to remove.")
+    await confirm.request(m, bot, "unapproveall", {}, title="Remove ALL approvals",
+                          lines=[f"{n} approved member(s) will lose their exemption: anti-spam, locks, flood and the other automatic filters apply to them again."])
+
+
+async def _run_unapproveall(ctx: confirm.Ctx) -> str:
+    n = await store.unapprove_all(ctx.chat_id)
+    await store.log_action(ctx.chat_id, ctx.issuer, None, "unapproveall", detail=f"{n} removed")
+    return f"✅ {n} approval(s) removed. Automatic filters apply to everyone again."
+
+
+confirm.register("unapproveall", confirm.Spec(actor_right="restrict", bot_right=None, run=_run_unapproveall))
 
 
 # ------------------------------------------------------------------------------------------------------------ blocklist / whitelist / filters
@@ -354,7 +379,7 @@ async def cmd_protection(m: Message, command: CommandObject, bot: Bot):
     await reply(m, f"🛡 Protection level set to <b>{lv}</b>.\nSee the result with <code>/modpanel</code>. Admins and approved members are never affected.")
 
 
-@command("raidmode", cat="security", usage="/raidmode on [duration] | off", desc="Manually start / stop raid mode (new joiners are removed)")
+@command("raidmode", "raid", cat="security", usage="/raidmode on [duration] | off   (short: /raid on|off)", desc="Manually start / stop raid mode (new joiners are removed)")
 async def cmd_raidmode(m: Message, command: CommandObject, bot: Bot):
     r = await prepare(m, command, bot, right="restrict")
     a = (r.args[0].lower() if r.args else "status")

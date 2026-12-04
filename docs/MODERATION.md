@@ -85,6 +85,7 @@ Prefixes `/` and `!` both work. `/modhelp` shows all of this inside Telegram.
 | `/kickinactive` | — | `/kickinactive <days>` | Remove tracked members silent for N days (only members I have seen; asks YES/NO) |
 | `/muteall` | — | `/muteall [duration] [reason] [user IDs…]` | Mute every tracked non-protected member (for a group-wide silence /lock all or /lockdown is faster) |
 | `/purge` | — | `/purge (reply to the first message to delete)  or  /purge <N>` | Delete everything from the replied message down to now (asks YES/NO above 10 messages) |
+| `/spurge` | — | `/spurge (reply to the first message)  or  /spurge <N>` | Silent purge: same as `/purge` (chunks of 100, runs at once) but leaves no confirmation note. Also `.spurge` |
 | `/restrictall` | — | `/restrictall <types…> [duration]` | Restrict tracked members from given types, e.g. media stickers (asks YES/NO) |
 | `/unbanall` | — | `/unbanall [user IDs…]` | Unban every member I know was banned (asks YES/NO) |
 | `/unmuteall` | — | `/unmuteall` | Unmute every tracked member who is currently restricted (asks YES/NO) |
@@ -112,7 +113,7 @@ Prefixes `/` and `!` both work. `/modhelp` shows all of this inside Telegram.
 
 | Command | Aliases | Usage | What it does |
 |---|---|---|---|
-| `/del` | `/delete` | `/del (reply)` | Delete the replied message (and your command) |
+| `/del` | `/delete` `/dly` | `/del (reply)` | Delete the replied message (and your command) |
 | `/edit` | — | `/edit <new text> (reply to MY message)` | Edit one of my own messages (Telegram doesn't let bots edit anyone else's) |
 | `/lock` | — | `/lock <types…>` | Forbid message types for everyone but admins (see /locktypes). 'all' asks YES/NO |
 | `/locktypes` | `/locks` | `/locktypes` | All lock types and which are currently on |
@@ -126,7 +127,13 @@ Prefixes `/` and `!` both work. `/modhelp` shows all of this inside Telegram.
 
 | Command | Aliases | Usage | What it does |
 |---|---|---|---|
-| `/goodbye` | — | `/goodbye [on\|off]` | Show or toggle the goodbye message |
+| `/goodbye` | — | `/goodbye [on\|off\|clean on\|off]` | Show the goodbye status + a preview, or toggle it |
+| `/cleanwelcome` | — | `/cleanwelcome [on\|off]` | Delete the previous welcome message when a new one is sent (same as `/welcome clean on\|off`) |
+| `/cleangoodbye` | — | `/cleangoodbye [on\|off]` | Same for the goodbye message |
+| `/botperms` | — | `/botperms` | My admin rights in this group (✅/❌) and which features each one powers |
+| `/cleancommand` | — | `/cleancommand [all\|admin\|users]` | Auto-delete commands after they are used: all = every command · admin = only admin/mod commands · users = only members' commands. No argument = show mode. Full admins only (Change group info + Delete messages); stored in the database, survives restarts |
+| `/keepcommand` | — | `/keepcommand` | Stop auto-deleting commands |
+| `/request` | — | `/request [enable\|disable]` | Join requests: every new request is announced in the group as a card (name, username, ID, bio, time) with **Accept / Decline** buttons. No argument = status. **ON by default** (turn off with `/request disable`); also `.request on\|off` |
 | `/resetgoodbye` | — | `/resetgoodbye` | Remove the custom goodbye |
 | `/resetrules` | `/clearrules` | `/resetrules` | Delete the group's rules |
 | `/resetwelcome` | — | `/resetwelcome` | Remove the custom welcome (the default greeting returns) |
@@ -139,9 +146,9 @@ Prefixes `/` and `!` both work. `/modhelp` shows all of this inside Telegram.
 | `/setwarnexpire` | — | `/setwarnexpire <duration\|off>` | Warnings older than this stop counting (e.g. 30d) |
 | `/setwarnlimit` | — | `/setwarnlimit <1-20>` | How many warnings trigger the automatic punishment |
 | `/setwarnmode` | — | `/setwarnmode <ban\|kick\|mute\|tmute\|tban> [duration]` | What happens at the warn limit |
-| `/setwelcome` | — | `/setwelcome <text> (placeholders, buttons)` | Custom welcome message with {first} {mention} {chatname} {count}… and buttons |
+| `/setwelcome` | — | `/setwelcome <text> (placeholders, buttons)` | Custom welcome message (reply to a message or type text; also `.setwelcome`). Placeholders and buttons: see "Welcome placeholders & buttons" below |
 | `/slowmode` | — | `/slowmode <seconds\|off>` | Minimum delay between a member's messages (I enforce it by deleting too-fast messages) |
-| `/welcome` | — | `/welcome [on\|off\|clean on\|off]` | Show or toggle the welcome message |
+| `/welcome` | — | `/welcome [on\|off\|clean on\|off]` | Show the welcome status + a preview, or toggle it |
 
 ### Anti-spam & security
 
@@ -181,6 +188,41 @@ Prefixes `/` and `!` both work. `/modhelp` shows all of this inside Telegram.
 | `/reports` | — | `/reports` | Pending reports with one-tap actions (admins) |
 | `/securityreport` | `/secreport` | `/securityreport [days]` | Security report: what was caught, by which protection, and the most-punished members |
 
+
+## Welcome placeholders & buttons (2026-12-04 upgrade)
+
+* Placeholders: `{first} {last} {fullname} {username} {mention} {id} {chatid} {chatname} {count} {botuser}` (`{botuser}` = the bot's @username, `{chatid}` = the group's id). Unknown `{words}` stay as typed.
+* Buttons: `[Label](buttonurl://https://link.com)`. Options go at the very end, in any order: `:same` = put on the previous row, `:primary` / `:success` / `:danger` = blue / green / red button.
+  Example: `[Rules](buttonurl://https://t.me/mygroup/5:same:primary)`.
+* `.` prefix: `.setwelcome`, `.setgoodbye`, `.purge`, `.spurge`, `.request` work exactly like the `/` and `!` versions.
+* `/cleancommand` deletes a command only AFTER it was handled; commands for other bots (`/cmd@otherbot`) and plain chat text are never touched; `!cmd` / `.cmd` only count when they are real moderation commands. Anonymous-admin commands that still need the Verify tap are tidied after the tap.
+* Join-request cards need: the person tapping = admin with *Invite users*; the bot = admin with *Invite users*; the group's *approve new members* switched on. The bot's old DM to the requester still goes out as before.
+
+## Night Mode · Log Channel · Global Actions (added 2026-12-04)
+Three features that mirror the "Nobara Kugisaki" help pages (Night Mode 11/23, Log Channel 13/23, Global Actions 23/23). Nothing existing was removed:
+`/lock stickers|gifs`, `/modlog` and the game-level `/botban`/`/botmute` all still work exactly as before; these are the upgraded, automatic versions.
+
+**Night Mode** (`moderation/nightmode.py`, check in `enforce.detect`, clock in `defaults.is_night`)
+- `/nightmode on|off` (or `.nightmode on|off`) - admins with *Delete messages*; `/nightmode` shows the status and the time left.
+- From **12:00 AM to 07:00 AM IST** (fixed UTC+5:30) every sticker and GIF is deleted. Admins, approved members, the bot owner and service accounts are never affected.
+- The group gets one "Night mode started / is over" note per switch (state is stored, so a restart never repeats it).
+
+**Log Channel** (`moderation/logchannel.py`)
+1. Add the bot to the log channel as admin with *Post messages*. 2. Run `/setlog` (or `.setlog`) **in the channel**. 3. The **group owner forwards the bot's reply to the group**.
+- `/unsetlog` (group owner), `/logchannel` (admins). Only the group owner (or the bot owner) can link / unlink; the owner must also be an admin of the channel.
+- Every `store.log_action` entry (ban, mute, kick, warn, filters, protections, bulk, global actions, night mode on/off ...) plus joins / leaves is posted with group, actor, target, reason, duration and IST time.
+  One line per auto-deleted message (slow mode, locks, night mode) is deliberately NOT posted. Sending is queued (1 post / 0.4 s); if the channel breaks the group is told once per 6 h.
+- The bot must receive `channel_post` updates: this works because it is an admin of the channel. In the group it must be admin to see the forwarded message.
+
+**Global Actions** (`moderation/globalmod.py`, table `mod_global`)
+- Owner commands (bot owner + `ADMIN_IDS`): `/gmute`, `/ungmute`, `/gmuted`, `/gban`, `/ungban`, `/gbanned` - target = reply, numeric ID or @username (seen anywhere). They also work in private chat.
+- Dev commands (bot owner only): `/ungmuteall confirm`, `/ungbanall confirm`.
+- `/gmute`: every message of that user is deleted in every group where the bot can delete (before any game / AI feature sees it - the gate is the FIRST outer middleware).
+- `/gban`: banned in every group the bot knows (members seen + groups with settings). The groups are recorded in `mod_global.groups`, so `/ungban` unbans exactly there. A globally banned user is also banned the moment they join / are added / write in any other group.
+- Never targetable: the bot owner, `ADMIN_IDS`, the bot, Telegram service accounts. Everybody else gets NO reply to these commands (another bot in the same group may use the same names).
+- All three are reachable from `/start` -> Group & Admin -> Moderation, and from `/modhelp` (categories "Messages & locks", "Reports, logs & more", "Global actions").
+
+Tests: `tests/test_moderation_global.py` (pure clock / format tests + the full flows against a fake Telegram session).
 
 ## Telegram permissions
 
@@ -231,3 +273,37 @@ Tests found and fixed three real bugs during development (free-form `locks` sett
 Please run, in this order: `pip install -r requirements-dev.txt && pytest -q` (existing + new tests), start the bot in a throw-away supergroup and walk through `/modhelp`.
 Points I'd check first because they depend on aiogram internals I could not execute: (1) moderation handlers really bypass `CoreMiddleware` (try `/ban` as admin while games are disabled / right after 6 other commands);
 (2) `/rules` falls back to the game guide in a group without custom rules; (3) a custom `/setwelcome` suppresses the old greeting; (4) a non-admin's `/kick` still triggers the joke action; (5) anonymous-admin verify button.
+
+
+## Upgrade: anti-flood v2, 34 locks, panels, dot prefix
+
+**Prefixes**: `/`, `!` and `.` all work (`.lock url`, `.mute 30m`). A dot-command from a non-admin is ignored silently.
+
+**Anti-flood has two independent rules** (either triggers; they share one punishment):
+
+| Command | What it does |
+|---|---|
+| `/flood` | show both rules, punishment, clear-flood |
+| `/setflood <n>` | consecutive rule: the n-th message IN A ROW from one member (nobody else in between, each within 30 s of the last) triggers. `off` / `no` switches ALL anti-flood off |
+| `/setflood <n> <seconds> [action]` | older form, still works = timer rule |
+| `/setfloodtimer <count> <duration>` / `off` | timer rule: MORE than count messages within duration (2 s - 2 min) |
+| `/floodmode <ban\|mute\|kick\|tban\|tmute\|delete\|warn> [duration]` | ban / mute = permanent, tban / tmute = timed (default 1 h); duration only with tban / tmute. Groups configured earlier keep their stored timed mute |
+| `/clearflood yes\|no` | yes = delete the WHOLE burst, no = only the triggering message |
+| `/antiflood on\|off [limit window action duration consec clear]` | the same through the dashboard-style command |
+
+**Locks: 34 types** (22 old + commands, inline, email, phone, mention, hashtag, rtl, customemoji, dice, spoiler, buttons, forwardchannel; the new ones are bot-side).
+`/lock url rtl photo` (several at once) · `/unlock <types>` · `/unlock all` removes EVERY active lock (YES/NO) · `/lock all` forbids everything (YES/NO) ·
+`/locks` = only the ACTIVE locks · `/locktypes` = interactive panel (12 per page, tap to toggle; non-admins see a read-only list).
+
+**Approvals**: `/approve` · `/unapprove` · `/approved` · `/unapproveall` (YES/NO).
+
+**Promotion**: `/promote <target> [title]` opens a 3-page rights panel (presets Basic / Mod / Full / None on every page; only the admin who opened it can use it; the right is re-checked on every tap; Promote applies). The direct form `/promote <target> mod +info Title` still works with YES/NO. `/fullpromote <target> [title]` gives every right the bot itself holds (YES/NO).
+`/raid on|off` is a short alias of `/raidmode`.
+
+## Guard upgrades (2026-12-04)
+
+* `/sweep` - timers now go from **1s to 12h** (checked every second). New: `/sweep kinds photo video ...|all` (sweep only chosen media types:
+  photo, video, audio, document, gif, sticker, voice, video_note), `/sweep notice on|off` (short self-deleting "removed" note),
+  `/sweep pending` (what is waiting) and `/sweep cancel` (keep everything that is waiting).
+* `/wordshield` - new `scope new|edit|both` (check new messages, edited ones, or both) and `wipe words|allow|all` (empty the group's lists).
+Everything stays OFF until an admin turns it on; existing settings keep working (new keys fall back to their defaults).

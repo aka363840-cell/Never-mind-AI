@@ -14,22 +14,22 @@ from dataclasses import dataclass
 
 from aiogram import BaseMiddleware, Bot, F
 from aiogram.dispatcher.event.bases import UNHANDLED
-from aiogram.types import CallbackQuery, ChatMemberUpdated, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, ChatJoinRequest, ChatMemberUpdated, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
-from . import actions, greet, perms, store
+from . import actions, defaults, greet, logchannel, perms, store
 from .base import GROUP, router
-from .defaults import kinds_of, locked_by
-from .matching import (DuplicateTracker, SlidingCounter, count_mentions, domain_matches, extract_hosts, has_repeated_chars,
+from .defaults import flood_punishment, kinds_of, locked_by
+from .matching import (DuplicateTracker, FloodGuard, SlidingCounter, count_mentions, domain_matches, extract_hosts, has_repeated_chars,
                        link_flags, match_filters, suspicion)
 from .perms import ModError, esc, tg
-from .util import fmt_duration, mention
+from .util import command_in, fmt_duration, mention, should_clean_command
 
 log = logging.getLogger("moderation.enforce")
 
 SERVICE = {"new_chat_members": "join", "left_chat_member": "leave", "pinned_message": "pin", "new_chat_title": "title", "new_chat_photo": "photo",
            "delete_chat_photo": "photo", "group_chat_created": "other", "supergroup_chat_created": "other", "channel_chat_created": "other",
            "message_auto_delete_timer_changed": "other", "migrate_to_chat_id": "other", "migrate_from_chat_id": "other"}
-_flood, _dups, _slow = SlidingCounter(), DuplicateTracker(), {}
+_flood, _dups, _slow = FloodGuard(), DuplicateTracker(), {}
 _joins = SlidingCounter()
 _recent_joiners: dict[int, deque] = defaultdict(lambda: deque(maxlen=200))
 _join_seen: dict[tuple[int, int], float] = {}
@@ -95,11 +95,70 @@ class MessageEnforcer(BaseMiddleware):
                 return None                      # message was removed by a protection: other features don't need to see it
         except Exception:
             log.exception("moderation enforcement error (ignored)")
-        return await handler(m, data)
+        res = await handler(m, data)
+        if not self.edited and res is not UNHANDLED:
+            try:
+                await clean_used_command(data["bot"], m)           # /cleancommand: tidy up AFTER the command did its work
+            except Exception:
+                log.exception("clean-command error (ignored)")
+        return res
 
 
 class EditEnforcer(MessageEnforcer):
     edited = True
+
+
+class JoinRequestWatcher(BaseMiddleware):
+    """Join request -> card with Accept / Decline in the group (when /request is on). Never blocks the other handlers (the old DM still goes out)."""
+    async def __call__(self, handler, ev: ChatJoinRequest, data):
+        try:
+            await on_join_request(data["bot"], ev)
+        except Exception:
+            log.exception("moderation join-request error (ignored)")
+        return await handler(ev, data)
+
+
+async def on_join_request(bot: Bot, ev: ChatJoinRequest) -> None:
+    from . import commands_clean
+    st = await store.get_settings(ev.chat.id)
+    if not st["joinreq"]["on"] or _cooldown(("jr", ev.chat.id, ev.from_user.id), 60):
+        return
+    if not await perms.bot_can(bot, ev.chat.id, "invite"):
+        await _alert(bot, ev.chat.id, "jr-rights", "⚠️ Join requests are on, but I'm missing the admin right <b>Invite users via link</b> - I can't accept / decline them. Please enable it.")
+    await commands_clean.announce_join_request(bot, ev)
+
+
+async def clean_used_command(bot: Bot, m: Message) -> None:
+    """/cleancommand all | admin | users: delete the command message once it has been handled. Settings are per group and persistent."""
+    if m.chat.type not in ("group", "supergroup") or not (m.text or "").strip():
+        return
+    cmd = command_in(m.text)
+    if cmd is None:
+        return
+    prefix, name, mention_ = cmd
+    if mention_ and mention_ != ((await bot.me()).username or "").lower():
+        return                                                  # addressed to another bot: not mine to delete
+    if prefix != "/":                                           # '!' and '.' only count for moderation commands (otherwise it is just chat text)
+        from .base import COMMANDS
+        if name not in COMMANDS:
+            return
+    mode = (await store.get_settings(m.chat.id))["cleancommand"]["mode"]
+    if mode == "off":
+        return
+    anon = bool(m.sender_chat and m.sender_chat.id == m.chat.id)
+    if anon:
+        from .base import GATED
+        if name in GATED:
+            return                                              # the anonymous-admin 'Verify' step re-runs this command; it is tidied up after that
+        staff = True
+    elif m.from_user is None:
+        return
+    elif mode == "all":
+        staff = False                                           # not needed: every command goes
+    else:
+        staff = (await perms.staff_role(bot, m.chat.id, m.from_user.id)) != "none"
+    if should_clean_command(mode, staff) and await perms.bot_can(bot, m.chat.id, "delete"):
+        await actions.delete_message(bot, m.chat.id, m.message_id)
 
 
 class MemberWatcher(BaseMiddleware):
@@ -132,6 +191,8 @@ class Violation:
     silent: bool = False
     reply: str = ""
     keep: bool = False        # True: don't delete the message (auto-reply filters)
+    extra_ids: tuple = ()     # more messages to delete together with this one (the rest of a flood burst, when /clearflood is on)
+    delete: bool = True       # False: leave the message in place (only the penalty / log applies)
 
 
 def _primary_kind(m: Message) -> str:
@@ -174,10 +235,25 @@ async def process_message(bot: Bot, m: Message, edited: bool) -> bool:
         return False
     v = await detect(bot, m, st, edited)
     if v is None:
+        await _sidecars(bot, m, st, edited)
         return False
     if await perms.is_exempt(bot, m.chat.id, user.id, st):
         return False
     return await apply(bot, m, v, st)
+
+
+async def _sidecars(bot: Bot, m: Message, st: dict, edited: bool) -> None:
+    """Features that act on a message that passed every other check: delayed clean-up (/sweep).
+    Nothing here can block the message pipeline: errors are swallowed."""
+    try:
+        if not st["sweep"]["on"]:
+            return
+        if await perms.is_exempt(bot, m.chat.id, m.from_user.id, st):
+            return
+        from . import sweep
+        await sweep.on_message(m, st, edited)
+    except Exception:
+        log.exception("sweep hook error (ignored)")
 
 
 async def detect(bot: Bot, m: Message, st: dict, edited: bool) -> Violation | None:
@@ -191,6 +267,9 @@ async def detect(bot: Bot, m: Message, st: dict, edited: bool) -> Violation | No
         if last is not None and now - last < st["slowmode"]:
             return Violation("slowmode", f"slow mode ({fmt_duration(st['slowmode'])})", silent=True)
         _slow[(chat, uid)] = now
+
+    if st["nightmode"]["on"] and defaults.is_night(time.time()) and defaults.night_blocks(kinds_of(m)):
+        return Violation("nightmode", "night mode: no stickers or GIFs from 12 AM to 7 AM (IST)", silent=_cooldown(("nightnote", chat, uid), 60))
 
     if st["locks"]:
         lk = locked_by(st["locks"], kinds_of(m), bool(hosts))
@@ -207,6 +286,12 @@ async def detect(bot: Bot, m: Message, st: dict, edited: bool) -> Violation | No
             else:
                 dur = f.get("duration") if f["action"] in ("mute", "ban") else None
                 return Violation("filter", f"{f['kind']} filter: {f['pattern'][:40]}", f["action"], dur, reply=f["response"] or "")
+
+    if st["wordshield"]["on"] and text:
+        from . import wordshield
+        hit = wordshield.check(m, st, now, edited)
+        if hit is not None:
+            return Violation("wordshield", hit["reason"], hit["action"], hit["duration"], delete=hit["delete"], silent=hit["silent"])
 
     if st["antiforward"]["on"] and (m.forward_origin or getattr(m, "forward_date", None)):
         a = st["antiforward"]
@@ -239,10 +324,12 @@ async def detect(bot: Bot, m: Message, st: dict, edited: bool) -> Violation | No
                     return Violation("spam-link", f"suspicious link ({'/'.join(fl)})", act, dur)
 
     fl_ = st["flood"]
-    if fl_["on"] and not edited:
-        if _flood.hit((chat, uid), now, fl_["window"]) > fl_["limit"]:
-            _flood.clear((chat, uid))
-            return Violation("flood", f"flood (> {fl_['limit']} in {fl_['window']}s)", fl_["action"], fl_["duration"] if fl_["action"] in ("mute", "ban") else None)
+    if (fl_["on"] or fl_.get("consec")) and not edited:
+        hit = _flood.check(chat, uid, m.message_id, now, consec=int(fl_.get("consec") or 0), on=bool(fl_["on"]), limit=fl_["limit"], window=fl_["window"])
+        if hit is not None:
+            act, dur = flood_punishment(fl_)
+            extra = tuple(i for i in hit[1] if i != m.message_id) if fl_.get("clear") else ()
+            return Violation("flood", hit[0], act, dur, extra_ids=extra)
 
     if st["suspicious"]["on"] and not edited and (hosts or m.from_user.full_name):
         joined = _joined_at.get((chat, uid))
@@ -260,29 +347,42 @@ async def apply(bot: Bot, m: Message, v: Violation, st: dict) -> bool:
         except Exception:
             pass
         return False
-    can_del = await perms.bot_can(bot, chat, "delete")
-    deleted = await actions.delete_message(bot, chat, m.message_id) if can_del else False
-    if not can_del:
-        await _alert(bot, chat, "nodel", "⚠️ A protection tried to remove a message but I don't have the <b>Delete messages</b> admin right. Please enable it.")
-    await store.log_action(chat, bot.id, user.id, "auto-" + v.feature, reason=v.reason, result="ok" if deleted else "failed",
-                           detail="" if deleted else "could not delete the message", source="auto")
+    deleted = False
+    can_del = False
+    if v.delete:
+        can_del = await perms.bot_can(bot, chat, "delete")
+        deleted = await actions.delete_message(bot, chat, m.message_id) if can_del else False
+        if not can_del:
+            await _alert(bot, chat, "nodel", "⚠️ A protection tried to remove a message but I don't have the <b>Delete messages</b> admin right. Please enable it.")
+    elif v.action == "delete":                                  # delete off + no penalty: nothing to do but keep a record
+        await store.log_action(chat, bot.id, user.id, "auto-" + v.feature, reason=v.reason, detail="watch only - nothing was deleted", source="auto")
+        return False
+    await store.log_action(chat, bot.id, user.id, "auto-" + v.feature, reason=v.reason, result="ok" if (deleted or not v.delete) else "failed",
+                           detail="" if (deleted or not v.delete) else "could not delete the message", source="auto")
+    if v.extra_ids and can_del:
+        await actions.delete_many(bot, chat, list(v.extra_ids))         # /clearflood on: the whole burst goes, not just the last message
     note = ""
-    if v.action == "warn":
+    act, dur = v.action, v.duration
+    if act == "tmute":                                                    # timed forms: same actions, always with a duration
+        act, dur = "mute", dur or 3600
+    elif act == "tban":
+        act, dur = "ban", dur or 3600
+    if act == "warn":
         try:
             note, _ = await actions.warn(bot, chat, user.id, actor=bot.id, reason=v.reason, st=st, source="auto")
         except ModError as e:
             note = str(e)
-    elif v.action in ("mute", "ban", "kick"):
+    elif act in ("mute", "ban", "kick"):
         try:
-            if v.action == "mute":
-                await actions.mute(bot, chat, user.id, actor=bot.id, reason=v.reason, duration=v.duration, source="auto")
-            elif v.action == "ban":
-                await actions.ban(bot, chat, user.id, actor=bot.id, reason=v.reason, duration=v.duration, source="auto")
+            if act == "mute":
+                await actions.mute(bot, chat, user.id, actor=bot.id, reason=v.reason, duration=dur, source="auto")
+            elif act == "ban":
+                await actions.ban(bot, chat, user.id, actor=bot.id, reason=v.reason, duration=dur, source="auto")
             else:
                 await actions.kick(bot, chat, user.id, actor=bot.id, reason=v.reason, source="auto")
-            note = f"🚫 {v.action}{'ned' if v.action == 'ban' else 'd' if v.action in ('mute',) else 'ed'}" + (f" for {fmt_duration(v.duration)}" if v.duration else "")
+            note = "🚫 " + {"mute": "muted", "ban": "banned", "kick": "kicked"}[act] + (f" for {fmt_duration(dur)}" if dur and act != "kick" else "")
         except ModError as e:
-            await _alert(bot, chat, "punish-fail", f"⚠️ I couldn't {v.action} a member for «{esc(v.reason)}»:\n{e}")
+            await _alert(bot, chat, "punish-fail", f"⚠️ I couldn't {act} a member for «{esc(v.reason)}»:\n{e}")
     if v.reply and v.action != "reply":
         _later(_say_temp(bot, chat, v.reply, 20))
     if not v.silent and not _cooldown(("note", chat, user.id, v.feature), 20):
@@ -330,6 +430,7 @@ async def on_join(bot: Bot, chat, user, adder, st: dict) -> None:
         return
     store.note_member(chat.id, user, None, status="member", count_msg=False)
     _joined_at[key] = now
+    logchannel.event(chat.id, "join", user, adder)
     exempt = await perms.is_exempt(bot, chat.id, user.id, st)
     if user.is_bot:
         ab = st["antibot"]
@@ -380,6 +481,7 @@ async def on_leave(bot: Bot, chat, user, st: dict) -> None:
         return
     await store.set_member_status(chat.id, user.id, "left", user)
     _joined_at.pop((chat.id, user.id), None)
+    logchannel.event(chat.id, "leave", user)
     cap = await store.take_captcha(chat.id, user.id)
     if cap and cap.message_id:
         await actions.delete_message(bot, chat.id, cap.message_id)

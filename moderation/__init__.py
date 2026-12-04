@@ -11,6 +11,7 @@ from __future__ import annotations
 
 def install(dp):
     from .install import install as _install
+    globals()["install"] = install          # importing the submodule `install` rebinds this name to the module: put the function back
     return _install(dp)
 
 
@@ -32,3 +33,8 @@ def set_greeting_gate(fn, setter=None) -> None:
 async def legacy_welcome_suppressed(chat_id: int, kind: str = "join") -> bool:
     from .api import legacy_welcome_suppressed as _f
     return await _f(chat_id, kind)
+
+
+def set_media_scanner(fn, info=None) -> None:
+    from .api import set_media_scanner as _f
+    _f(fn, info)

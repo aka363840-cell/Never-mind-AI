@@ -8,7 +8,7 @@ import logging
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 
-from . import actions, enforce, lockdown, store
+from . import actions, enforce, globalmod, lockdown, logchannel, nightmode, store, sweep
 from .perms import explain
 
 log = logging.getLogger("moderation.scheduler")
@@ -62,6 +62,7 @@ async def housekeeping(bot: Bot) -> None:
                 await enforce.captcha_fail(bot, chat_id, uid, row, "timeout")
             except Exception:
                 log.exception("captcha timeout handling failed")
+    await nightmode.tick(bot)
     now = store.now()
     for chat_id, st in list(store._settings.items()):
         ld = st.get("lockdown", {})
@@ -93,5 +94,10 @@ async def run(bot: Bot) -> None:
             await store.get_settings(cid)
     except Exception:
         log.exception("moderation startup recovery failed (continuing)")
+    try:
+        await globalmod.load()                              # global mute / ban lists
+        logchannel.bind(bot)                                # log channel: hooks store.log_action and starts the sender
+    except Exception:
+        log.exception("global actions / log channel start-up failed (continuing)")
     await asyncio.gather(_loop("punishments", 5, lambda: punish_tick(bot)), _loop("housekeeping", 15, lambda: housekeeping(bot)),
-                         _loop("slow", 60, slow_tasks))
+                         _loop("slow", 60, slow_tasks), _loop("sweep", 1, lambda: sweep.tick(bot)))

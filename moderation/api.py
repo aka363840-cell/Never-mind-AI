@@ -60,3 +60,35 @@ async def flair(message, name: str) -> None:
         await _flair_provider(message, name)
     except Exception:
         pass
+
+
+# ---- optional explicit-media scanner (/safesight) injected by the host bot; moderation never imports image / AI code
+_scanner = None
+_scanner_info = None
+
+
+def set_media_scanner(fn, info=None) -> None:
+    """fn(image_bytes) -> awaitable {"score": 0..1 (probability the picture is explicit), "engine": str} or None when it can't tell.
+    info() -> short text describing the engine (shown in /safesight)."""
+    global _scanner, _scanner_info
+    _scanner, _scanner_info = fn, info
+
+
+def scanner_ready() -> bool:
+    return _scanner is not None
+
+
+def scanner_info() -> str:
+    try:
+        return str(_scanner_info()) if _scanner_info else ("available" if _scanner else "not installed")
+    except Exception:
+        return "unknown"
+
+
+async def scan_image(data: bytes):
+    if _scanner is None:
+        return None
+    try:
+        return await _scanner(data)
+    except Exception:
+        return None

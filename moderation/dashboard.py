@@ -10,7 +10,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton as B, InlineKeyboa
 
 from . import commands_msg, confirm, perms, store
 from .base import command, prepare, reply, router
-from .defaults import LEVELS, LOCKS, WARN_MODES, apply_preset
+from .defaults import LEVELS, LOCKS, WARN_MODES, apply_preset, flood_active, flood_punishment
 from .perms import ModError, esc
 from .util import fmt_duration
 
@@ -37,7 +37,7 @@ async def render(page: str, chat_id: int, bot: Bot) -> tuple[str, InlineKeyboard
     if page == "home":
         ms, ws, rc = await store.member_stats(c), await store.warn_stats(c), await store.report_counts(c)
         pun = await store.active_punishments(c, 200)
-        on = sum(1 for k, _ in FEATURES if st[k]["on"])
+        on = sum(1 for k, _ in FEATURES if (flood_active(st) if k == "flood" else st[k]["on"]))
         text = (f"🛡 <b>Moderation dashboard</b>\n"
                 f"Protection level: <b>{st['protection']}</b> · protections on: <b>{on}/{len(FEATURES)}</b>\n"
                 f"🚨 Raid mode: {'ACTIVE' if st['antiraid'].get('until', 0) > store.now() else 'off'} · lockdown: {'ACTIVE' if st['lockdown']['on'] else 'off'}\n"
@@ -65,7 +65,8 @@ async def render(page: str, chat_id: int, bot: Bot) -> tuple[str, InlineKeyboard
                 [_b("➖", f"mod:t:dup-:{c}"), _b(f"Duplicates ≥ {s['dup_limit']}", f"mod:t:spam:{c}"), _b("➕", f"mod:t:dup+:{c}")],
                 [_b(f"Suspicious links {_onoff(s['suspicious_links'])}", f"mod:t:suslinks:{c}"), _b(f"Cross-user waves {_onoff(s['cross_user'])}", f"mod:t:cross:{c}")],
                 [_b(f"Flood action: {f['action']}", f"mod:t:floodact:{c}"), _b(f"Spam action: {s['action']}", f"mod:t:spamact:{c}")], _nav(c)]
-        return (f"🧹 <b>Anti-spam &amp; flood</b>\nFlood {_onoff(f['on'])}: more than {f['limit']} msgs in {f['window']}s → {f['action']}\n"
+        return (f"🧹 <b>Anti-spam &amp; flood</b>\nFlood timer rule {_onoff(f['on'])}: more than {f['limit']} msgs in {f['window']}s → {flood_punishment(f)[0]}\n"
+                f"Flood consecutive rule {_onoff(bool(f.get('consec')))}: " + (f"{f['consec']} messages in a row" if f.get("consec") else "off (/setflood 7)") + "\n"
                 f"Spam {_onoff(s['on'])}: same text ×{s['dup_limit']} in {s['dup_window']}s, ≥{s['repeat_chars']} repeated chars, ≥{s['mentions']} mentions → {s['action']}"), InlineKeyboardMarkup(inline_keyboard=rows)
     if page == "warn":
         w = st["warn"]
@@ -143,7 +144,7 @@ async def dash_nav(cb: CallbackQuery, bot: Bot):
     await cb.answer()
 
 
-_CYCLE_ACT = ("delete", "warn", "mute", "kick", "ban")
+_CYCLE_ACT = ("delete", "warn", "mute", "kick", "ban")      # tmute / tban (set with /floodmode) are not in this cycle: from there the button goes back to delete
 
 
 @router.callback_query(F.data.startswith("mod:t:"))
