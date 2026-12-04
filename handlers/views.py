@@ -24,8 +24,17 @@ def banner() -> str:
     return f"╭━━━━━━━━━━━━━━━━╮\n      ◈ <b>{n}</b> {brand.EMOJI}\n╰━━━━━━━━━━━━━━━━╯"
 
 
-async def main(first_name: str) -> tuple[str, InlineKeyboardMarkup]:
-    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\nWhat shall we do today?\n{DIV}\n<i>Pick an option below 👇</i>"), main_menu()
+async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    """The big menu (same screen for /start's menu button and /help): themed pages with ◀️ ▶️. The last page also lists EVERY /help category."""
+    from keyboards.menus import MENU_PAGES
+    last = len(MENU_PAGES) - 1
+    extra = []
+    if min(max(0, int(page)), last) == last:
+        btns = [B(text=t, callback_data=f"help:c{i}") for i, (t, _) in enumerate(_help_sections())]
+        extra = [btns[i:i + 2] for i in range(0, len(btns), 2)]
+    title, markup = main_menu(page, extra)
+    pg = min(max(0, int(page)), last)
+    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{last + 1})</i>\n{DIV}\n<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
 
 
 async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str, str]] | None = None) -> tuple[str, InlineKeyboardMarkup]:
@@ -45,10 +54,8 @@ async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str
 
 
 def welcome_group_kb() -> InlineKeyboardMarkup:
-    return kb([[B(text="🎮 Open Menu (every feature)", callback_data="nav:main")],
-               [B(text="🎮 Ella Gaming (free games app)", callback_data="ella:app:m")],
-               [B(text="🛡 Moderation Help (every admin cmd)", callback_data="nav:modhelp")],
-               [B(text="🎵 Music", callback_data="nav:music")]])
+    """One button: it opens the big menu (every feature, in themed pages) in the same message."""
+    return kb([[B(text="🎮 Open Menu", callback_data="nav:main")]])
 
 
 def welcome_kb(contacts: list[tuple[str, str]] | None = None) -> InlineKeyboardMarkup:
@@ -116,6 +123,7 @@ def command_guide(cat: int | None = None, compact: bool = False, page: int = 0) 
         rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
         rows.append([B(text="📜 Rules (kill, rob, protection…)", callback_data="rules:home")])
         rows.append([B(text="🛡 Moderation (Admins, groups)", callback_data="nav:modhelp")])
+        rows.append([B(text="⬅️ Menu", callback_data="nav:main")])
     else:
         cat = int(cat)
         title, pages = secs[cat]

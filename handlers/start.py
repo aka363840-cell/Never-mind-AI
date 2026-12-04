@@ -27,7 +27,7 @@ PAGES = {
 }
 
 
-async def _render(name: str, user: User):
+async def _render(name: str, user: User, page: int = 0):
     if name == "modhelp":
         rows: list = []
         try:                                        # moderation is a separate optional module; never let /start break if it's missing
@@ -40,7 +40,7 @@ async def _render(name: str, user: User):
         rows.insert(0, [B(text="👋 Welcome & Leave on/off", callback_data="wl:page")])
         return ("🛡 <b>Moderation help</b>\nEvery admin command, explained simply.\n👋 Welcome / leave on-off: <code>/welcomemsg on|off</code> · <code>/leavemsg on|off</code>\nPick a category:", kb(rows))
     if name == "main":
-        return await views.main(user.first_name)
+        return await views.main(user.first_name, page)
     if name in ("profile", "balance", "powers", "missions"):
         return await PAGES[name](user.id)
     if name == "combat": return views.combat_help()
@@ -74,8 +74,8 @@ PAGE_HELP = {
 }
 
 
-async def render(name: str, user: User):
-    text, markup = await _render(name, user)
+async def render(name: str, user: User, page: int = 0):
+    text, markup = await _render(name, user, page)
     try:
         secs = views._help_sections()
         btns = []
@@ -286,8 +286,9 @@ def _with_back(markup: InlineKeyboardMarkup | None, cb: CallbackQuery) -> Inline
 
 
 @router.message(Command("help"))
-async def help_cmd(m: Message):
-    text, markup = views.command_guide(compact=m.chat.type != "private")
+async def help_cmd(m: Message, db_user: User):
+    """/help (groups and DMs) = the same big menu the start button opens."""
+    text, markup = await views.main(db_user.first_name)
     await m.reply(text, reply_markup=markup)
 
 
@@ -311,7 +312,19 @@ async def about_cmd(m: Message):
 
 @router.callback_query(F.data.startswith("nav:"))
 async def nav(cb: CallbackQuery, db_user: User):
-    text, markup = await render(cb.data.split(":")[1], db_user)
+    part = cb.data.split(":")                          # nav:<page> or nav:main:<menu page>
+    text, markup = await render(part[1], db_user, int(part[2]) if len(part) > 2 and part[2].isdigit() else 0)
+    await safe_edit(cb, text, markup if part[1] == "main" else _with_back(markup, cb))
+    await safe_answer(cb)
+
+
+@router.callback_query(F.data.regexp(r"^help:k:\w+$"))
+async def help_by_name(cb: CallbackQuery):
+    """Menu buttons that jump straight into one /help category (by a word of its title)."""
+    key = cb.data.split(":")[2].lower()
+    secs = views._help_sections()
+    idx = next((i for i, (t, _) in enumerate(secs) if key in t.lower()), None)
+    text, markup = views.command_guide(idx, compact=cb.message is not None and cb.message.chat.type != "private")
     await safe_edit(cb, text, _with_back(markup, cb))
     await safe_answer(cb)
 
