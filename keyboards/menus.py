@@ -27,6 +27,8 @@ MENU_PAGES: list[tuple[str, list[list[tuple[str, str]]]]] = [
     ("💞 Social & Fun", [
         [("👨‍👩‍👧‍👦 Love & Family", "nav:family"), ("🎉 Fun & Social", "nav:fun")],
         [("🤖 AI Chat", "nav:ai"), ("🎵 Music", "nav:music")],
+    ]),
+    ("🛡 Group & Admin", [
         [("👥 Group Tools", "nav:tools"), ("🛡 Moderation", "nav:modhelp")],
         [("👋 Welcome & Leave", "wl:page"), ("⚙️ Settings", "nav:settings")],
     ]),

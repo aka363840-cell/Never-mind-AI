@@ -433,9 +433,9 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🚀 Basics", ["start", "help", "rules", "about", "info", "profile", "card", "cd", "settings", "clear"]),
     ("💰 Economy", ["bal", "daily", "weekly", "work", "crime", "rob", "pay", "deposit", "withdraw", "interest"]),
     ("🏠 Property & Rent", ["houses", "collect"]),
-    ("⚔️ Combat & PvP", ["kill", "revenge", "revive", "duel", "protect", "bounty"]),
     ("🛒 Shop & Items", ["shop", "buy", "sell", "inventory", "use", "powers", "equip", "upgrade", "activate"]),
     ("🛍 Market", ["market", "mlist", "mbuy", "mcancel"]),
+    ("⚔️ Combat & PvP", ["kill", "revenge", "revive", "duel", "protect", "bounty"]),
     ("🗺 Adventure & Pets", ["hunt", "dungeon", "expedition", "heist", "fish", "mine", "pet"]),
     ("🏰 Clans", ["clan"]),
     ("🎰 Casino & Luck", ["spin", "slots", "flip", "scratch"]),
@@ -454,11 +454,11 @@ CATEGORIES: list[tuple[str, list[str]]] = [
                          "fortune", "iq", "lucky", "rate", "waifu", "couple", "afk", "sex", "whisper", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "academyremind", "reportcard", "halloffame", "academyhelp"]),
+    ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
+    ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics", "mxautoplay"]),
     ("🧰 Tools", ["meaning", "convert", "tr", "insta", "report", "font", "stext"]),
     ("🖼 Stickers", ["kang", "newpack", "mypacks", "unkang"]),
     ("💬 Filters", ["filter", "filters", "stop", "stopall"]),
-    ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
-    ("🎵 Music", ["mxplay", "mxstartplay", "mxplayforce", "mxqueue", "mxpause", "mxresume", "mxskip", "mxprevious", "mxshuffle", "mxloop", "mxstopplay", "mxseek", "mxradio", "mxeffects", "mxlyrics", "mxautoplay"]),
 ]
 OTHER = "📦 Other"
 
