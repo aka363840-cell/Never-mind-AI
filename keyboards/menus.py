@@ -30,10 +30,6 @@ MENU_PAGES: list[tuple[str, list[list[tuple[str, str]]]]] = [
         [("👥 Group Tools", "nav:tools"), ("🛡 Moderation", "nav:modhelp")],
         [("👋 Welcome & Leave", "wl:page"), ("⚙️ Settings", "nav:settings")],
     ]),
-    ("ℹ️ Info", [
-        [("📜 Rules", "rules:home"), ("ℹ️ About", "nav:about")],
-        [("📖 All commands", "nav:help")],
-    ]),
 ]
 PER_PAGE = 8
 

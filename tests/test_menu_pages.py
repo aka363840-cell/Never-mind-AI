@@ -27,7 +27,7 @@ def test_every_menu_button_is_wired():
                 if cb.startswith("nav:"):
                     assert cb.split(":")[1] in NAV_PAGES, cb
                 else:
-                    assert cb in ("inv:0", "lb:rich:0", "ella:app:m", "wl:page", "rules:home"), cb
+                    assert cb in ("inv:0", "lb:rich:0", "ella:app:m", "wl:page"), cb
 
 
 def test_no_two_buttons_share_a_destination():
@@ -49,6 +49,13 @@ def test_command_pages_cover_every_help_category_once():
     cbs = [c for _, rows in pages for r in rows for _, c in r]
     assert cbs == [f"help:c{i}" for i in range(len(titles))]
     assert all(len(r) <= 2 for _, rows in pages for r in rows)
+
+
+def test_no_about_or_all_commands_buttons_and_rules_is_last():
+    assert not [c for _, rows in _pages() for r in rows for _, c in r if c in ("nav:about", "nav:help", "rules:home", "help:home")]
+    v = open(os.path.join(ROOT, "handlers", "views.py")).read()
+    body = v[v.index("def menu_pages"):v.index("def first_command_page")]
+    assert 'rows + [[("📜 Rules", "rules:home")]]' in body
 
 
 def test_start_group_has_one_button_and_help_opens_the_menu():

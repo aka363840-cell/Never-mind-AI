@@ -126,7 +126,7 @@ async def rules_cmd(m: Message, command: CommandObject):
 async def rules_cb(cb: CallbackQuery):
     topic = cb.data.split(":", 1)[1]
     text, markup = views.rules(None if topic == "home" else topic)
-    await safe_edit(cb, text, _with_back(markup, "rules:home"))
+    await safe_edit(cb, text, markup)
     await safe_answer(cb)
 
 
@@ -268,8 +268,7 @@ async def group_home(cb: CallbackQuery, bot: Bot, db_user: User):
 
 def _origin(name: str) -> int:
     """The menu page that holds the button with callback `name` (so Back returns exactly there)."""
-    from keyboards.menus import MENU_PAGES
-    for i, (_, rows) in enumerate(MENU_PAGES):
+    for i, (_, rows) in enumerate(views.menu_pages()):
         if any(c == name for r in rows for _, c in r):
             return i
     return 0

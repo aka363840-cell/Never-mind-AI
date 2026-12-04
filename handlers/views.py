@@ -27,7 +27,10 @@ def banner() -> str:
 def menu_pages() -> list[tuple[str, list[list[tuple[str, str]]]]]:
     """Hub pages + one "📖 Commands" page per 8 /help categories - this is the whole menu (also what /help shows)."""
     from keyboards.menus import MENU_PAGES, command_pages
-    return MENU_PAGES + command_pages([t for t, _ in _help_sections()])
+    pages = MENU_PAGES + command_pages([t for t, _ in _help_sections()])
+    title, rows = pages[-1]
+    pages[-1] = (title, rows + [[("📜 Rules", "rules:home")]])           # Rules is the very last button of the menu
+    return pages
 
 
 def first_command_page() -> int:
@@ -250,13 +253,15 @@ RULE_TOPICS = [("kill", "⚔️ Kill & Revenge", _rule_kill), ("rob", "🕵️ R
 
 
 def rules(topic: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
-    """/rules: topic buttons, or one rule page. Numbers come from game.rules, so this can never go out of date."""
-    page = next((fn for k, _, fn in RULE_TOPICS if k == topic), None)
-    if page is None:
-        text = (f"{brand.line()}\n📜 <b>Rules</b>\n{DIV}\nHow everything works, with the exact numbers. Pick a topic 👇")
-        btns = [B(text=t, callback_data=f"rules:{k}") for k, t, _ in RULE_TOPICS]
-        return text, kb([btns[i:i + 2] for i in range(0, len(btns), 2)] + [[B(text="📖 Help", callback_data="help:home")]])
-    return f"{brand.line()}\n\n{page()}", kb([[B(text="◀️ All rules", callback_data="rules:home")]])
+    """/rules: one rule per page with ◀️ ▶️ (no topic buttons), then ⬅️ Back to the menu. Numbers come from game.rules, so this can never go out of date."""
+    i = next((n for n, (k, _, _) in enumerate(RULE_TOPICS) if k == topic), 0)
+    total = len(RULE_TOPICS)
+    rows = []
+    arrows = paging.nav(lambda p: f"rules:{RULE_TOPICS[p][0]}", i, total)
+    if arrows:
+        rows.append(arrows)
+    rows.append([B(text="⬅️ Back", callback_data=f"nav:main:{len(menu_pages()) - 1}")])
+    return f"{brand.line()}\n\n{RULE_TOPICS[i][2]()}\n{DIV}\n<i>📜 Rule {i + 1}/{total}: {RULE_TOPICS[i][1]}</i>", kb(rows)
 
 
 def family_help() -> tuple[str, InlineKeyboardMarkup]:
