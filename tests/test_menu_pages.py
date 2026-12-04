@@ -64,3 +64,14 @@ def test_start_group_has_one_button_and_help_opens_the_menu():
     assert body.count("B(text=") == 1
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
+
+
+def test_every_hub_button_has_a_description():
+    desc = None
+    for n in ast.parse(open(os.path.join(ROOT, "keyboards", "menus.py")).read()).body:
+        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "DESC":
+            desc = ast.literal_eval(n.value)
+    for _, rows in _pages():
+        for row in rows:
+            for _, cb in row:
+                assert ("ella:app" if cb.startswith("ella:app") else cb) in desc, cb

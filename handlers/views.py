@@ -46,10 +46,14 @@ def command_back_page(cat: int) -> int:
 
 async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
     """The big menu (the start button AND /help show this): themed pages with ◀️ ▶️; the last pages are one button per /help category."""
-    from keyboards.menus import build_menu
+    from keyboards.menus import build_menu, describe
     pages = menu_pages()
     title, pg, markup = build_menu(pages, page)
-    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
+    desc = describe(pages[pg][1])
+    if not desc and pages[pg][0].startswith("📖"):
+        desc = "Every command of a category, with what it does.\n📜 Rules: how everything works, with the exact numbers." if pg == len(pages) - 1 else "Every command of a category, with what it does."
+    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n"
+            + (esc(desc) + f"\n{DIV}\n" if desc else "") + "<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
 
 
 async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str, str]] | None = None) -> tuple[str, InlineKeyboardMarkup]:

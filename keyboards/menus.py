@@ -58,3 +58,27 @@ def command_pages(titles: list[str]) -> list[tuple[str, list[list[tuple[str, str
         btns = [(titles[i], f"help:c{i}") for i in idxs]
         pages.append((f"📖 Commands ({k}/{len(chunks)})", [btns[j:j + 2] for j in range(0, len(btns), 2)]))
     return pages
+
+
+# One line per menu button (shown as text above the buttons - not extra buttons).
+DESC = {
+    "nav:profile": "your level, gear, pet, marriage and card", "nav:balance": "wallet, bank, daily/weekly rewards and work", "inv:0": "everything you own",
+    "nav:shop": "powers, weapons, armour, shields, cosmetics and the player market", "nav:powers": "temporary boosts you activated", "nav:missions": "daily and weekly goals",
+    "lb:rich:0": "richest / strongest players", "nav:combat": "kill, duel, protect, revive, bounties", "nav:realm": "dungeon, expeditions, heists, timers, achievements",
+    "nav:pet": "hunt, adopt and raise a pet", "nav:clan": "make or join a clan", "nav:casino": "slots, spin, flip and luck games", "nav:arcade": "every game: word games, UNO, Ludo, Chess, riddles",
+    "ella:app": "free HTML5 games app (Mini App)", "nav:academy": "school life: classes, clubs, exams, crushes", "nav:family": "marry, kids, relatives, family tree",
+    "nav:fun": "actions with GIFs, horoscope, waifu, whisper and more", "nav:ai": "chat, voice replies and pictures with Ella", "nav:music": "play songs and radio in the voice chat",
+    "nav:tools": "tag all, quotes, reports, fonts, whisper", "nav:modhelp": "every admin command, explained", "wl:page": "welcome / leaving messages on or off",
+    "nav:settings": "group settings and chat memory",
+}
+
+
+def describe(rows: list[list[tuple[str, str]]]) -> str:
+    """The description lines for the buttons of one menu page (buttons without a known description are skipped)."""
+    out = []
+    for r in rows:
+        for label, cb in r:
+            key = "ella:app" if cb.startswith("ella:app") else cb
+            if key in DESC:
+                out.append(f"{label} — {DESC[key]}")
+    return "\n".join(out)
