@@ -119,6 +119,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('stext', '🎨 Write text on a sticker (reply: /stext <text> [black|white] [top|middle|bottom])'),
     ('rules', '📜 Rules: kill, rob, protection, money… with the exact numbers'),
     ('about', 'ℹ️ About this bot'),
+    ('info', '🔎 Who is this? Reply / tag / @username / id (nothing = you): id, name, username, role in the chat and bot profile'),
     ('profile', '👤 Your profile & stats'),
     ('card', '🪪 Your profile card (image, shareable)'),
     ('bal', '💎 Wallet & bank'),
@@ -286,7 +287,6 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'tagall': ('tag_all',),
     'etagall': ('emojitagall',),
     'members': ('scanmembers',),
-    'about': ('info',),
     'rules': ('rule', 'guide'),
     'academy': ('school',),
     'achievements': ('badges', 'ach'),
@@ -329,6 +329,7 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'birthday': ('bday',),
     'birthdays': ('bdays',),
     'rep': ('respect',),
+    'info': ('whois',),
     'meaning': ('define',),
     'convert': ('currency',),
     'insta': ('ig',),
@@ -429,7 +430,7 @@ def pages(items: list[tuple[str, str, tuple[str, ...]]], limit: int = 3300) -> l
 # (fun.ACTIONS / family.ROLES) and are shown as one compact line.  Any public command that is not listed
 # here still shows up under "Other", so a new command can never be missing from /help.
 CATEGORIES: list[tuple[str, list[str]]] = [
-    ("🚀 Basics", ["start", "help", "rules", "about", "profile", "card", "cd", "settings", "clear"]),
+    ("🚀 Basics", ["start", "help", "rules", "about", "info", "profile", "card", "cd", "settings", "clear"]),
     ("💰 Economy", ["bal", "daily", "weekly", "work", "crime", "rob", "pay", "deposit", "withdraw", "interest"]),
     ("🏠 Property & Rent", ["houses", "collect"]),
     ("⚔️ Combat & PvP", ["kill", "revenge", "revive", "duel", "protect", "bounty"]),

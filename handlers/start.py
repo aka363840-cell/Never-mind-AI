@@ -302,7 +302,7 @@ async def help_page(cb: CallbackQuery):
     await safe_answer(cb)
 
 
-@router.message(Command("about", "info"))
+@router.message(Command("about"))
 async def about_cmd(m: Message):
     text, markup = await views.about()
     await m.reply(text, reply_markup=markup)
