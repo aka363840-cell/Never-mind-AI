@@ -126,7 +126,7 @@ async def rules_cmd(m: Message, command: CommandObject):
 async def rules_cb(cb: CallbackQuery):
     topic = cb.data.split(":", 1)[1]
     text, markup = views.rules(None if topic == "home" else topic)
-    await safe_edit(cb, text, _with_back(markup, cb))
+    await safe_edit(cb, text, _with_back(markup, "rules:home"))
     await safe_answer(cb)
 
 
@@ -266,12 +266,21 @@ async def group_home(cb: CallbackQuery, bot: Bot, db_user: User):
     await safe_answer(cb)
 
 
-def _with_back(markup: InlineKeyboardMarkup | None, cb: CallbackQuery) -> InlineKeyboardMarkup | None:
-    """Every page has exactly one way out: ⬅️ Menu (the page's own back button if it has one, otherwise this one)."""
-    rows = [list(r) for r in (markup.inline_keyboard if markup else [])]
-    if any(b.callback_data in ("nav:main", "help:home") for r in rows for b in r):
-        return markup
-    rows.append([B(text="⬅️ Menu", callback_data="nav:main")])
+def _origin(name: str) -> int:
+    """The menu page that holds the button with callback `name` (so Back returns exactly there)."""
+    from keyboards.menus import MENU_PAGES
+    for i, (_, rows) in enumerate(MENU_PAGES):
+        if any(c == name for r in rows for _, c in r):
+            return i
+    return 0
+
+
+def _with_back(markup: InlineKeyboardMarkup | None, name: str = "") -> InlineKeyboardMarkup | None:
+    """Every page has exactly one way out: ⬅️ Back to the menu page it was opened from (its own back button is pointed there too)."""
+    target = f"nav:main:{_origin(name)}"
+    rows = [[B(text=b.text, callback_data=target) if b.callback_data == "nav:main" else b for b in r] for r in (markup.inline_keyboard if markup else [])]
+    if not any(b.callback_data == target for r in rows for b in r):
+        rows.append([B(text="⬅️ Back", callback_data=target)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -290,7 +299,7 @@ async def help_page(cb: CallbackQuery):
     if part[0].startswith("c"):
         cat, page = int(part[0][1:]), int(part[1]) if len(part) > 1 else 0
     text, markup = views.command_guide(cat, compact=in_group, page=page or 0)
-    await safe_edit(cb, text, _with_back(markup, cb))
+    await safe_edit(cb, text, markup)
     await safe_answer(cb)
 
 
@@ -304,18 +313,7 @@ async def about_cmd(m: Message):
 async def nav(cb: CallbackQuery, db_user: User):
     part = cb.data.split(":")                          # nav:<page> or nav:main:<menu page>
     text, markup = await render(part[1], db_user, int(part[2]) if len(part) > 2 and part[2].isdigit() else 0)
-    await safe_edit(cb, text, markup if part[1] == "main" else _with_back(markup, cb))
-    await safe_answer(cb)
-
-
-@router.callback_query(F.data.regexp(r"^help:k:\w+$"))
-async def help_by_name(cb: CallbackQuery):
-    """Menu buttons that jump straight into one /help category (by a word of its title)."""
-    key = cb.data.split(":")[2].lower()
-    secs = views._help_sections()
-    idx = next((i for i, (t, _) in enumerate(secs) if key in t.lower()), None)
-    text, markup = views.command_guide(idx, compact=cb.message is not None and cb.message.chat.type != "private")
-    await safe_edit(cb, text, _with_back(markup, cb))
+    await safe_edit(cb, text, markup if part[1] in ("main", "help") else _with_back(markup, f"nav:{part[1]}"))
     await safe_answer(cb)
 
 

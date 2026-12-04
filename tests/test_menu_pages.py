@@ -1,4 +1,4 @@
-"""The big menu (start button / help): every button points at something that exists, and the pages are uniform."""
+"""The big menu (start button / help): every button points at something that exists, the pages are uniform, and every /help category has its own button."""
 import ast
 import os
 
@@ -19,7 +19,6 @@ NAV_PAGES = {"profile", "balance", "powers", "missions", "combat", "shop", "clan
 
 
 def test_every_menu_button_is_wired():
-    titles = [t.lower() for t, _ in H.CATEGORIES]
     for _, rows in _pages():
         for row in rows:
             assert 1 <= len(row) <= 2
@@ -27,14 +26,34 @@ def test_every_menu_button_is_wired():
                 assert len(cb) <= 64 and label
                 if cb.startswith("nav:"):
                     assert cb.split(":")[1] in NAV_PAGES, cb
-                elif cb.startswith("help:k:"):
-                    assert any(cb.split(":")[2].lower() in t for t in titles), cb
                 else:
-                    assert cb in ("inv:0", "lb:rich:0", "ella:app:m", "wl:page", "rules:home", "help:home"), cb
+                    assert cb in ("inv:0", "lb:rich:0", "ella:app:m", "wl:page", "rules:home"), cb
 
 
-def test_menu_has_several_pages_and_start_group_has_one_button():
-    assert len(_pages()) >= 4
+def test_no_two_buttons_share_a_destination():
+    seen = [cb for _, rows in _pages() for row in rows for _, cb in row]
+    assert len(seen) == len(set(seen))
+
+
+def test_command_pages_cover_every_help_category_once():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("menus_probe", os.path.join(ROOT, "keyboards", "menus.py"))
+    try:
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)                      # needs aiogram; skipped in a bare sandbox
+    except ModuleNotFoundError:
+        import pytest
+        pytest.skip("aiogram missing")
+    titles = [t for t, _ in H.CATEGORIES]
+    pages = m.command_pages(titles)
+    cbs = [c for _, rows in pages for r in rows for _, c in r]
+    assert cbs == [f"help:c{i}" for i in range(len(titles))]
+    assert all(len(r) <= 2 for _, rows in pages for r in rows)
+
+
+def test_start_group_has_one_button_and_help_opens_the_menu():
     src = open(os.path.join(ROOT, "handlers", "views.py")).read()
     body = src[src.index("def welcome_group_kb"):src.index("def welcome_kb")]
     assert body.count("B(text=") == 1
+    st = open(os.path.join(ROOT, "handlers", "start.py")).read()
+    assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]

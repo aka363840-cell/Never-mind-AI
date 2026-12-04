@@ -8,7 +8,7 @@ from sqlalchemy import select
 from database.models import Pet, Property, User
 from database.session import db
 from game.rules import ACHIEVEMENTS, CATEGORIES, PET_SPECIES, POWERS, R
-from keyboards.menus import back, kb, main_menu
+from keyboards.menus import back, kb
 from services import arcade, clans, combat, cooldowns, economy, extras, family, leaderboard, life, progress, shop
 from game.engine import stance_help
 from utils import brand, paging
@@ -24,17 +24,29 @@ def banner() -> str:
     return f"╭━━━━━━━━━━━━━━━━╮\n      ◈ <b>{n}</b> {brand.EMOJI}\n╰━━━━━━━━━━━━━━━━╯"
 
 
-async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
-    """The big menu (same screen for /start's menu button and /help): themed pages with ◀️ ▶️. The last page also lists EVERY /help category."""
+def menu_pages() -> list[tuple[str, list[list[tuple[str, str]]]]]:
+    """Hub pages + one "📖 Commands" page per 8 /help categories - this is the whole menu (also what /help shows)."""
+    from keyboards.menus import MENU_PAGES, command_pages
+    return MENU_PAGES + command_pages([t for t, _ in _help_sections()])
+
+
+def first_command_page() -> int:
     from keyboards.menus import MENU_PAGES
-    last = len(MENU_PAGES) - 1
-    extra = []
-    if min(max(0, int(page)), last) == last:
-        btns = [B(text=t, callback_data=f"help:c{i}") for i, (t, _) in enumerate(_help_sections())]
-        extra = [btns[i:i + 2] for i in range(0, len(btns), 2)]
-    title, markup = main_menu(page, extra)
-    pg = min(max(0, int(page)), last)
-    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{last + 1})</i>\n{DIV}\n<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
+    return len(MENU_PAGES)
+
+
+def command_back_page(cat: int) -> int:
+    """The menu page whose buttons include /help category `cat` (where Back from that category goes)."""
+    from keyboards.menus import PER_PAGE
+    return first_command_page() + int(cat) // PER_PAGE
+
+
+async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+    """The big menu (the start button AND /help show this): themed pages with ◀️ ▶️; the last pages are one button per /help category."""
+    from keyboards.menus import build_menu
+    pages = menu_pages()
+    title, pg, markup = build_menu(pages, page)
+    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
 
 
 async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str, str]] | None = None) -> tuple[str, InlineKeyboardMarkup]:
@@ -86,9 +98,9 @@ async def about() -> tuple[str, InlineKeyboardMarkup]:
             f"{DIV}\n👥 <b>{users_n:,}</b> players · 💬 <b>{groups_n:,}</b> groups\n"
             + (f"👑 Owner: <a href=\"tg://user?id={owner}\">contact</a>\n" if owner else "")
             + "\n<i>Need help? Open 📖 Help.</i>")
-    rows = [[B(text="📖 Help", callback_data="nav:help"), B(text="🎮 Menu", callback_data="nav:main")]]
+    rows = []
     if brand.username():
-        rows.insert(0, [B(text="➕ Add me to your group", url=brand.link("startgroup=true"))])
+        rows.append([B(text="➕ Add me to your group", url=brand.link("startgroup=true"))])
     return text, kb(rows)
 
 
@@ -115,15 +127,11 @@ def command_guide(cat: int | None = None, compact: bool = False, page: int = 0) 
     compact=True drops the About/Menu row (groups)."""
     secs = _help_sections()
     rows: list[list[B]] = []
-    if cat is None or not (0 <= int(cat) < len(secs)):
-        text = (f"{brand.line()}\n📖 <b>Command guide</b>\n{DIV}\n"
-                f"Pick a category to see its commands 👇\n{DIV}\n"
-                f"<i>Reply to a player or use @user where a target is needed.</i>")
-        btns = [B(text=t, callback_data=f"help:c{i}") for i, (t, _) in enumerate(secs)]
-        rows += [btns[i:i + 2] for i in range(0, len(btns), 2)]
-        rows.append([B(text="📜 Rules (kill, rob, protection…)", callback_data="rules:home")])
-        rows.append([B(text="🛡 Moderation (Admins, groups)", callback_data="nav:modhelp")])
-        rows.append([B(text="⬅️ Menu", callback_data="nav:main")])
+    if cat is None or not (0 <= int(cat) < len(secs)):                         # no category: the menu's first "📖 Commands" page
+        from keyboards.menus import build_menu
+        pages = menu_pages()
+        title, pg, markup = build_menu(pages, first_command_page())
+        return f"{brand.line()}\n{DIV}\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n<i>Pick a category 👇</i>", markup
     else:
         cat = int(cat)
         title, pages = secs[cat]
@@ -134,9 +142,7 @@ def command_guide(cat: int | None = None, compact: bool = False, page: int = 0) 
         arrows = paging.nav(lambda p: f"help:c{cat}:{p}", page, len(pages))
         if arrows:
             rows.append(arrows)
-        rows.append([B(text="◀️ Categories", callback_data="help:home")])
-    if not compact:
-        rows.append([B(text="ℹ️ About", callback_data="nav:about"), B(text="🎮 Menu", callback_data="nav:main")])
+        rows.append([B(text="⬅️ Back", callback_data=f"nav:main:{command_back_page(cat)}")])
     return text, kb(rows)
 
 
