@@ -65,7 +65,7 @@ async def _render(name: str, user: User, page: int = 0):
     raise GameError("❌ Unknown page.")
 
 
-# every start page gets "📖 All commands" buttons that open the matching /help categories, so no command is out of reach
+# (no longer shown as buttons - owner request) every start page got "📖 All commands" buttons that open the matching /help categories, so no command is out of reach
 PAGE_HELP = {
     "profile": ("Basics",), "balance": ("Economy", "Property"), "powers": ("Shop",), "shop": ("Shop",),
     "missions": ("Progress",), "combat": ("Combat",), "clan": ("Clans",), "pet": ("Adventure",), "realm": ("Adventure",),
@@ -75,22 +75,9 @@ PAGE_HELP = {
 
 
 async def render(name: str, user: User, page: int = 0):
-    text, markup = await _render(name, user, page)
-    try:
-        secs = views._help_sections()
-        btns = []
-        for key in PAGE_HELP.get(name, ()):
-            for i, (title, _) in enumerate(secs):
-                if key in title:
-                    btns.append(B(text=f"📖 All {title.replace('🎓', '').strip()} commands", callback_data=f"help:c{i}"))
-                    break
-        if btns and markup is not None:
-            rows = [list(r) for r in markup.inline_keyboard]
-            rows[-1:-1] = [[b] for b in btns]            # just above the last (Back / Menu) row
-            markup = InlineKeyboardMarkup(inline_keyboard=rows)
-    except Exception:
-        log.exception("could not add the help shortcut buttons")
-    return text, markup
+    """A menu page. Owner's rule: a page has NO extra buttons beyond its own content and ⬅️ Back (the '📖 All … commands' shortcuts are gone;
+    every command is still listed by /help and on the last page of the big menu)."""
+    return await _render(name, user, page)
 
 
 VIDEO_PATH = Path(__file__).resolve().parent.parent / "assets" / "start_intro.mp4"
@@ -227,7 +214,10 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
 
 async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> None:
     text, markup = await views.welcome(first_name, group, None if group else await _contacts(bot))
-    if not await _intro_video(m, text, markup):               # video + short caption in ONE message
+    if group:                                                 # groups: plain text card, so every page opens in this same message (a video message can't turn into text)
+        await m.answer(text, reply_markup=markup)
+        return
+    if not await _intro_video(m, text, markup):               # DM: video + short caption in ONE message
         await m.answer(text, reply_markup=markup)             # no video available: plain text
 
 
@@ -277,11 +267,11 @@ async def group_home(cb: CallbackQuery, bot: Bot, db_user: User):
 
 
 def _with_back(markup: InlineKeyboardMarkup | None, cb: CallbackQuery) -> InlineKeyboardMarkup | None:
-    """In groups every hub page gets a Back button to the start card."""
-    if cb.message is None or cb.message.chat.type == "private":
-        return markup
+    """Every page has exactly one way out: ⬅️ Menu (the page's own back button if it has one, otherwise this one)."""
     rows = [list(r) for r in (markup.inline_keyboard if markup else [])]
-    rows.append([B(text="⬅️ Back to Start", callback_data="gc:home")])
+    if any(b.callback_data in ("nav:main", "help:home") for r in rows for b in r):
+        return markup
+    rows.append([B(text="⬅️ Menu", callback_data="nav:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
