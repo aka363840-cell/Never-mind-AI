@@ -28,7 +28,7 @@ async def init_schema() -> None:
     assert db.engine is not None
     async with db.engine.begin() as conn:
         await conn.run_sync(ModBase.metadata.create_all)
-    await _add_column("mod_global", "created_at", "BIGINT DEFAULT 0")      # first deploy of global actions created the table without it
+    await _heal_columns()
     async with db.tx() as s:
         row = await s.get(ModMeta, "schema_version")
         ver = int(row.value) if row and row.value.isdigit() else 0
@@ -46,6 +46,27 @@ async def _migrate(from_version: int) -> None:
         else:
             row.value = str(SCHEMA_VERSION)
     log.info("moderation schema at version %s", SCHEMA_VERSION)
+
+
+async def _heal_columns() -> None:
+    """create_all() never alters an existing table: add any column that is on a mod_* model but missing from the live table (additive only)."""
+    assert db.engine is not None
+    async with db.engine.begin() as conn:
+        for table in ModBase.metadata.sorted_tables:
+            try:
+                have = {c["name"] for c in await conn.run_sync(lambda cn, t=table.name: inspect(cn).get_columns(t))}
+            except Exception:
+                continue
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                try:
+                    ddl = col.type.compile(dialect=conn.dialect)
+                    default = "" if col.nullable else (" DEFAULT 0" if col.type.python_type in (bool, int) else " DEFAULT ''")
+                    await conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}{default}'))
+                    log.info("added missing column %s.%s", table.name, col.name)
+                except Exception:
+                    log.exception("could not add column %s.%s", table.name, col.name)
 
 
 async def _add_column(table: str, column: str, ddl_type: str) -> None:   # helper for future migrations
