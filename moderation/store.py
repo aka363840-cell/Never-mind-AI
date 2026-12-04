@@ -28,6 +28,7 @@ async def init_schema() -> None:
     assert db.engine is not None
     async with db.engine.begin() as conn:
         await conn.run_sync(ModBase.metadata.create_all)
+    await _add_column("mod_global", "created_at", "BIGINT DEFAULT 0")      # first deploy of global actions created the table without it
     async with db.tx() as s:
         row = await s.get(ModMeta, "schema_version")
         ver = int(row.value) if row and row.value.isdigit() else 0

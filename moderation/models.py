@@ -170,6 +170,7 @@ class ModGlobal(ModBase):
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     reason: Mapped[str] = mapped_column(String(300), default="")
     groups: Mapped[str] = mapped_column(Text, default="[]")
+    created_at: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 class ModTimer(ModBase):
