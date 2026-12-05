@@ -180,7 +180,8 @@ async def c_http():
     import aiohttp
     urls = {"dictionary": "https://api.dictionaryapi.dev/api/v2/entries/en/test",
             "currency": "https://open.er-api.com/v6/latest/USD",
-            "wiktionary": "https://en.wiktionary.org/api/rest_v1/page/definition/test"}
+            "wiktionary": "https://en.wiktionary.org/api/rest_v1/page/definition/test",
+            "translate": "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=hi&q=hello"}
     out = []
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), headers={"User-Agent": "EllaBot-selftest/1.0"}) as s:
         for name, u in urls.items():
@@ -189,7 +190,7 @@ async def c_http():
                     out.append(f"{name} {r.status}")
             except Exception as e:
                 out.append(f"{name} {type(e).__name__}")
-    if all(" 200" not in o for o in out):
+    if any(" 200" not in o for o in out):
         raise RuntimeError(", ".join(out))
     return ", ".join(out)
 
