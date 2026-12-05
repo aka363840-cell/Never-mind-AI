@@ -74,12 +74,62 @@ def _summary(key: str, sec: dict) -> str:
     return f"{'🟢 ON' if sec['on'] else '🔴 OFF'}  ·  " + "  ".join(bits)
 
 
+def _act(sec: dict) -> str:
+    """The punishment in plain words (what happens to the person)."""
+    a, d = sec.get("action", "delete"), int(sec.get("duration") or 0)
+    if a in ("tmute", "tban"):
+        a, d = a[1:], d or 3600
+    t = fmt_duration(d) if d else ""
+    return {"delete": "delete the message", "warn": "delete the message and warn the person", "kick": "kick the person out",
+            "mute": "delete it and mute the person" + (f" for {t}" if t else " (until an admin unmutes)"),
+            "ban": "delete it and ban the person" + (f" for {t}" if t else " (permanent)")}.get(a, a)
+
+
+def _plain(key: str, sec: dict) -> str:
+    """The current setting of a protection in simple sentences (no key=value jargon)."""
+    if not sec.get("on") and not (key == "flood" and sec.get("consec")):
+        return "🔴 <b>OFF</b> - turn it on with <code>/%s on</code>" % {"spam": "antispam", "flood": "antiflood"}.get(key, key)
+    if key == "flood":
+        out = ["🟢 <b>ON</b>"]
+        if sec.get("on"):
+            out.append(f"If someone sends more than <b>{sec['limit']}</b> messages within <b>{sec['window']} seconds</b>, I {_act(sec)}.")
+        if sec.get("consec"):
+            out.append(f"If someone sends <b>{sec['consec']}</b> messages in a row, I {_act(sec)}.")
+        if sec.get("clear"):
+            out.append("I delete all of their flood messages, not just the last one.")
+        return "\n".join(out)
+    if key == "spam":
+        bits = [f"the same message <b>{sec['dup_limit']}</b> times within <b>{sec['dup_window']}s</b>"]
+        if sec.get("repeat_chars"):
+            bits.append(f"<b>{sec['repeat_chars']}+</b> repeated letters (like aaaaaaaa)")
+        if sec.get("mentions"):
+            bits.append(f"<b>{sec['mentions']}+</b> @mentions in one message")
+        if sec.get("suspicious_links"):
+            bits.append("suspicious links")
+        return "🟢 <b>ON</b>\nI act on: " + ", ".join(bits) + f".\nThen I {_act(sec)}."
+    if key == "antibot":
+        return f"🟢 <b>ON</b>\nWhen a normal member adds a bot, I {'ban the bot' if sec.get('action') == 'ban' else 'remove the bot'}."
+    if key == "antiforward":
+        return f"🟢 <b>ON</b>\nForwarded messages: I {_act(sec)}."
+    if key == "antilink":
+        return f"🟢 <b>ON</b>\nMessages with links (except sites from /whitelist): I {_act(sec)}."
+    if key == "antiraid":
+        act = {"kick": "kick them", "ban": "ban them", "mute": "mute them"}.get(sec.get("action"), sec.get("action"))
+        return (f"🟢 <b>ON</b>\nIf <b>{sec['joins']}</b> people join within <b>{sec['window']} seconds</b>, I lock the group for "
+                f"<b>{fmt_duration(sec['lockdown'])}</b> and {act}.")
+    if key == "captcha":
+        how = "press a button" if sec.get("mode") == "button" else "solve a small maths question"
+        act = {"kick": "kick them", "ban": "ban them", "mute": "keep them muted"}.get(sec.get("fail"), sec.get("fail"))
+        return f"🟢 <b>ON</b>\nNew members must {how} within <b>{fmt_duration(sec['timeout'])}</b>, otherwise I {act}."
+    return _summary(key, sec)
+
+
 async def _feature(m: Message, command: CommandObject, bot: Bot, key: str, title: str, what: str):
     r = await prepare(m, command, bot, right="info", bot_right=None)
     sec_now = r.st[key]
     if not r.args or r.args[0].lower() == "status":
         opts = " ".join(f"<code>{o}=…</code>" for o in OPTIONS[key])
-        return await reply(m, f"{title}\n{what}\n\n{_summary(key, sec_now)}\n\n<code>/{command.command} on|off {''}</code> {opts}")
+        return await reply(m, f"{title}\n{what}\n\n{_plain(key, sec_now)}\n\n<i>Change it:</i> <code>/{command.command} on</code> · <code>/{command.command} off</code>\n<i>Fine-tune (optional):</i> {opts}")
     first = r.args[0].lower()
     patch: dict = {}
     on = None
@@ -110,7 +160,7 @@ async def _feature(m: Message, command: CommandObject, bot: Bot, key: str, title
     await store.save_settings(r.chat_id, lambda s: s[key].update(patch))
     await store.log_action(r.chat_id, r.actor, None, f"{key}-config", detail=" ".join(f"{k}={v}" for k, v in patch.items())[:200])
     new = (await store.get_settings(r.chat_id))[key]
-    await reply(m, f"{title} updated\n{_summary(key, new)}")
+    await reply(m, f"{title} updated ✅\n{_plain(key, new)}")
 
 
 def _feat(names, key, title, what, usage, desc):
