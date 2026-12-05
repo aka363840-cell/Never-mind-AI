@@ -170,7 +170,7 @@ async def translate_cmd(m: Message, command: CommandObject):
     await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
-CAP, CAP_WINDOW = 5, 3600                    # downloads per user per hour (command + auto-links together)
+CAP, CAP_WINDOW = 5, 86400                   # downloads per user per day (command + auto-links together)
 _slots = asyncio.Semaphore(2)               # at most 2 downloads at the same time on the server
 _busy: set[int] = set()                     # users with a download running (one at a time each)
 _tasks: set = set()
@@ -216,7 +216,7 @@ async def _start_download(m: Message, site: str, url: str, announce_cap: bool) -
     n = await kv.incr_window(f"dl:{uid}", CAP_WINDOW)
     if n > CAP:
         if announce_cap or n == CAP + 1:
-            await m.reply(f"🚦 Limit reached: {CAP} downloads per hour for each person. Try again a little later.")
+            await m.reply(f"🚦 Limit reached: {CAP} downloads per day for each person. Try again tomorrow.")
         return
     _busy.add(uid)
     try:
@@ -231,17 +231,17 @@ async def dl_cmd(m: Message, command: CommandObject):
     found = insta_u.find_link(command.args or "") or insta_u.find_link((src.text or src.caption or "") if src else "")
     if not found or m.from_user is None:
         return await m.reply("📥 <b>Download a video or photo</b>\nSend a public link from Instagram, YouTube, Facebook, Pinterest, TikTok or X:\n<code>/dl https://www.instagram.com/reel/…</code>\n"
-                             "Or just paste the link in the chat - no command needed.")
+                             "Or just paste the link in a group - no command needed.")
     await _start_download(m, *found, announce_cap=True)
 
 
 class LinkMiddleware(BaseMiddleware):
-    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a chat is downloaded without any command.
+    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a GROUP is downloaded without any command.
     Never blocks or changes the message; the download runs in the background."""
 
     async def __call__(self, handler, event, data):
         try:
-            if isinstance(event, Message) and event.from_user and not event.from_user.is_bot:
+            if isinstance(event, Message) and event.chat.type in ("group", "supergroup") and event.from_user and not event.from_user.is_bot:
                 text = event.text or event.caption or ""
                 if text and not text.startswith("/"):
                     found = insta_u.find_link(text)

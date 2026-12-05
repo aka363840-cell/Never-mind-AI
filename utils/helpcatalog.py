@@ -57,7 +57,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('newpack', '🖼 Start a new sticker pack with the next /kang - /newpack <title>'),
     ('mypacks', '🖼 Your sticker packs (open / add)'),
     ('unkang', '🗑 Reply to one of your stickers: remove it from your pack'),
-    ('dl', '📥 Download a public video or photo from Instagram, YouTube, Facebook, Pinterest, TikTok or X - /dl <link>, or just paste the link in the chat (5 per person per hour)'),
+    ('dl', '📥 Download a public video or photo from Instagram, YouTube, Facebook, Pinterest, TikTok or X - /dl <link>, or just paste the link in a group (5 per person per day)'),
     ('convert', '💱 Currency converter - /convert 1 USD INR'),
     ('filter', '💬 Admins: auto-reply to a keyword - /filter hello Hi! · or reply to a message/sticker/gif/file with /filter <keyword> · %%% separates random replies · "quotes" for phrases'),
     ('filters', '📋 List the active filters of this chat'),
