@@ -112,7 +112,8 @@ SIMPLE: dict[str, tuple[str, str]] = {
     "setwarnexpire": ("Old warnings stop counting after this time.", "/setwarnexpire 30d"),
     # ---- guard
     "nsfw": ("Delete adult photos, stickers, GIFs and videos. (Currently shows a contact-owner message.)", "/nsfw"),
-    "sweep": ("Delete edited messages or media automatically after a delay.", "/sweep edit 5m   ·   /sweep media 1h   ·   /sweep off"),
+    "sweep": ("Auto-delete things after a delay: edited messages, and media (photos, videos, GIFs, stickers, voice, files). Opens a panel with buttons to choose the time and which media types.",
+              "/sweep   (opens the panel)   ·   /sweep media 5m   ·   /sweep edit 30s   ·   /sweep kinds sticker gif   ·   /sweep off"),
     "trust": ("Group owner: sweep never deletes this person's edits or media.", "reply to them: /trust"),
     "untrust": ("Remove that trust.", "reply to them: /untrust"),
     "trustlist": ("Show the trusted people.", "/trustlist"),

@@ -156,22 +156,37 @@ async def tick(bot: Bot) -> None:
 
 
 # ------------------------------------------------------------------------------------------------ commands
+KIND_LABEL = {"photo": "📷 Photos", "video": "🎬 Videos", "audio": "🎵 Audio", "document": "📎 Files", "gif": "🎞 GIFs",
+              "sticker": "🙂 Stickers", "voice": "🎤 Voice", "video_note": "⏺ Round videos"}
+
+
 def _describe(cfg: dict) -> str:
     def t(v):
-        return fmt_duration(v) if v else "off"
-    kinds = ", ".join(cfg.get("kinds") or []) or "all types"
-    return (f"{'🟢 ON' if cfg['on'] else '🔴 OFF'}\n✏️ Edited messages: <b>{t(cfg['edit'])}</b>\n🖼 Media: <b>{t(cfg['media'])}</b> ({kinds})\n"
-            f"🔔 Notice after deleting: <b>{'yes' if cfg.get('notice') else 'no'}</b>\n🤝 Trusted: <b>{len(cfg['trusted'])}</b>")
+        return fmt_duration(v) if v else None
+    ks = cfg.get("kinds") or list(KIND_NAMES)
+    what = ", ".join(KIND_LABEL[k].split(" ", 1)[1].lower() for k in KIND_NAMES if k in ks)
+    out = ["🟢 <b>ON</b>" if cfg["on"] else "🔴 <b>OFF</b> (nothing is deleted until you turn it ON)"]
+    out.append(f"✏️ Edited messages: deleted <b>{t(cfg['edit'])}</b> after the edit." if cfg["edit"] else "✏️ Edited messages: <b>not deleted</b>.")
+    out.append(f"🖼 Media: deleted <b>{t(cfg['media'])}</b> after it is sent.\n    Only these types: <b>{what}</b>." if cfg["media"] else "🖼 Media: <b>not deleted</b>.")
+    out.append("🔔 I tell the group when I delete: <b>" + ("yes" if cfg.get("notice") else "no") + "</b>")
+    out.append(f"🤝 Trusted people (never swept): <b>{len(cfg['trusted'])}</b>")
+    return "\n".join(out)
 
 
 def _panel_kb(chat_id: int, cfg: dict) -> InlineKeyboardMarkup:
     c = chat_id
     b = lambda text, d: B(text=text, callback_data=f"mod:sw:{d}:{c}")  # noqa: E731
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [b("🔴 Turn OFF" if cfg["on"] else "🟢 Turn ON", "t")],
-        [b("✏️ 30s", "e30"), b("✏️ 5m", "e300"), b("✏️ 1h", "e3600"), b("✏️ off", "e0")],
-        [b("🖼 30s", "m30"), b("🖼 5m", "m300"), b("🖼 1h", "m3600"), b("🖼 off", "m0")],
-        [b("♻️ Refresh", "r")]])
+    ks = set(cfg.get("kinds") or KIND_NAMES)
+    kind_btns = [b(("✅ " if k in ks else "⬜ ") + KIND_LABEL[k], f"k{k}") for k in KIND_NAMES]
+    rows = [[b("🔴 Turn OFF" if cfg["on"] else "🟢 Turn ON", "t")],
+            [B(text="✏️ Delete EDITED messages after:", callback_data="mod:sw:noop:0")],
+            [b("30s", "e30"), b("5m", "e300"), b("1h", "e3600"), b("Never", "e0")],
+            [B(text="🖼 Delete MEDIA after:", callback_data="mod:sw:noop:0")],
+            [b("30s", "m30"), b("5m", "m300"), b("1h", "m3600"), b("Never", "m0")],
+            [B(text="Which media? (tap to switch)", callback_data="mod:sw:noop:0")]]
+    rows += [kind_btns[i:i + 2] for i in range(0, len(kind_btns), 2)]
+    rows.append([b("♻️ Refresh", "r")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 async def _apply(bot: Bot, chat_id: int, actor: int, which: str, secs: int | None = None, switch: bool | None = None) -> dict:
@@ -204,7 +219,7 @@ async def _show(m: Message, r, cfg: dict) -> None:
     pend = await store.count_timers(r.chat_id)
     extra = f"\n⏳ Waiting to be deleted: <b>{sum(pend.values())}</b>" if pend else ""
     await reply(m, "🧹 <b>Sweep</b> - delayed clean-up\n" + _describe(cfg) + extra +
-                "\n\n<code>/sweep edit 30s</code> · <code>/sweep media 5m</code> · <code>/sweep both 2m</code> · <code>off</code> to stop a timer"
+                "\n\n<i>Tap the buttons below, or type:</i> <code>/sweep media 5m</code> · <code>/sweep edit 30s</code> · <code>/sweep kinds sticker gif</code>"
                 "\n<code>/trust</code> <code>/untrust</code> <code>/trustlist</code> - people the sweep ignores",
                 _panel_kb(r.chat_id, cfg))
 
@@ -287,6 +302,16 @@ async def sweep_cb(cb: CallbackQuery, bot: Bot):
     cfg = (await store.get_settings(chat_id))["sweep"]
     if act == "t":
         cfg = await _apply(bot, chat_id, cb.from_user.id, "switch", switch=not cfg["on"])
+    elif act == "noop":
+        return await cb.answer()
+    elif act[0] == "k" and norm_kind(act[1:]):
+        k = norm_kind(act[1:])
+        cur = list(cfg.get("kinds") or KIND_NAMES)
+        cur = [x for x in cur if x != k] if k in cur else cur + [k]
+        if not cur:
+            return await cb.answer("Keep at least one type selected.", show_alert=True)
+        ks = [] if set(cur) == set(KIND_NAMES) else [x for x in KIND_NAMES if x in cur]
+        cfg = (await store.save_settings(chat_id, lambda st: st["sweep"].update(kinds=ks)))["sweep"]
     elif act[0] in "em" and act[1:].isdigit():
         cfg = await _apply(bot, chat_id, cb.from_user.id, "edit" if act[0] == "e" else "media", int(act[1:]))
     if cb.message is not None:
