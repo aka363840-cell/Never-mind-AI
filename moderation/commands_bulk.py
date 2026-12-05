@@ -370,10 +370,13 @@ async def cmd_delall(m: Message, command: CommandObject, bot: Bot):
         r.target = m.from_user.id
     else:                                                                                                      # "/delall @user" or reply: admins only
         r = await prepare(m, command, bot, right="delete", target=True, allow_self=True, allow_admin_target=True)   # deleting messages is fine for yourself and other admins too
+    await store.flush()                                                                 # messages seen in the last seconds are still in memory: write them first
     msgs = await store.recent_msgs(r.chat_id, user_id=r.target, since=store.now() - 2 * 86400)
-    if not msgs:
+    ids = [x.message_id for x in msgs]                                                  # everything they sent, "/commands" included
+    ids.append(m.message_id)                                                            # ... and the /delall message itself
+    if len(ids) == 1:
+        await actions.delete_message(bot, r.chat_id, m.message_id)
         raise ModError("ℹ️ I have no recent messages of that member on record (I only keep ~48 hours; Telegram offers no 'delete all by user' call).")
-    ids = [x.message_id for x in msgs]
     done = await actions.delete_many(bot, r.chat_id, ids)                               # no YES/NO
     await store.forget_msgs(r.chat_id, ids)
     await store.log_action(r.chat_id, r.actor, r.target, "delall", detail=f"submitted={done}/{len(ids)}", source="manual")

@@ -1,41 +1,203 @@
-"""Download one public Instagram video with yt-dlp (best effort: Instagram often blocks server IPs or asks for a login)."""
+"""Download a public post / reel / video from Instagram, YouTube, Facebook, Pinterest, TikTok or X.
+
+Several engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
+  1. yt-dlp            - handles most sites; optional login cookies in the YTDLP_COOKIES env var (Netscape text) make Instagram / YouTube far more reliable
+  2. Instagram embed   - the public embed page of a post
+  3. cobalt            - only when COBALT_API_URL (and optionally COBALT_API_KEY) are set: your own / an allowed cobalt instance
+  4. page meta tags    - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
+Best effort: the post must be public."""
 from __future__ import annotations
 
 import asyncio
+import html
+import logging
 import os
+import re
 import tempfile
+import time
+from dataclasses import dataclass
 
+import aiohttp
+
+from utils.insta import instagram_code
+
+log = logging.getLogger(__name__)
 MAX_BYTES = 49 * 1024 * 1024               # Telegram bots can upload up to 50 MB
+PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif_"}
+VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".m4v", ".gif"}
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+FB_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"
 
 
 class InstaError(Exception):
     pass
 
 
-def _download(url: str, folder: str) -> str:
+@dataclass
+class Media:
+    path: str
+    kind: str          # "video" | "photo"
+
+
+def tmpdir() -> str:
+    return tempfile.mkdtemp(prefix="dl_")
+
+
+def _kind(path: str) -> str:
+    return "photo" if os.path.splitext(path)[1].lower() in (".jpg", ".jpeg", ".png", ".webp") else "video"
+
+
+# ------------------------------------------------------------------------------------------------ engine 1: yt-dlp
+def _ytdlp(url: str, folder: str) -> list[Media]:
     try:
         import yt_dlp
     except ImportError:
-        raise InstaError("The downloader isn't installed on this server.")
-    opts = {"outtmpl": os.path.join(folder, "v.%(ext)s"), "format": "best[ext=mp4][filesize<49M]/best[ext=mp4]/best", "noplaylist": True,
-            "quiet": True, "no_warnings": True, "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1}
+        raise InstaError("yt-dlp is not installed")
+    opts = {"outtmpl": os.path.join(folder, "y%(autonumber)s.%(ext)s"), "noplaylist": True, "quiet": True, "no_warnings": True,
+            "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1,
+            "format": "b[height<=720][ext=mp4][filesize<49M]/b[ext=mp4][filesize<49M]/b[height<=720]/b[filesize<49M]/b/best"}
+    cookies = os.environ.get("YTDLP_COOKIES", "").strip()
+    if cookies:
+        cf = os.path.join(folder, "cookies.txt")
+        with open(cf, "w") as f:
+            f.write(cookies if cookies.startswith("#") else "# Netscape HTTP Cookie File\n" + cookies)
+        opts["cookiefile"] = cf
     try:
         with yt_dlp.YoutubeDL(opts) as y:
             y.download([url])
     except Exception as e:
-        raise InstaError(str(e)[:200])
-    files = [f for f in os.listdir(folder) if f.startswith("v.")]
-    if not files:
-        raise InstaError("nothing was downloaded")
-    path = os.path.join(folder, files[0])
-    if os.path.getsize(path) > MAX_BYTES:
-        raise InstaError("the video is bigger than 50 MB")
-    return path
+        raise InstaError("yt-dlp: " + re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")[:160])
+    out = [Media(os.path.join(folder, f), _kind(f)) for f in sorted(os.listdir(folder)) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
+    if not out:
+        raise InstaError("yt-dlp: nothing downloaded")
+    return out[:5]
+
+
+# ------------------------------------------------------------------------------------------------ http helpers
+async def _save(s: aiohttp.ClientSession, url: str, folder: str, stem: str, headers: dict | None = None) -> Media:
+    async with s.get(url, headers=headers or {"User-Agent": UA}) as r:
+        if r.status != 200:
+            raise InstaError(f"file HTTP {r.status}")
+        ctype = (r.headers.get("Content-Type") or "").split(";")[0].lower()
+        ext = {"video/mp4": ".mp4", "video/webm": ".webm", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(ctype)
+        if ext is None:
+            tail = os.path.splitext(url.split("?")[0])[1].lower()
+            ext = tail if tail in PHOTO_EXT | VIDEO_EXT else ".mp4"
+        path, size = os.path.join(folder, stem + ext), 0
+        with open(path, "wb") as f:
+            async for chunk in r.content.iter_chunked(256 * 1024):
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    raise InstaError("bigger than 50 MB")
+                f.write(chunk)
+    return Media(path, _kind(path))
+
+
+def _session() -> aiohttp.ClientSession:
+    return aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40))
+
+
+def _unescape(u: str) -> str:
+    return html.unescape(u.replace("\\u0026", "&").replace("\\/", "/").replace("\\u002F", "/"))
+
+
+# ------------------------------------------------------------------------------------------------ engine 2: instagram embed
+async def _insta_embed(url: str, folder: str) -> list[Media]:
+    code = instagram_code(url)
+    if not code:
+        raise InstaError("not an Instagram post link")
+    async with _session() as s:
+        async with s.get(f"https://www.instagram.com/p/{code}/embed/captioned/", headers={"User-Agent": UA}) as r:
+            if r.status != 200:
+                raise InstaError(f"embed HTTP {r.status}")
+            page = await r.text()
+        m = re.search(r'"video_url"\s*:\s*"([^"]+)"', page) or re.search(r'<video[^>]+src="([^"]+)"', page)
+        if m:
+            return [await _save(s, _unescape(m.group(1)), folder, "e1")]
+        m = re.search(r'"display_url"\s*:\s*"([^"]+)"', page) or re.search(r'class="EmbeddedMediaImage"[^>]+src="([^"]+)"', page)
+        if m:
+            return [await _save(s, _unescape(m.group(1)), folder, "e1")]
+    raise InstaError("embed page has no media (private post, or Instagram blocked the server)")
+
+
+# ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
+async def _cobalt(url: str, folder: str) -> list[Media]:
+    base = os.environ.get("COBALT_API_URL", "").strip()
+    if not base:
+        raise InstaError("cobalt not configured")
+    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "EllaBot/1.0"}
+    key = os.environ.get("COBALT_API_KEY", "").strip()
+    if key:
+        headers["Authorization"] = f"Api-Key {key}"
+    async with _session() as s:
+        async with s.post(base, json={"url": url, "videoQuality": "720"}, headers=headers) as r:
+            try:
+                data = await r.json(content_type=None)
+            except Exception:
+                raise InstaError(f"cobalt HTTP {r.status}")
+        st = data.get("status")
+        if st in ("tunnel", "redirect") and data.get("url"):
+            return [await _save(s, data["url"], folder, "c1")]
+        if st == "picker":
+            items = [i for i in data.get("picker", []) if i.get("url")][:5]
+            if items:
+                return [await _save(s, i["url"], folder, f"c{n}") for n, i in enumerate(items, 1)]
+        raise InstaError("cobalt: " + str((data.get("error") or {}).get("code") or st or "no result")[:80])
+
+
+# ------------------------------------------------------------------------------------------------ engine 4: page meta tags
+def _meta(page: str, *props: str) -> str | None:
+    for p in props:
+        for pat in (rf'<meta[^>]+(?:property|name)=["\']{re.escape(p)}["\'][^>]+content=["\']([^"\']+)', rf'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']{re.escape(p)}["\']'):
+            m = re.search(pat, page, re.I)
+            if m:
+                return html.unescape(m.group(1))
+    return None
+
+
+async def _og(url: str, folder: str, site: str) -> list[Media]:
+    ua = FB_UA if site == "facebook" else UA
+    async with _session() as s:
+        async with s.get(url, headers={"User-Agent": ua, "Accept-Language": "en"}, allow_redirects=True) as r:
+            if r.status != 200:
+                raise InstaError(f"page HTTP {r.status}")
+            page = await r.text(errors="ignore")
+        v = _meta(page, "og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream")
+        if v and v.startswith("http") and not v.endswith((".html", ".swf")):
+            return [await _save(s, v, folder, "o1")]
+        i = _meta(page, "og:image", "twitter:image")
+        if i and i.startswith("http"):
+            return [await _save(s, i, folder, "o1")]
+    raise InstaError("the page has no public video or picture")
+
+
+# ------------------------------------------------------------------------------------------------ main
+async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
+    engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
+    if site == "instagram":
+        engines.append(("embed", lambda: _insta_embed(url, folder)))
+    if os.environ.get("COBALT_API_URL"):
+        engines.append(("cobalt", lambda: _cobalt(url, folder)))
+    engines.append(("page", lambda: _og(url, folder, site)))
+    errors, t0 = [], time.monotonic()
+    for name, run in engines:
+        left = 100 - (time.monotonic() - t0)
+        if left < 5:
+            break
+        try:
+            out = await asyncio.wait_for(run(), min(left, 60 if name == "yt-dlp" else 30))
+            if out:
+                return out
+        except (InstaError, asyncio.TimeoutError, aiohttp.ClientError, OSError) as e:
+            errors.append(f"{name}: {str(e) or type(e).__name__}"[:120])
+        except Exception as e:
+            log.exception("download engine %s crashed", name)
+            errors.append(f"{name}: {type(e).__name__}")
+    raise InstaError(" | ".join(errors)[:300] or "no engine worked")
 
 
 async def fetch(url: str, folder: str) -> str:
-    return await asyncio.wait_for(asyncio.to_thread(_download, url, folder), 90)
-
-
-def tmpdir() -> str:
-    return tempfile.mkdtemp(prefix="insta_")
+    """Old single-file API (kept for compatibility): first downloaded file."""
+    from utils.insta import find_link
+    f = find_link(url)
+    return (await fetch_media(url, f[0] if f else "other", folder))[0].path

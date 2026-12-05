@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import os
 import logging
 from io import BytesIO
 
@@ -167,21 +168,30 @@ async def translate_cmd(m: Message, command: CommandObject):
     await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
-@router.message(Command("insta", "ig"))
+@router.message(Command("insta", "ig", "dl", "download"))
 async def insta_cmd(m: Message, command: CommandObject):
-    url = insta_u.find_url(command.args or "") or insta_u.find_url((m.reply_to_message.text or m.reply_to_message.caption or "") if m.reply_to_message else "")
-    if not url:
-        return await m.reply("📥 Send a public Instagram video or reel link:\n<code>/insta https://www.instagram.com/reel/…</code>")
+    src = m.reply_to_message
+    found = insta_u.find_link(command.args or "") or insta_u.find_link((src.text or src.caption or "") if src else "")
+    if not found:
+        return await m.reply("📥 <b>Download a video or photo</b>\nSend a public link from Instagram, YouTube, Facebook, Pinterest, TikTok or X:\n<code>/dl https://www.instagram.com/reel/…</code>\n(or reply to a message that has the link)")
+    site, url = found
     wait = await m.reply("⏳ Downloading…")
     folder = insta_svc.tmpdir()
     try:
-        path = await insta_svc.fetch(url, folder)
-        await m.reply_video(FSInputFile(path), caption="📥 via Ella")
+        files = await insta_svc.fetch_media(url, site, folder)
+        for f in files:
+            if f.kind == "photo" and os.path.getsize(f.path) <= 10 * 1024 * 1024:
+                await m.reply_photo(FSInputFile(f.path), caption="📥 via Ella")
+            elif f.kind == "photo":
+                await m.reply_document(FSInputFile(f.path), caption="📥 via Ella")
+            else:
+                await m.reply_video(FSInputFile(f.path), caption="📥 via Ella", supports_streaming=True)
         await wait.delete()
     except insta_svc.InstaError as e:
-        await wait.edit_text("❌ I couldn't download that. The post must be public (Instagram sometimes blocks bots too).\n<i>" + html.escape(str(e))[:160] + "</i>")
+        log.warning("download failed (%s): %s", site, e)
+        await wait.edit_text("❌ I couldn't download that. The post must be public, and some sites block bots at times.\n<i>" + html.escape(str(e))[:240] + "</i>")
     except Exception:
-        log.exception("insta failed")
+        log.exception("download failed")
         await wait.edit_text("❌ I couldn't download that. Try again later.")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
