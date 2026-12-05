@@ -271,8 +271,8 @@ async def resolve_target(bot: Bot, m: Message, args: list[str]):
                     pass
             if uid is None:                                      # public @username through MTProto (TELEGRAM_API_ID / _HASH set)
                 try:
-                    from services import mtproto
-                    r = await mtproto.resolve_username(a)
+                    from .api import resolve_public_username
+                    r = await resolve_public_username(a)
                     uid = r[0] if r else None
                 except Exception:
                     uid = None

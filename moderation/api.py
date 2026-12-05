@@ -43,6 +43,39 @@ async def greeting_switched_off(chat_id: int, kind: str) -> bool:
         return False
 
 
+# ---- simple keyword-reply filters live in the host bot (/filter hello Hi!, /filters, /stop): injected, moderation never imports game code
+_rose = {"add": None, "listing": None}
+
+
+def set_rose_filters(add, listing) -> None:
+    """add(message, bot) -> awaitable (handles `/filter <keyword> <reply>`), listing(chat_id) -> awaitable[str]."""
+    _rose["add"], _rose["listing"] = add, listing
+
+
+async def rose_add(m, bot):
+    if _rose["add"] is None:
+        raise RuntimeError("keyword filters are not connected")
+    return await _rose["add"](m, bot)
+
+
+async def rose_listing(chat_id: int) -> str:
+    return (await _rose["listing"](chat_id)) if _rose["listing"] else ""
+
+
+# ---- optional public-@username lookup (MTProto) injected by the host bot
+_resolver = None
+
+
+def set_username_resolver(fn) -> None:
+    """fn(username) -> awaitable[(user_id, ...) | None]."""
+    global _resolver
+    _resolver = fn
+
+
+async def resolve_public_username(username: str):
+    return (await _resolver(username)) if _resolver else None
+
+
 # ---- optional "reaction flair" (e.g. the game's kick GIF) injected by the host bot; moderation never imports game code
 _flair_provider = None
 

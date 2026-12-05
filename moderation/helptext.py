@@ -84,7 +84,7 @@ SIMPLE: dict[str, tuple[str, str]] = {
     "lockdown": ("Emergency: nobody can write at all for a while.", "/lockdown on 10m   ·   /lockdown off"),
     "suspicious": ("Show the latest suspicious activity I noticed.", "/suspicious"),
     # ---- settings
-    "cleancommand": ("Delete commands after they are used, to keep the chat clean.", "/cleancommand all   ·   /cleancommand off"),
+    "cleancommand": ("Delete commands after they are used, to keep the chat clean.", "/cleancommand all   ·   /keepcommand (to stop)"),
     "keepcommand": ("Stop deleting commands.", "/keepcommand"),
     "request": ("When people ask to join, show a card with Accept / Decline buttons.", "/request on   ·   /request off"),
     "setrules": ("Write the rules of this group.", "/setrules Be kind. No spam."),

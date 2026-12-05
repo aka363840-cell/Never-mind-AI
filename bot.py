@@ -102,6 +102,9 @@ def build_dispatcher(ai=None) -> Dispatcher:
             if key in gifs.GIF_ACTIONS:
                 await gifs.bonus(message, key)
         moderation.set_flair_provider(_flair)
+        from services import mtproto as _mt
+        moderation.set_username_resolver(_mt.resolve_username)
+        moderation.set_rose_filters(rosefilters_h.add_filter, rosefilters_h.listing)
         from handlers.welcome import _switched_off as _greet_off
         from handlers.welcome import set_switched as _greet_set
         moderation.set_greeting_gate(_greet_off, _greet_set)                  # /welcomemsg off, /leavemsg off also silence the custom moderation greeting

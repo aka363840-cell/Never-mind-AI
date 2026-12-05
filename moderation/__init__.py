@@ -25,6 +25,16 @@ def set_flair_provider(fn) -> None:
     _f(fn)
 
 
+def set_rose_filters(add, listing) -> None:
+    from .api import set_rose_filters as _f
+    _f(add, listing)
+
+
+def set_username_resolver(fn) -> None:
+    from .api import set_username_resolver as _f
+    _f(fn)
+
+
 def set_greeting_gate(fn, setter=None) -> None:
     from .api import set_greeting_gate as _f
     _f(fn, setter)

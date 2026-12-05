@@ -14,7 +14,7 @@ antispam antiflood antibot antiforward antilink antiraid captcha blocklist black
 flood setfloodtimer floodmode clearflood unapproveall fullpromote locks raid raidmode""".split()
 SERIOUS = ("banall", "unbanall", "muteall", "unmuteall", "kickall", "restrictall", "unrestrictall", "warnall", "unwarnall", "purge", "promote", "demote",
            "unpinall", "delall", "kickinactive", "banme", "lockdown", "modrestore", "cleanservice", "cleandownloads", "zombies", "setadmin", "permissions")
-SHARED_WITH_GAME = {"ban", "unban", "mute", "unmute", "userinfo", "rules", "kick"}     # deliberately overlapping; see MODERATION.md
+SHARED_WITH_GAME = {"ban", "unban", "mute", "unmute", "userinfo", "rules", "kick", "filter"}     # deliberately overlapping; see MODERATION.md
 
 
 def _strings(node):
@@ -128,7 +128,7 @@ def test_ai_cannot_reach_moderation_and_moderation_cannot_reach_ai():
     # 3) no moderation function that executes actions is importable from AI-adjacent code: only these files import the moderation package
     users = {str(f.relative_to(ROOT)) for f in ROOT.rglob("*.py")
              if "moderation" not in f.parts and "tests" not in f.parts and any(m == "moderation" or m.startswith("moderation.") for m in _imports(f))}
-    assert users == {"bot.py", "handlers/welcome.py", "handlers/start.py"}, users
+    assert users == {"bot.py", "handlers/welcome.py", "handlers/start.py", "handlers/rosefilters.py", "handlers/selftest.py"}, users     # host-side users only (never ai/)
 
 
 def test_moderation_never_touches_game_tables():
