@@ -10,6 +10,7 @@ from aiogram.filters import CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
 from . import actions, confirm, perms, store
+from .helptext import LEGEND, SIMPLE
 from .base import COMMANDS, GROUP, HELP, command, prepare, reply, router, throttled
 from .defaults import flood_active
 from .perms import ModError, esc, tg
@@ -281,46 +282,40 @@ _HOST_ENTRIES = [
 ]
 
 
-# plain "just type this" examples shown under the syntax (key = first command name). Several examples = several lines.
-EXAMPLES: dict[str, list[str]] = {
-    "antispam": ["/antispam on", "/antispam off"],
-    "antiflood": ["/antiflood on", "/antiflood on limit=6 window=10 action=mute duration=10m"],
-    "antibot": ["/antibot on"],
-    "antiforward": ["/antiforward on", "/antiforward on action=delete"],
-    "antilink": ["/antilink on", "/antilink off"],
-    "antiraid": ["/antiraid on"],
-    "captcha": ["/captcha on", "/captcha on mode=math"],
-    "approve": ["/approve (reply to the person's message)", "/approve @username"],
-    "unapprove": ["/unapprove (reply to the person's message)"],
-    "blocklist": ["/blocklist add word badword   (delete that word)", "/blocklist add word spam action=warn   (warn the person)",
-                  "/blocklist add link t.me/scamgroup", "/blocklist add domain example.com", "/blocklist list", "/blocklist remove badword", "/blocklist clear"],
-    "whitelist": ["/whitelist add youtube.com   (links to this site are allowed)", "/whitelist list", "/whitelist remove youtube.com"],
-    "filter": ["/filter word delete spam   (delete messages containing 'spam')", "/filter word warn spam => Please don't spam   (warn + reply)",
-               "/filter hello Hi there!   (auto-reply: when someone says hello, I answer Hi there!)"],
-    "stopfilter": ["/stopfilter spam", "/stopfilter #3   (number from /filters)"],
-    "protection": ["/protection low", "/protection medium", "/protection high", "/protection off"],
-    "raidmode": ["/raidmode on 30m   (new joiners removed for 30 minutes)", "/raidmode off"],
-    "lockdown": ["/lockdown on 10m   (nobody can write for 10 minutes)", "/lockdown off", "/lockdown status"],
-}
+def _example_html(ex: str) -> str:
+    out = []
+    for part in ex.split("   ·   "):
+        if ": /" in part and part.startswith(("reply", "(")):
+            pre, cmd = part.split(": /", 1)
+            out.append(f"<i>{esc(pre)}:</i> <code>/{esc(cmd)}</code>")
+        else:
+            out.append(f"<code>{esc(part)}</code>")
+    return "  ·  ".join(out)
 
 
-def _ex(h: dict, cap: int = 9) -> str:
-    ex = (EXAMPLES.get(h["names"][0]) or [])[:cap]
-    return ("\n   <b>Try:</b> " + "\n   ".join(f"<code>{esc(e.split('   (')[0])}</code>" + (f" <i>({esc(e.split('   (', 1)[1].rstrip(')'))})</i>" if "   (" in e else "") for e in ex)) if ex else ""
+def _entry_html(h: dict) -> str:
+    name = h["names"][0]
+    simple = SIMPLE.get(name)
+    al = " ".join(f"/{n}" for n in h["names"][1:])
+    head = f"<b>/{esc(name)}</b>" + (f" <i>(or {al})</i>" if al else "")
+    if simple:
+        return f"{head}\n{esc(simple[0])}\n➜ {_example_html(simple[1])}"
+    return f"{head}\n{esc(h['desc'])}\n➜ <code>{esc(h['usage'])}</code>"
 
 
-def _help_page(cat: str) -> str:
+def _help_pages(cat: str) -> list[str]:
+    """One category -> pages that each fit a Telegram message (title + easy rules + entries)."""
     items = ([h for h in _HOST_ENTRIES if h["cat"] == cat]) + [h for h in HELP if h["cat"] == cat]
-    out = ""
-    for cap in (9, 3, 1, 0):                              # fewer examples until the page fits one Telegram message (never cut inside a tag)
-        lines = [f"<b>{CATS[cat]}</b>", _LEGEND]
-        for h in items:
-            al = " ".join(f"/{n}" for n in h["names"][1:])
-            lines.append(f"\n<code>{esc(h['usage'])}</code>" + (f"  <i>(aliases: {al})</i>" if al else "") + f"\n   {esc(h['desc'])}" + _ex(h, cap))
-        out = "\n".join(lines)
-        if len(out) <= 3900:
-            return out
-    return out[:3900]
+    blocks, pages, cur = [_entry_html(h) for h in items], [], ""
+    for blk in blocks:
+        if cur and len(cur) + len(blk) > 3300:
+            pages.append(cur)
+            cur = ""
+        cur += ("\n\n" if cur else "") + blk
+    if cur:
+        pages.append(cur)
+    n = len(pages)
+    return [f"<b>{CATS[cat]}</b>" + (f"  <i>(page {i + 1}/{n})</i>" if n > 1 else "") + "\n\n" + LEGEND + "\n" + pg for i, pg in enumerate(pages)] or [f"<b>{CATS[cat]}</b>"]
 
 
 def _help_kb() -> InlineKeyboardMarkup:
@@ -338,7 +333,9 @@ async def cmd_modhelp(m: Message, command: CommandObject):
         h = next((x for x in HELP if a in x["names"]), None)
         if not h:
             raise ModError("❓ No such moderation command. Try <code>/modhelp</code>.")
-        return await reply(m, f"<code>{esc(h['usage'])}</code>\n{esc(h['desc'])}" + _ex(h) + ("\n<i>aliases: " + " ".join("/" + n for n in h["names"][1:]) + "</i>" if len(h["names"]) > 1 else ""))
+        simple = SIMPLE.get(h["names"][0])
+        head = (f"<b>/{esc(h['names'][0])}</b>\n{esc(simple[0])}\n➜ {_example_html(simple[1])}\n\n" if simple else "")
+        return await reply(m, head + f"<i>Full syntax:</i> <code>{esc(h['usage'])}</code>\n{esc(h['desc'])}" + ("\n<i>aliases: " + " ".join("/" + n for n in h["names"][1:]) + "</i>" if len(h["names"]) > 1 else ""))
     await reply(m, "🛡 <b>Moderation help</b>\nPick a category:", _help_kb())
 
 
@@ -349,9 +346,18 @@ async def help_cb(cb: CallbackQuery):
         return await cb.answer()
     if key == "menu":
         text, kb = "🛡 <b>Moderation help</b>\n👋 Welcome / leave on-off: <code>/welcomemsg on|off</code> · <code>/leavemsg on|off</code>\nPick a category:", _help_kb()
-    elif key == "notes" or key in CATS:
-        text = NOTES if key == "notes" else _help_page(key)
-        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text="⬅️ Back", callback_data="mod:h:menu")]])
+    elif key == "notes" or key.split(":")[0] in CATS:
+        if key == "notes":
+            text, rows = NOTES, []
+        else:
+            cat, _, pg = key.partition(":")
+            pages = _help_pages(cat)
+            i = max(0, min(int(pg) if pg.isdigit() else 0, len(pages) - 1))
+            text, rows = pages[i], []
+            nav = ([B(text="◀️ Prev", callback_data=f"mod:h:{cat}:{i - 1}")] if i > 0 else []) + ([B(text="Next ▶️", callback_data=f"mod:h:{cat}:{i + 1}")] if i < len(pages) - 1 else [])
+            if nav:
+                rows.append(nav)
+        kb = InlineKeyboardMarkup(inline_keyboard=rows + [[B(text="⬅️ Back", callback_data="mod:h:menu")]])
     else:
         return await cb.answer()
     await edit_in_place(cb.message, text, kb)
