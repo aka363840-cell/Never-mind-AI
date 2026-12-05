@@ -84,6 +84,7 @@ def build_dispatcher(ai=None) -> Dispatcher:
     dp.message.outer_middleware(wordseek_h.WordSeekMiddleware())      # plain 5-letter messages = guesses while a game runs
     dp.message.outer_middleware(rosefilters_h.FilterMiddleware())      # keyword reply filters (/filter)
     dp.message.outer_middleware(arcade_h.ChatGamesMiddleware())       # riddle answers + reply-reputation typed as normal messages
+    dp.message.outer_middleware(tools_h.LinkMiddleware())             # pasted Instagram/YouTube/Facebook/Pinterest/TikTok/X links are downloaded (5/hour per user)
     dp.message.outer_middleware(quote_h.QuoteBufferMiddleware())      # last messages per group, for /q N
     dp.message.outer_middleware(afk_h.AfkMiddleware())      # /afk notes (never blocks anything)
     for obs in (dp.message, dp.callback_query):          # ErrorMiddleware first => outermost

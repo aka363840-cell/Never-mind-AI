@@ -1,12 +1,13 @@
 """🧰 Tools: /meaning <word> · /convert <amount> <from> <to> · /font <text> · /stext <text>."""
 from __future__ import annotations
 
+import asyncio
 import html
 import os
 import logging
 from io import BytesIO
 
-from aiogram import Bot, Router
+from aiogram import BaseMiddleware, Bot, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, Message
 
@@ -15,6 +16,7 @@ import shutil
 from aiogram.types import FSInputFile
 
 from services import insta as insta_svc, webtools
+from services.kv import kv
 from utils import stextfmt as S
 from utils import toolsfmt as T
 from utils import insta as insta_u
@@ -168,17 +170,22 @@ async def translate_cmd(m: Message, command: CommandObject):
     await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
-@router.message(Command("insta", "ig", "dl", "download"))
-async def insta_cmd(m: Message, command: CommandObject):
-    src = m.reply_to_message
-    found = insta_u.find_link(command.args or "") or insta_u.find_link((src.text or src.caption or "") if src else "")
-    if not found:
-        return await m.reply("📥 <b>Download a video or photo</b>\nSend a public link from Instagram, YouTube, Facebook, Pinterest, TikTok or X:\n<code>/dl https://www.instagram.com/reel/…</code>\n(or reply to a message that has the link)")
-    site, url = found
-    wait = await m.reply("⏳ Downloading…")
+CAP, CAP_WINDOW = 5, 3600                    # downloads per user per hour (command + auto-links together)
+_slots = asyncio.Semaphore(2)               # at most 2 downloads at the same time on the server
+_busy: set[int] = set()                     # users with a download running (one at a time each)
+_tasks: set = set()
+
+
+async def _send_media(m: Message, site: str, url: str) -> None:
+    wait = None
+    try:
+        wait = await m.reply("⏳ Downloading…")
+    except Exception:
+        return                                              # the message is gone (e.g. a protection deleted it): nothing to answer
     folder = insta_svc.tmpdir()
     try:
-        files = await insta_svc.fetch_media(url, site, folder)
+        async with _slots:
+            files = await insta_svc.fetch_media(url, site, folder)
         for f in files:
             if f.kind == "photo" and os.path.getsize(f.path) <= 10 * 1024 * 1024:
                 await m.reply_photo(FSInputFile(f.path), caption="📥 via Ella")
@@ -192,6 +199,56 @@ async def insta_cmd(m: Message, command: CommandObject):
         await wait.edit_text("❌ I couldn't download that. The post must be public, and some sites block bots at times.\n<i>" + html.escape(str(e))[:240] + "</i>")
     except Exception:
         log.exception("download failed")
-        await wait.edit_text("❌ I couldn't download that. Try again later.")
+        try:
+            await wait.edit_text("❌ I couldn't download that. Try again later.")
+        except Exception:
+            pass
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+async def _start_download(m: Message, site: str, url: str, announce_cap: bool) -> None:
+    uid = m.from_user.id
+    if uid in _busy:
+        if announce_cap:
+            await m.reply("⏳ Your previous download is still running - wait for it to finish.")
+        return
+    n = await kv.incr_window(f"dl:{uid}", CAP_WINDOW)
+    if n > CAP:
+        if announce_cap or n == CAP + 1:
+            await m.reply(f"🚦 Limit reached: {CAP} downloads per hour for each person. Try again a little later.")
+        return
+    _busy.add(uid)
+    try:
+        await _send_media(m, site, url)
+    finally:
+        _busy.discard(uid)
+
+
+@router.message(Command("dl", "download"))
+async def dl_cmd(m: Message, command: CommandObject):
+    src = m.reply_to_message
+    found = insta_u.find_link(command.args or "") or insta_u.find_link((src.text or src.caption or "") if src else "")
+    if not found or m.from_user is None:
+        return await m.reply("📥 <b>Download a video or photo</b>\nSend a public link from Instagram, YouTube, Facebook, Pinterest, TikTok or X:\n<code>/dl https://www.instagram.com/reel/…</code>\n"
+                             "Or just paste the link in the chat - no command needed.")
+    await _start_download(m, *found, announce_cap=True)
+
+
+class LinkMiddleware(BaseMiddleware):
+    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a chat is downloaded without any command.
+    Never blocks or changes the message; the download runs in the background."""
+
+    async def __call__(self, handler, event, data):
+        try:
+            if isinstance(event, Message) and event.from_user and not event.from_user.is_bot:
+                text = event.text or event.caption or ""
+                if text and not text.startswith("/"):
+                    found = insta_u.find_link(text)
+                    if found:
+                        t = asyncio.create_task(_start_download(event, *found, announce_cap=False))
+                        _tasks.add(t)
+                        t.add_done_callback(_tasks.discard)
+        except Exception:
+            log.exception("link middleware error")
+        return await handler(event, data)
