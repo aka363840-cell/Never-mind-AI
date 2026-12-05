@@ -281,13 +281,46 @@ _HOST_ENTRIES = [
 ]
 
 
+# plain "just type this" examples shown under the syntax (key = first command name). Several examples = several lines.
+EXAMPLES: dict[str, list[str]] = {
+    "antispam": ["/antispam on", "/antispam off"],
+    "antiflood": ["/antiflood on", "/antiflood on limit=6 window=10 action=mute duration=10m"],
+    "antibot": ["/antibot on"],
+    "antiforward": ["/antiforward on", "/antiforward on action=delete"],
+    "antilink": ["/antilink on", "/antilink off"],
+    "antiraid": ["/antiraid on"],
+    "captcha": ["/captcha on", "/captcha on mode=math"],
+    "approve": ["/approve (reply to the person's message)", "/approve @username"],
+    "unapprove": ["/unapprove (reply to the person's message)"],
+    "blocklist": ["/blocklist add word badword   (delete that word)", "/blocklist add word spam action=warn   (warn the person)",
+                  "/blocklist add link t.me/scamgroup", "/blocklist add domain example.com", "/blocklist list", "/blocklist remove badword", "/blocklist clear"],
+    "whitelist": ["/whitelist add youtube.com   (links to this site are allowed)", "/whitelist list", "/whitelist remove youtube.com"],
+    "filter": ["/filter word delete spam   (delete messages containing 'spam')", "/filter word warn spam => Please don't spam   (warn + reply)",
+               "/filter hello Hi there!   (auto-reply: when someone says hello, I answer Hi there!)"],
+    "stopfilter": ["/stopfilter spam", "/stopfilter #3   (number from /filters)"],
+    "protection": ["/protection low", "/protection medium", "/protection high", "/protection off"],
+    "raidmode": ["/raidmode on 30m   (new joiners removed for 30 minutes)", "/raidmode off"],
+    "lockdown": ["/lockdown on 10m   (nobody can write for 10 minutes)", "/lockdown off", "/lockdown status"],
+}
+
+
+def _ex(h: dict, cap: int = 9) -> str:
+    ex = (EXAMPLES.get(h["names"][0]) or [])[:cap]
+    return ("\n   <b>Try:</b> " + "\n   ".join(f"<code>{esc(e.split('   (')[0])}</code>" + (f" <i>({esc(e.split('   (', 1)[1].rstrip(')'))})</i>" if "   (" in e else "") for e in ex)) if ex else ""
+
+
 def _help_page(cat: str) -> str:
     items = ([h for h in _HOST_ENTRIES if h["cat"] == cat]) + [h for h in HELP if h["cat"] == cat]
-    lines = [f"<b>{CATS[cat]}</b>", _LEGEND]
-    for h in items:
-        al = " ".join(f"/{n}" for n in h["names"][1:])
-        lines.append(f"\n<code>{esc(h['usage'])}</code>" + (f"  <i>(aliases: {al})</i>" if al else "") + f"\n   {esc(h['desc'])}")
-    return "\n".join(lines)[:3900]
+    out = ""
+    for cap in (9, 3, 1, 0):                              # fewer examples until the page fits one Telegram message (never cut inside a tag)
+        lines = [f"<b>{CATS[cat]}</b>", _LEGEND]
+        for h in items:
+            al = " ".join(f"/{n}" for n in h["names"][1:])
+            lines.append(f"\n<code>{esc(h['usage'])}</code>" + (f"  <i>(aliases: {al})</i>" if al else "") + f"\n   {esc(h['desc'])}" + _ex(h, cap))
+        out = "\n".join(lines)
+        if len(out) <= 3900:
+            return out
+    return out[:3900]
 
 
 def _help_kb() -> InlineKeyboardMarkup:
@@ -305,7 +338,7 @@ async def cmd_modhelp(m: Message, command: CommandObject):
         h = next((x for x in HELP if a in x["names"]), None)
         if not h:
             raise ModError("❓ No such moderation command. Try <code>/modhelp</code>.")
-        return await reply(m, f"<code>{esc(h['usage'])}</code>\n{esc(h['desc'])}" + ("\n<i>aliases: " + " ".join("/" + n for n in h["names"][1:]) + "</i>" if len(h["names"]) > 1 else ""))
+        return await reply(m, f"<code>{esc(h['usage'])}</code>\n{esc(h['desc'])}" + _ex(h) + ("\n<i>aliases: " + " ".join("/" + n for n in h["names"][1:]) + "</i>" if len(h["names"]) > 1 else ""))
     await reply(m, "🛡 <b>Moderation help</b>\nPick a category:", _help_kb())
 
 
