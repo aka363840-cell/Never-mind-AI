@@ -209,7 +209,7 @@ def render(
     crop_media: bool = False,
     fmt: str = "webp",
 ) -> bytes:
-    """items: [{name, text, avatar, username?, photo?, uid?}]; reply: {name, text}.
+    """items: [{name, text, avatar, photo?, uid?}]; reply: {name, text}.
     fmt: 'webp' | 'png'. scale multiplies internal resolution before sticker fit.
     """
     bg = bg or parse_color(DEFAULT_BG)
@@ -227,12 +227,10 @@ def render(
     AV = int(round(88 * scale))
     f_t = Stack("Inter-Regular.otf", base)
     f_n = Stack("Inter-SemiBold.otf", int(round(36 * scale)), bold=True)
-    f_u = Stack("Inter-Regular.otf", int(round(28 * scale)))
     f_s = Stack("Inter-Regular.otf", int(round(30 * scale)))
     tw = W - AV - PAD * 3 - int(16 * scale)
     lh = int(round(50 * scale))
     nh = int(round(42 * scale))
-    uh = int(round(30 * scale))
     pad_in = int(round(28 * scale))
 
     blocks = []
@@ -241,7 +239,6 @@ def render(
     for it in items:
         name = f_n.clean(it.get("name") or "User").strip() or "User"
         text = f_t.clean(it.get("text") or "").strip()
-        uname = f_u.clean((it.get("username") or "").lstrip("@")).strip()
         photo = it.get("photo")
         if not text and not photo:
             text = "…"
@@ -255,7 +252,7 @@ def render(
         head = key != prev_key
         prev_key = key
         nlines = _wrap(name, f_n, tw - 2 * pad_in)[:2]
-        blocks.append((it, name, uname, lines, head, nlines, photo))
+        blocks.append((it, name, lines, head, nlines, photo))
 
     rep_lines: list[str] = []
     if reply:
@@ -267,13 +264,13 @@ def render(
         rh = int(28 * scale) + int(36 * scale) * max(1, len(rep_lines)) + int(20 * scale)
         layout.append(("reply", h, rh))
         h += rh + int(16 * scale)
-    for it, name, uname, lines, head, nlines, photo in blocks:
+    for it, name, lines, head, nlines, photo in blocks:
         thumb = _thumb(photo, tw - 2 * pad_in, int(320 * scale), crop=crop_media) if photo else None
         ph = (thumb.size[1] + int(12 * scale)) if thumb else 0
-        head_h = (nh * len(nlines) + (uh if uname else 0) + int(6 * scale)) if head else 0
+        head_h = (nh * len(nlines) + int(6 * scale)) if head else 0
         body_h = lh * max(1, len(lines)) if lines else 0
         bh = pad_in * 2 + head_h + body_h + ph
-        layout.append(("msg", h, bh, it, name, uname, lines, head, nlines, thumb))
+        layout.append(("msg", h, bh, it, name, lines, head, nlines, thumb))
         h += bh + int(16 * scale)
     h += PAD - int(8 * scale)
 
@@ -295,7 +292,7 @@ def render(
                 f_s.draw(d, (x0 + int(34 * scale), y + int(12 * scale) + int(36 * scale) * (i + 1)), ln, mute)
             continue
 
-        _, y, bh, it, name, uname, lines, head, nlines, thumb = ent
+        _, y, bh, it, name, lines, head, nlines, thumb = ent
         shadow = Image.new("RGBA", (W, h), (0, 0, 0, 0))
         sd = ImageDraw.Draw(shadow)
         sd.rounded_rectangle((x0 + int(3 * scale), y + int(5 * scale), W - PAD + int(3 * scale), y + bh + int(5 * scale)),
@@ -311,9 +308,6 @@ def render(
             for nl in nlines:
                 f_n.draw(d, (x0 + pad_in, ty), nl, col)
                 ty += nh
-            if uname:
-                f_u.draw(d, (x0 + pad_in, ty), f"@{uname}", mute)
-                ty += uh
             ty += int(4 * scale)
             im.alpha_composite(_circle(it.get("avatar"), name, AV, col), (PAD, y + int(4 * scale)))
             d = ImageDraw.Draw(im)
