@@ -21,7 +21,7 @@ EFFECT_IDS: dict[str, str] = {
     "🎉": "5046509860389126442",
     "💩": "5046589136895476101",
 }
-DEFAULT_START = "🎉"
+DEFAULT_START = "🔥"
 DEFAULT_HELP = "🔥"
 
 
