@@ -102,14 +102,18 @@ async def _intro_video(m: Message, caption: str | None = None, markup=None) -> b
         if not VIDEO_PATH.exists():
             return False
         sent = await m.answer_video(FSInputFile(VIDEO_PATH), supports_streaming=True, caption=caption, reply_markup=markup)
-        new_fid = sent.video.file_id if sent.video else None
-        if new_fid:
-            async with db.tx() as s:
-                row = await s.get(AppState, _VIDEO_FID_KEY)
-                if row:
-                    row.value = new_fid
-                else:
-                    s.add(AppState(key=_VIDEO_FID_KEY, value=new_fid))
+        try:                                                  # caching the id is optional: if it fails the video + caption are ALREADY sent as one message
+            media = sent.video or sent.animation or sent.document
+            new_fid = media.file_id if media else None
+            if new_fid:
+                async with db.tx() as s:
+                    row = await s.get(AppState, _VIDEO_FID_KEY)
+                    if row:
+                        row.value = new_fid
+                    else:
+                        s.add(AppState(key=_VIDEO_FID_KEY, value=new_fid))
+        except Exception:
+            log.exception("could not cache the intro video id")
         return True
     except Exception:
         log.exception("intro video failed - continuing without it")
