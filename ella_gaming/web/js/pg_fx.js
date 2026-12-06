@@ -3,14 +3,15 @@ import { h } from "./dom.js";
 import { tg } from "./tg.js";
 
 const KEY = "ella.pg.prefs";
-export const prefs = { cb: "1", bt: "classic", snd: true, hap: true, anim: "full", autoq: false };
+export const prefs = { cb: "1", bt: "classic", lb: "classic", snd: true, hap: true, anim: "full", autoq: false, auto: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {} };
 
 export const CARD_BACKS = [["1", "Midnight"], ["2", "Ocean"], ["3", "Rose gold"], ["4", "Neon"], ["5", "Carbon"], ["6", "Gold"]];
 export const BOARDS = [["classic", "Classic"], ["emerald", "Emerald"], ["slate", "Slate"], ["neon", "Neon"], ["midnight", "Midnight"], ["wood", "Wood"], ["marble", "Marble"]];
+export const LUDO_BOARDS = [["classic", "Classic"], ["candy", "Candy"], ["neon", "Neon"], ["royal", "Royal"]];
 export const ANIMS = [["full", "Full"], ["reduced", "Reduced"], ["off", "Off"]];
-export const themeAttrs = (el) => { el.dataset.cb = prefs.cb; el.dataset.bt = prefs.bt; el.dataset.anim = prefs.anim; };
+export const themeAttrs = (el) => { el.dataset.cb = prefs.cb; el.dataset.bt = prefs.bt; el.dataset.lb = prefs.lb; el.dataset.anim = prefs.anim; };
 
 let ac = null;
 function tone(f, dur, type = "sine", vol = 0.13, delay = 0) {
@@ -35,6 +36,8 @@ export const sfx = {
   catch: () => { tone(180, 0.1, "sawtooth", 0.12); tone(140, 0.14, "square", 0.1, 0.08); },
   check: () => { tone(880, 0.09, "square", 0.1); tone(660, 0.12, "square", 0.1, 0.1); },
   promote: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, "triangle", 0.1, i * 0.06)),
+  six: () => [660, 880, 1320, 1760].forEach((f, i) => tone(f, 0.1, "square", 0.11, i * 0.06)),
+  home: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, "triangle", 0.12, i * 0.09)),
   dice: () => { for (let i = 0; i < 5; i++) tone(200 + Math.random() * 260, 0.05, "square", 0.06, i * 0.09); },
   turn: () => { tone(660, 0.1, "sine"); tone(880, 0.14, "sine", 0.12, 0.1); },
   alert: () => { tone(880, 0.08, "square", 0.1); tone(880, 0.08, "square", 0.1, 0.12); },
@@ -52,8 +55,9 @@ export function settingsSheet(ov, onChange) {
     sh.replaceChildren(h("div", { class: "box set" }, h("h3", {}, "Look & feel"),
       h("p", { class: "lab" }, "Card back"), pick(CARD_BACKS, "cb"),
       h("p", { class: "lab" }, "Chess board"), pick(BOARDS, "bt"),
+      h("p", { class: "lab" }, "Ludo board"), pick(LUDO_BOARDS, "lb"),
       h("p", { class: "lab" }, "Animation"), pick(ANIMS, "anim"),
-      h("div", { class: "rules" }, sw("snd", "Sound"), sw("hap", "Vibration"), sw("autoq", "Auto-queen promotion")),
+      h("div", { class: "rules" }, sw("snd", "Sound"), sw("hap", "Vibration"), sw("autoq", "Auto-queen promotion"), sw("auto", "Auto-roll dice")),
       h("button", { class: "pbtn full", onclick: () => sh.remove() }, "Done")));
   };
   draw(); ov.append(sh);

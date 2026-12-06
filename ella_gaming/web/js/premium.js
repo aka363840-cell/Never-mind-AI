@@ -116,16 +116,21 @@ function buildBoard() {
   TOKEN_COLORS.forEach(([n, a, b]) => defs.append(S("radialGradient", { id: "t" + n, cx: ".35", cy: ".3", r: ".8" }, S("stop", { offset: "0", "stop-color": "#fff" }), S("stop", { offset: ".25", "stop-color": a }), S("stop", { offset: "1", "stop-color": b })),
     S("linearGradient", { id: "y" + n, x1: "0", y1: "0", x2: "1", y2: "1" }, S("stop", { offset: "0", "stop-color": a }), S("stop", { offset: "1", "stop-color": b }))));
   const svg = S("svg", { viewBox: "0 0 150 150", class: "board", role: "img", "aria-label": "Ludo board" }, defs,
-    S("rect", { width: 150, height: 150, rx: 9, fill: "#fbf6ea", stroke: "#f4c76b", "stroke-width": 1.6 }));
+    S("rect", { width: 150, height: 150, rx: 9, class: "ludo-base" }));
   TOKEN_COLORS.forEach(([n], s) => {
     const [bx, by] = CORNER[s];
-    svg.append(S("rect", { x: bx * 10, y: by * 10, width: 60, height: 60, fill: `url(#y${n})`, rx: s === 0 ? 9 : 0 }), S("rect", { x: bx * 10 + 10, y: by * 10 + 10, width: 40, height: 40, rx: 8, fill: "#fff", opacity: ".93" }));
+    svg.append(S("rect", { x: bx * 10, y: by * 10, width: 60, height: 60, fill: `url(#y${n})`, rx: s === 0 ? 9 : 0 }), S("rect", { x: bx * 10 + 10, y: by * 10 + 10, width: 40, height: 40, rx: 8, class: "ludo-yard" }));
     [0, 1, 2, 3].forEach((i) => { const [x, y] = tokenXY(s, -1, i); svg.append(S("circle", { cx: x, cy: y, r: 5.4, fill: `url(#y${n})`, opacity: ".35" })); });
   });
-  T.forEach(([c, r], i) => { const st = OFF.indexOf(i); svg.append(S("rect", { x: c * 10 + .4, y: r * 10 + .4, width: 9.2, height: 9.2, rx: 1.6, fill: st >= 0 ? `url(#y${TOKEN_COLORS[st][0]})` : "#fff", stroke: "#cfc6b0", "stroke-width": .5 }));
-    if (SAFE.includes(i) && st < 0) svg.append(S("text", { x: c * 10 + 5, y: r * 10 + 7.3, "text-anchor": "middle", "font-size": 7, fill: "#b7a98a" }, "★")); });
-  HOME.forEach((col, s) => col.forEach(([c, r]) => svg.append(S("rect", { x: c * 10 + .4, y: r * 10 + .4, width: 9.2, height: 9.2, rx: 1.6, fill: `url(#y${TOKEN_COLORS[s][0]})`, opacity: ".9" }))));
-  [[[60, 60], [75, 75], [60, 90]], [[60, 60], [90, 60], [75, 75]], [[90, 60], [90, 90], [75, 75]], [[60, 90], [90, 90], [75, 75]]].forEach((pts, s) => svg.append(S("polygon", { points: pts.map((p) => p.join(",")).join(" "), fill: `url(#y${TOKEN_COLORS[s][0]})`, stroke: "#fff", "stroke-width": .6 })));
+  T.forEach(([c, r], i) => {
+    const st = OFF.indexOf(i);
+    if (st >= 0) svg.append(S("rect", { x: c * 10 + .4, y: r * 10 + .4, width: 9.2, height: 9.2, rx: 1.6, fill: `url(#y${TOKEN_COLORS[st][0]})`, class: "ludo-start" }));
+    else svg.append(S("rect", { x: c * 10 + .4, y: r * 10 + .4, width: 9.2, height: 9.2, rx: 1.6, class: "ludo-cell" }));
+    if (SAFE.includes(i) && st < 0) svg.append(S("text", { x: c * 10 + 5, y: r * 10 + 7.3, "text-anchor": "middle", "font-size": 7, class: "ludo-star" }, "★"));
+  });
+  HOME.forEach((col, s) => col.forEach(([c, r]) => svg.append(S("rect", { x: c * 10 + .4, y: r * 10 + .4, width: 9.2, height: 9.2, rx: 1.6, fill: `url(#y${TOKEN_COLORS[s][0]})`, class: "ludo-home" }))));
+  [[[60, 60], [75, 75], [60, 90]], [[60, 60], [90, 60], [75, 75]], [[90, 60], [90, 90], [75, 75]], [[60, 90], [90, 90], [75, 75]]].forEach((pts, s) => svg.append(S("polygon", { points: pts.map((p) => p.join(",")).join(" "), fill: `url(#y${TOKEN_COLORS[s][0]})`, class: "ludo-center" })));
+  svg.append(S("text", { x: 75, y: 79, "text-anchor": "middle", "font-size": 11, class: "ludo-crown" }, "★"));
   return svg;
 }
 
@@ -136,18 +141,18 @@ export function openPremium(ctx, start) {
   themeAttrs(ov);
   document.querySelector("#overlay-root").append(ov);
   let room = null, gen = 0, ctl = null, timer = 0, board = null, cSel = null, hold = false, pend = null, rolling = false, recvAt = 0;
-  let unoSort = false, handKey = "", chessFx = null, clkMax = {}, flipManual = false, clkWarn = {};
+  let unoSort = false, handKey = "", chessFx = null, clkMax = {}, flipManual = false, clkWarn = {}, autoTimer = 0;
   const ticks = [], put = (...k) => inner.replaceChildren(...k.filter(Boolean));
   const toast = ctx.toast, errText = (e) => (e && e.message) || "Something went wrong.";
   const back = () => { if (room) leaveView(); else close(); };
-  function close() { gen++; ctl && ctl.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake); ov.remove(); ctx.popLayer(back); tg.playing(false); }
+  function close() { gen++; ctl && ctl.abort(); clearInterval(timer); clearTimeout(autoTimer); document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake); ov.remove(); ctx.popLayer(back); tg.playing(false); }
   ctx.pushLayer(back);
   const wake = async () => { if (document.hidden || !room) return; const code = room.code; try { const d = await call("GET", `/api/premium/rooms/${code}`); if (room && room.code === code) { apply(d); watch(); } } catch (e) { if (e.status === 404) { lastRoom.clear(); toast("This table was closed."); leaveView(); } } };
   document.addEventListener("visibilitychange", wake); window.addEventListener("online", wake);
   const hdr = (title, sub, onBack) => h("div", { class: "pg-top" }, h("button", { class: "ibtn", "aria-label": "Back", onclick: onBack || back }, icon("back")), h("h1", {}, title, sub ? h("small", {}, sub) : null),
     h("button", { class: "ibtn", "aria-label": "Look and sound settings", onclick: () => settingsSheet(ov, () => themeAttrs(ov)) }, "⚙\uFE0E"));
 
-  function leaveView() { gen++; ctl && ctl.abort(); clearInterval(timer); lastRoom.clear(); room = null; board = null; tg.playing(false); hub(); }
+  function leaveView() { gen++; ctl && ctl.abort(); clearInterval(timer); clearTimeout(autoTimer); lastRoom.clear(); room = null; board = null; tg.playing(false); hub(); }
 
   async function hub() {
     put(hdr("Premium", "Play live with friends", close), h("div", { id: "mine" }),
@@ -220,7 +225,37 @@ export function openPremium(ctx, start) {
       }
       if (d.g.vuln && d.g.vuln !== p.g.vuln && d.g.vuln !== d.me) { sfx.alert(); buzz("heavy"); }
       if ((d.g.pend || 0) > (p.g.pend || 0)) { shake(ov.querySelector(".turnbar")); sfx.draw(); }
-    } else if (d.g.rv && (d.g.last !== p.g.last)) sfx.move();
+    } else if (d.game === "ludo") {
+      const svg = board && board.svg;
+      let moved = false;
+      if (svg) {
+        const r = svg.getBoundingClientRect();
+        const at = (x, y) => [r.left + (x / 150) * r.width, r.top + (y / 150) * r.height];
+        d.players.forEach((pl) => {
+          const was = p.g.tok[pl.id] || [], now = d.g.tok[pl.id] || [];
+          now.forEach((pos, i) => {
+            if (was[i] === pos) return;
+            moved = true;
+            const t = board.toks.get(pl.id + ":" + i);
+            const inner = t && t.querySelector(".tk-in");
+            if (inner) { inner.classList.remove("hop"); void inner.offsetWidth; inner.classList.add("hop"); setTimeout(() => inner.classList.remove("hop"), 480); }
+            if (pos === -1 && was[i] >= 0) {
+              const [x, y] = tokenXY(d.g.seat[pl.id], was[i], i), [px, py] = at(x, y);
+              burst(px, py, ["#ff4b55", "#fff", "#ffd23f"], 22); sfx.capture(); buzz("medium");
+            } else if (pos === 56 && was[i] < 56) {
+              const [x, y] = tokenXY(d.g.seat[pl.id], 56, i), [px, py] = at(x, y);
+              burst(px, py, ["#ffd23f", "#fff", "#46dd86"], 26); sfx.home(); buzz("heavy");
+            }
+          });
+        });
+      }
+      if (moved) sfx.move();
+      if (d.g.extra && d.g.extra !== p.g.extra) {
+        const dice = ov.querySelector(".dice");
+        if (dice) { const [x, y] = rectCenter(dice); burst(x, y, ["#ffd23f", "#fff", "#ff4b55"], 18); }
+        if (d.g.extra === "six") sfx.six();
+      }
+    }
     if (d.status === "playing" && d.g.turn === d.me && p.g.turn !== d.me) { sfx.turn(); notify("warning"); }
   }
   const won = (d) => d.winner === d.me || (d.game === "ludo" && d.g && d.g.team && d.g.wt != null && d.g.wt === d.g.seat[d.me] % 2);
@@ -354,15 +389,39 @@ export function openPremium(ctx, start) {
     const layer = board.svg;
     d.players.forEach((p) => { const seat = g.seat[p.id]; (g.tok[p.id] || []).forEach((pos, i) => {
       const key = p.id + ":" + i; let t = board.toks.get(key);
-      if (!t) { t = S("g", { class: "tk" }, S("circle", { r: 7.2, fill: "none", class: "ring-p" }), S("circle", { cy: 1.2, r: 5.2, fill: "#000", opacity: ".3" }), S("circle", { r: 5, fill: `url(#t${TOKEN_COLORS[seat][0]})`, stroke: "#fff", "stroke-width": 1 }), S("circle", { cx: -1.6, cy: -1.8, r: 1.3, fill: "#fff", opacity: ".7" })); board.toks.set(key, t); layer.append(t); }
+      if (!t) {
+        t = S("g", { class: "tk" },
+          S("circle", { r: 7.2, fill: "none", class: "ring-p" }),
+          S("g", { class: "tk-in" },
+            S("circle", { cy: 1.2, r: 5.2, fill: "#000", opacity: ".3" }),
+            S("circle", { r: 5, fill: `url(#t${TOKEN_COLORS[seat][0]})`, stroke: "#fff", "stroke-width": 1 }),
+            S("circle", { cx: -1.6, cy: -1.8, r: 1.3, fill: "#fff", opacity: ".7" })));
+        board.toks.set(key, t); layer.append(t);
+      }
       let n = 0; d.players.forEach((q) => (g.tok[q.id] || []).forEach((o, j) => { if (o === pos && pos >= 0 && pos <= 50 && (OFF[g.seat[q.id]] + o) % 52 === (OFF[seat] + pos) % 52 && (q.id < p.id || (q.id === p.id && j < i))) n++; }));
       const [x, y] = tokenXY(seat, pos, i); t.style.transform = `translate(${x + n * 2.2}px,${y - n * 2.2}px)`;
+      t.classList.toggle("home", pos === 56);
       const movable = mine && d.status === "playing" && g.movable.includes(i) && p.id === d.me;
       t.classList.toggle("can", movable); t.onclick = movable ? () => { sfx.move(); buzz("light"); act("move", { token: i }); } : null; }); });
     [...board.toks.values()].forEach((t) => layer.append(t));
-    const dice = h("button", { class: "dice" + (mine && !g.roll ? " can" : ""), "aria-label": "Dice", onclick: () => { if (mine && !g.roll) rollDice(dice); } }, Array.from({ length: 9 }, () => h("b", {})));
+    const six = g.extra === "six" && d.status === "playing";
+    const dice = h("button", { class: "dice" + (six ? " six" : g.roll ? " rolled" : "") + (mine && !g.roll ? " can" : ""), "aria-label": "Dice", title: "Roll the dice", onclick: () => { if (mine && !g.roll) rollDice(dice); } }, Array.from({ length: 9 }, () => h("b", {})));
     setFace(dice, g.roll || g.rv || 0);
-    const chips = d.players.map((p) => h("div", { class: "me-chip" + (g.turn === p.id && d.status === "playing" ? " on-turn" : "") }, h("i", { class: "dot", "data-c": "" }), p.bot ? h("div", { class: "avatar bot" }, "🤖") : ctx.avatar({ display_name: p.name, photo_url: p.photo }), p.name + (g.team ? " · Team " + (g.seat[p.id] % 2 ? "B" : "A") : "")));
+    if (mine && !g.roll && prefs.auto && d.status === "playing") {
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(() => {
+        if (!room || room.code !== d.code || !room.g || room.g.turn !== d.me || room.g.roll) return;
+        const el = ov.querySelector(".dice"); if (el) rollDice(el);
+      }, 550);
+    } else { clearTimeout(autoTimer); autoTimer = 0; }
+    const chips = d.players.map((p) => {
+      const home = (g.tok[p.id] || []).filter((x) => x === 56).length;
+      return h("div", { class: "me-chip" + (g.turn === p.id && d.status === "playing" ? " on-turn" : "") },
+        h("i", { class: "dot", "data-c": "" }),
+        p.bot ? h("div", { class: "avatar bot" }, "🤖") : ctx.avatar({ display_name: p.name, photo_url: p.photo }),
+        h("span", { class: "nm" }, p.name + (g.team ? " · Team " + (g.seat[p.id] % 2 ? "B" : "A") : "")),
+        h("small", { class: "homecnt" }, `🏠 ${home}`));
+    });
     chips.forEach((c, i) => c.querySelector("i").style.background = TOKEN_COLORS[g.seat[d.players[i].id]][2]);
     const who = g.turn === d.me ? "You get" : by(d, g.turn).name + " gets", EX = { six: "a six - another roll!", capture: "a capture - another roll!", home: "a token home - another roll!" };
     put(hdr("LUDO", "Table " + d.code + (g.team ? " · Teams" : "")), h("div", { class: "plrs" }, chips), board.svg,
