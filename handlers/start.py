@@ -200,7 +200,12 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
                 except TelegramBadRequest as e:
                     log.warning("could not send the start sticker (%s) - using the emoji flash", e)
         if sent is None and _FLASH_EMOJI:     # default: emoji message flash (or the pack's fallback)
-            sent = await effects.answer(m, _FLASH_EMOJI, emoji=effects.start_emoji())
+            effect_emoji = effects.start_emoji()
+            flash = _FLASH_EMOJI
+            if effects.effect_for(m, effect_emoji) and flash.strip() == effect_emoji:
+                # the effect already draws this emoji - don't stack the same emoji on top of it
+                flash = brand.EMOJI if brand.EMOJI and brand.EMOJI != effect_emoji else "✨"
+            sent = await effects.answer(m, flash, emoji=effect_emoji)
             if getattr(sent, "effect_id", None):    # let the full-screen effect finish before the flash disappears
                 secs = max(secs, 3.0)
         if sent is None:
@@ -220,7 +225,7 @@ async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> Non
         await m.answer(text, reply_markup=markup)
         return
     if not await _intro_video(m, text, markup):               # DM: video + short caption in ONE message
-        await effects.answer(m, text, markup, emoji=effects.start_emoji())   # no video available: plain text (+ effect)
+        await m.answer(text, reply_markup=markup)             # no video available: plain text (the flash already carried the effect)
 
 
 @router.message(Command("start", "menu"))
@@ -228,7 +233,8 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     group = m.chat.type != "private"
     try:                                                              # every /start (first time or not, DM or group) gets a ⚡ ❤ or 🔥 reaction
         import random
-        await m.react([ReactionTypeEmoji(emoji=random.choice(("⚡", "❤", "🔥")))])
+        choices = ("⚡", "❤") if effects.effect_for(m, effects.start_emoji()) else ("⚡", "❤", "🔥")
+        await m.react([ReactionTypeEmoji(emoji=random.choice(choices))])
     except Exception:
         log.debug("could not react to /start", exc_info=True)
     payload = (command.args or "").strip().lower()
