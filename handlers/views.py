@@ -68,7 +68,7 @@ async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str
             "🐾 Pets • 💍 Family • 🎭 Social fun\n\n"
             "🎓 Academy • 🛡 Group moderation\n\n"
             f"✨ And many more features!\n\n{line}\n\n"
-            + ("👇 Press any button to continue !!" if group else "👇 Add  me to your group and /start !!"))
+            + ("👇 Press any button to continue !!" if group else "👇 Press Open Menu to start, or add me to your group !!"))
     return text, (welcome_group_kb() if group else welcome_kb(contacts))
 
 
@@ -78,7 +78,7 @@ def welcome_group_kb() -> InlineKeyboardMarkup:
 
 
 def welcome_kb(contacts: list[tuple[str, str]] | None = None) -> InlineKeyboardMarkup:
-    rows = []
+    rows = [[B(text="🎮 Open Menu", callback_data="nav:main")]]         # the menu opens from this same video message (no separate message)
     if brand.username():
         rows.append([B(text="➕ Add me to your group", url=brand.link("startgroup=true"))])
     if contacts:
