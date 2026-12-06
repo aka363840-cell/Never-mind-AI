@@ -354,7 +354,7 @@ async def help_cb(cb: CallbackQuery, bot: Bot):
             return await cb.answer("Only group admins can open the word filter panel.", show_alert=True)
         from . import wordshield
         cfg = (await store.get_settings(cb.message.chat.id))["wordshield"]
-        await edit_in_place(cb.message, "🧼 <b>Word shield</b>\n" + wordshield._status(cfg), wordshield._kb(cb.message.chat.id, cfg))
+        await edit_in_place(cb.message, wordshield.panel_text(cfg), wordshield._kb(cb.message.chat.id, cfg))
         return await cb.answer()
     if key == "menu":
         text, kb = "🛡 <b>Moderation help</b>\n👋 Welcome / leave on-off: <code>/welcomemsg on|off</code> · <code>/leavemsg on|off</code>\nPick a category:", _help_kb()

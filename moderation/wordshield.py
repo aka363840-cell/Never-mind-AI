@@ -60,6 +60,22 @@ def _status(cfg: dict) -> str:
             f"Checks: <b>{ {'new': 'new messages', 'edit': 'edited messages', 'both': 'new + edited'}[cfg.get('scope', 'both')] }</b> · Own words: <b>{len(cfg['words'])}</b> · allowed words: <b>{len(cfg['allow'])}</b>\n<b>Topics</b>\n{topics}")
 
 
+HOWTO = ("\n\n<b>What it does</b>\nDeletes abusive, adult, scam and hate words in Hindi, Hinglish and English. It also catches tricks like <code>f*ck</code> or <code>c h u t i y a</code>, and edited messages. "
+         "Switch each topic on / off with the buttons below.\n\n"
+         "<b>Add your own word or phrase</b>\n<code>/ws add badword</code>\n<code>/ws add word one, word two</code>  <i>(several: separate with commas)</i>\n"
+         "<b>Remove it again</b>\n<code>/ws remove badword</code>\n"
+         "<b>Never delete a word</b> (a normal word that gets caught by mistake)\n<code>/ws allow word</code>  ·  undo: <code>/ws unallow word</code>\n"
+         "<b>See your lists</b>\n<code>/ws list</code>\n"
+         "<b>Test a text without deleting</b>\n<code>/ws test some text</code>  <i>(or reply to a message with /ws test)</i>\n"
+         "<b>Punishment</b>\n<code>/ws penalty warn</code> · <code>/ws penalty mute 30m</code> · <code>/ws penalty ban</code> · <code>/ws penalty off</code> (only delete)\n"
+         "<b>Repeat offenders</b>\n<code>/ws strikes 3</code>  <i>(3 hits in 10 minutes = mute)</i>\n"
+         "<i>I must be an admin with Delete messages (and Restrict members for a punishment).</i>")
+
+
+def panel_text(cfg: dict) -> str:
+    return "🧼 <b>Word shield</b>\n" + _status(cfg) + HOWTO
+
+
 def _kb(chat_id: int, cfg: dict) -> InlineKeyboardMarkup:
     c = chat_id
     b = lambda text, d: B(text=text, callback_data=f"mod:ws:{d}:{c}")  # noqa: E731
@@ -112,7 +128,7 @@ async def cmd_wordshield(m: Message, command: CommandObject, bot: Bot):
     cid, actor = r.chat_id, r.actor
 
     if sub in ("status", "panel", "menu"):
-        return await reply(m, "🧼 <b>Word shield</b>\n" + _status(cfg), _kb(cid, cfg))
+        return await reply(m, panel_text(cfg), _kb(cid, cfg))
     if sub in _BOOL:
         cfg = await _save(bot, cid, actor, lambda s: s["wordshield"].update(on=_BOOL[sub]), f"on={_BOOL[sub]}")
         return await reply(m, f"🧼 <b>Word shield</b> is now {'🟢 ON' if cfg['on'] else '🔴 OFF'}.")
@@ -222,5 +238,5 @@ async def ws_cb(cb: CallbackQuery, bot: Bot):
         name = act[2:]
         cfg = await _save(bot, chat_id, cb.from_user.id, lambda s: s["wordshield"]["topics"].__setitem__(name, not cfg["topics"].get(name)), f"panel topic {name}")
     if cb.message is not None:
-        await edit_in_place(cb.message, "🧼 <b>Word shield</b>\n" + _status(cfg), _kb(chat_id, cfg))
+        await edit_in_place(cb.message, panel_text(cfg), _kb(chat_id, cfg))
     await cb.answer()
