@@ -70,7 +70,7 @@ async def _start(m: Message, bot: Bot, length: int = W.DEFAULT_LEN) -> None:
     if m.chat.id in wc.GAMES:
         raise GameError("⛓ A Word Chain game is running here - finish it or /endgame it first.")
     if wg.running(m.chat.id):
-        await m.reply("🎮 A Wordly / Hack game is running here - /endgame it first.")
+        await m.reply(f"🎮 A {wg.pretty(wg.running(m.chat.id))} game is running here - finish it or /endgame it first.")
         return
     cur = await ws.get(m.chat.id)
     note = ""
@@ -102,7 +102,7 @@ async def new_cb(cb: CallbackQuery, bot: Bot):
     if cb.message.chat.id in wc.GAMES:
         return await cb.answer("A Word Chain game is running here!", show_alert=True)
     if wg.running(cb.message.chat.id):
-        return await cb.answer("A Wordly / Hack game is running here - /endgame it first.", show_alert=True)
+        return await cb.answer(f"A {wg.pretty(wg.running(cb.message.chat.id))} game is running here - /endgame it first.", show_alert=True)
     tail = cb.data[6:]
     length = int(tail) if tail.isdigit() and int(tail) in W.LENGTHS else W.DEFAULT_LEN
     cur = await ws.get(cb.message.chat.id)

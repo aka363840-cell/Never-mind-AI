@@ -125,6 +125,11 @@ def running(chat_id: int) -> str | None:
     return None
 
 
+def pretty(name: str | None) -> str:
+    """'wordly' -> 'Wordly' (names that are already pretty, like 'Charades', stay as they are)."""
+    return {"wordly": "Wordly", "hack": "Hack", "jumble": "Jumble"}.get(name or "", name or "")
+
+
 async def busy(chat_id: int) -> str | None:
     """Name of the game that blocks a new one in this chat ('wordly', 'hack' or 'WordSeek'), or None."""
     r = running(chat_id)

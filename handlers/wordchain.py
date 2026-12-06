@@ -92,7 +92,7 @@ async def _open(m: Message, bot: Bot, mode: str, arg: str = "") -> None:
         raise GameError("🎮 A Word Chain game is already " + ("running" if wc.GAMES[m.chat.id].state == "playing" else "open") + " here. /endgame stops it.")
     from services import wordgames as wg
     if wg.running(m.chat.id):
-        raise GameError("🎮 A Wordly / Hack game is running here - /endgame it first.")
+        raise GameError(f"🎮 A {wg.pretty(wg.running(m.chat.id))} game is running here - finish it or /endgame it first.")
     cur = await ws.get(m.chat.id)                                 # one game per chat: WordSeek reads plain words too
     if cur is not None and ws.idle_for(cur) < ws.IDLE_REPLACE_S:
         raise GameError("🔎 A WordSeek game is running here - finish it or /endgame it first.")

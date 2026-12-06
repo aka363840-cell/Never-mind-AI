@@ -578,7 +578,7 @@ def _riddle_text(idx: int, done: str = "") -> str:
 async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
     idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
     sent = await _say(msg, _riddle_text(idx), kb([[B(text="🔁 Another", callback_data="ar:rd")]]), reply)
-    await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 3600)      # the chat's open riddle: any plain message is an answer
+    await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 600)       # the chat's open riddle (10 min): a plain message with the right answer solves it
 
 
 @router.message(Command("riddle"))
@@ -605,13 +605,8 @@ async def riddle_run(m: Message) -> bool:
         await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {who}</i>"),
                             kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
         return True
-    if direct:
+    if direct:                                            # only a reply to the riddle is marked wrong; ordinary chat is never touched
         await m.reply("❌ <b>Wrong</b> - try again!")
-    else:
-        try:
-            await m.react([ReactionTypeEmoji(emoji="👎")])
-        except Exception:
-            pass
     return False                                          # still normal chat for everybody else
 
 
