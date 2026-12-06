@@ -14,7 +14,7 @@ from database.session import db
 from game.rules import R
 from handlers import views
 from keyboards.menus import back, kb
-from utils import brand
+from utils import brand, effects
 from services.errors import GameError
 from utils.telegram import safe_answer, safe_edit
 
@@ -200,7 +200,9 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
                 except TelegramBadRequest as e:
                     log.warning("could not send the start sticker (%s) - using the emoji flash", e)
         if sent is None and _FLASH_EMOJI:     # default: emoji message flash (or the pack's fallback)
-            sent = await m.answer(_FLASH_EMOJI)
+            sent = await effects.answer(m, _FLASH_EMOJI, emoji=effects.start_emoji())
+            if getattr(sent, "effect_id", None):    # let the full-screen effect finish before the flash disappears
+                secs = max(secs, 3.0)
         if sent is None:
             return
         await asyncio.sleep(secs)                 # let it play before it vanishes
@@ -218,7 +220,7 @@ async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> Non
         await m.answer(text, reply_markup=markup)
         return
     if not await _intro_video(m, text, markup):               # DM: video + short caption in ONE message
-        await m.answer(text, reply_markup=markup)             # no video available: plain text
+        await effects.answer(m, text, markup, emoji=effects.start_emoji())   # no video available: plain text (+ effect)
 
 
 @router.message(Command("start", "menu"))
@@ -232,7 +234,8 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     payload = (command.args or "").strip().lower()
     if not group and payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
-        await m.answer(text, reply_markup=markup)
+        emoji = effects.start_emoji() if payload == "about" else effects.help_emoji()
+        await effects.answer(m, text, markup, emoji=emoji)
         return
     if m.text and m.text.lstrip().lower().startswith(("/start", "/menu")) or group:
         try:
@@ -243,7 +246,7 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
         except Exception:                                            # /start must never fail: fall back to the plain menu
             log.exception("welcome screen failed")
     text, markup = await views.main(db_user.first_name)
-    await m.answer(text, reply_markup=markup)
+    await effects.answer(m, text, markup, emoji=effects.start_emoji())
 
 
 @router.callback_query(F.data == "gc:home")
@@ -287,7 +290,7 @@ def _with_back(markup: InlineKeyboardMarkup | None, name: str = "") -> InlineKey
 async def help_cmd(m: Message, db_user: User):
     """/help (groups and DMs) = the same big menu the start button opens."""
     text, markup = await views.main(db_user.first_name)
-    await m.reply(text, reply_markup=markup)
+    await effects.reply(m, text, markup, emoji=effects.help_emoji())
 
 
 @router.callback_query(F.data.regexp(r"^help:(home|\d+|c\d+(:\d+)?)$"))
