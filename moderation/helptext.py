@@ -117,7 +117,7 @@ SIMPLE: dict[str, tuple[str, str]] = {
     "trust": ("Group owner: sweep never deletes this person's edits or media.", "reply to them: /trust"),
     "untrust": ("Remove that trust.", "reply to them: /untrust"),
     "trustlist": ("Show the trusted people.", "/trustlist"),
-    "wordshield": ("Delete abusive, adult and scam words (Hindi, Hinglish, English).", "/wordshield on   ·   /wordshield off"),
+    "wordshield": ("Word filter: deletes abusive, adult, scam and hate words (Hindi, Hinglish, English; also f*ck or c h u t i y a tricks). Short name /ws. The panel with buttons opens from /modhelp.", "/ws   (opens the panel)   ·   /ws on   ·   /ws add badword   ·   /ws allow word   ·   /ws test some text   ·   /ws penalty mute 30m"),
     # ---- reports, logs & more
     "report": ("Tell the admins about a bad message or person.", "reply to the message: /report spam"),
     "reports": ("See pending reports (admins).", "/reports"),

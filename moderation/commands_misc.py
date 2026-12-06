@@ -321,6 +321,7 @@ def _help_pages(cat: str) -> list[str]:
 def _help_kb() -> InlineKeyboardMarkup:
     rows = [[B(text=t, callback_data=f"mod:h:{k}")] for k, t in CATS.items()]
     rows = [[rows[i][0], rows[i + 1][0]] if i + 1 < len(rows) else [rows[i][0]] for i in range(0, len(rows), 2)]
+    rows.insert(0, [B(text="🧼 Word filter (abuse / scam / adult) - open panel", callback_data="mod:h:ws")])
     rows.append([B(text="ℹ️ Good to know", callback_data="mod:h:notes")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -340,9 +341,20 @@ async def cmd_modhelp(m: Message, command: CommandObject):
 
 
 @router.callback_query(F.data.startswith("mod:h:"))
-async def help_cb(cb: CallbackQuery):
+async def help_cb(cb: CallbackQuery, bot: Bot):
     key = cb.data.split(":", 2)[2]
     if cb.message is None:
+        return await cb.answer()
+    if key == "ws":                                                       # the word-filter panel opens right here, in the same message
+        if cb.message.chat.type == "private":
+            return await cb.answer("Open this inside a group - the word filter is set per group.", show_alert=True)
+        try:
+            await perms.require_actor(bot, cb.message.chat.id, cb.from_user.id, "info")
+        except ModError:
+            return await cb.answer("Only group admins can open the word filter panel.", show_alert=True)
+        from . import wordshield
+        cfg = (await store.get_settings(cb.message.chat.id))["wordshield"]
+        await edit_in_place(cb.message, "🧼 <b>Word shield</b>\n" + wordshield._status(cfg), wordshield._kb(cb.message.chat.id, cfg))
         return await cb.answer()
     if key == "menu":
         text, kb = "🛡 <b>Moderation help</b>\n👋 Welcome / leave on-off: <code>/welcomemsg on|off</code> · <code>/leavemsg on|off</code>\nPick a category:", _help_kb()

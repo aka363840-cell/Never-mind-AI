@@ -68,7 +68,8 @@ def _kb(chat_id: int, cfg: dict) -> InlineKeyboardMarkup:
         [b(f"⚖️ Penalty: {cfg['action'] if cfg['action'] != 'none' else 'off'} (tap)", "act")],
         [b("🔞 adult", "t:sexual"), b("💸 scam", "t:scam"), b("🎣 phish", "t:phishing")],
         [b("🤬 EN", "t:abuse_en"), b("🤬 HI", "t:abuse_hi"), b("😒 mild", "t:mild")],
-        [b("🚫 hate", "t:hate"), b("⛔ ToS", "t:tos"), b("🔤 codes", "t:short_hi")]])
+        [b("🚫 hate", "t:hate"), b("⛔ ToS", "t:tos"), b("🔤 codes", "t:short_hi")],
+        [B(text="⬅️ Back", callback_data="mod:h:menu")]])
 
 
 async def _need_rights(bot: Bot, chat_id: int, cfg: dict) -> None:
