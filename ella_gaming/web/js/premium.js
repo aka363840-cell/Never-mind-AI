@@ -150,7 +150,7 @@ export function openPremium(ctx, start) {
   const wake = async () => { if (document.hidden || !room) return; const code = room.code; try { const d = await call("GET", `/api/premium/rooms/${code}`); if (room && room.code === code) { apply(d); watch(); } } catch (e) { if (e.status === 404) { lastRoom.clear(); toast("This table was closed."); leaveView(); } } };
   document.addEventListener("visibilitychange", wake); window.addEventListener("online", wake);
   const hdr = (title, sub, onBack) => h("div", { class: "pg-top" }, h("button", { class: "ibtn", "aria-label": "Back", onclick: onBack || back }, icon("back")), h("h1", {}, title, sub ? h("small", {}, sub) : null),
-    h("button", { class: "ibtn", "aria-label": "Look and sound settings", onclick: () => settingsSheet(ov, () => themeAttrs(ov)) }, "⚙\uFE0E"));
+    h("button", { class: "ibtn", "aria-label": "Look and sound settings", onclick: () => settingsSheet(ov, () => themeAttrs(ov), room && room.game) }, "⚙\uFE0E"));
 
   function leaveView() { gen++; ctl && ctl.abort(); clearInterval(timer); clearTimeout(autoTimer); lastRoom.clear(); room = null; board = null; tg.playing(false); hub(); }
 

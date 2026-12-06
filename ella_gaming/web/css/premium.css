@@ -90,7 +90,7 @@
 .opp .avatar.bot,.me-chip .avatar.bot{font-size:20px}.me-chip .avatar.bot{font-size:15px}
 .botrow{margin:0 0 14px}.botrow .pbtn{min-height:42px;font-size:13px;padding:0 10px}
 .rule.col{flex-direction:column;align-items:stretch;gap:10px}
-.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{flex:1;min-width:0;padding:9px 10px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;font-size:12.5px;color:var(--text)}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px}.seg button{min-width:0;padding:9px 8px;border-radius:12px;background:var(--surface2);border:1px solid var(--line);font-weight:700;font-size:12.5px;color:var(--text);white-space:normal;line-height:1.15;overflow-wrap:anywhere}
 .seg button[aria-pressed=true]{background:linear-gradient(180deg,#ffe3a0,#f4c76b);color:#2a1b00;border-color:transparent}.seg button:disabled{opacity:.75}
 .sheet .box.set{text-align:left}.sheet .box.set h3{text-align:center;margin-bottom:6px}.sheet .lab{margin:14px 2px 6px;color:var(--muted);font-weight:700;font-size:12.5px}.sheet .rules{margin:14px 0}
 .acts.three{grid-template-columns:repeat(3,1fr)}.acts.three .pbtn{padding:0 6px;font-size:13px;min-height:44px}
@@ -240,3 +240,5 @@
 @keyframes dicePop{0%{transform:scale(.8)}60%{transform:scale(1.08)}100%{transform:scale(1)}}
 .dice.rolling{animation:diceRoll .55s cubic-bezier(.2,.8,.2,1)}
 @keyframes diceRoll{0%{transform:rotateX(0) rotateZ(0)}30%{transform:rotateX(180deg) rotateZ(90deg) scale(1.08)}60%{transform:rotateX(360deg) rotateZ(180deg) scale(1.04)}100%{transform:rotateX(360deg) rotateZ(360deg)}}
+.sheet.settings{overflow-y:auto;-webkit-overflow-scrolling:touch;align-items:start;padding:24px 16px}
+.sheet.settings .box{margin:auto}

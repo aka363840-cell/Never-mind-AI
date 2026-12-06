@@ -47,17 +47,23 @@ export const sfx = {
 export const buzz = (kind = "light") => { if (prefs.hap) tg.haptic(kind); };
 export const notify = (kind = "success") => { if (prefs.hap) tg.notify(kind); };
 
-export function settingsSheet(ov, onChange) {
-  const sh = h("div", { class: "sheet", onclick: (e) => e.target === sh && sh.remove() });
+export function settingsSheet(ov, onChange, game) {
+  const sh = h("div", { class: "sheet settings", onclick: (e) => e.target === sh && sh.remove() });
   const draw = () => {
     const pick = (list, k) => h("div", { class: "seg" }, list.map(([v, label]) => h("button", { "aria-pressed": String(prefs[k] === v), onclick: () => { prefs[k] = v; save(); onChange(); draw(); } }, label)));
     const sw = (k, label) => h("button", { class: "rule", role: "switch", "aria-checked": String(!!prefs[k]), onclick: () => { prefs[k] = !prefs[k]; save(); if (k === "snd" && prefs.snd) sfx.turn(); draw(); } }, h("span", {}, label), h("i", {}));
+    const forGame = (g) => !game || game === g;
     sh.replaceChildren(h("div", { class: "box set" }, h("h3", {}, "Look & feel"),
-      h("p", { class: "lab" }, "Card back"), pick(CARD_BACKS, "cb"),
-      h("p", { class: "lab" }, "Chess board"), pick(BOARDS, "bt"),
-      h("p", { class: "lab" }, "Ludo board"), pick(LUDO_BOARDS, "lb"),
+      forGame("uno") ? h("p", { class: "lab" }, "Card back") : null,
+      forGame("uno") ? pick(CARD_BACKS, "cb") : null,
+      forGame("chess") ? h("p", { class: "lab" }, "Chess board") : null,
+      forGame("chess") ? pick(BOARDS, "bt") : null,
+      forGame("ludo") ? h("p", { class: "lab" }, "Ludo board") : null,
+      forGame("ludo") ? pick(LUDO_BOARDS, "lb") : null,
       h("p", { class: "lab" }, "Animation"), pick(ANIMS, "anim"),
-      h("div", { class: "rules" }, sw("snd", "Sound"), sw("hap", "Vibration"), sw("autoq", "Auto-queen promotion"), sw("auto", "Auto-roll dice")),
+      h("div", { class: "rules" }, sw("snd", "Sound"), sw("hap", "Vibration"),
+        forGame("chess") ? sw("autoq", "Auto-queen promotion") : null,
+        forGame("ludo") ? sw("auto", "Auto-roll dice") : null),
       h("button", { class: "pbtn full", onclick: () => sh.remove() }, "Done")));
   };
   draw(); ov.append(sh);
