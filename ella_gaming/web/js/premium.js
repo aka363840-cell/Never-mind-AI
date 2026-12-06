@@ -7,8 +7,65 @@ import { prefs, sfx, buzz, notify, themeAttrs, settingsSheet } from "./pg_fx.js"
 const NS = "http://www.w3.org/2000/svg";
 const S = (t, a = {}, ...k) => { const e = document.createElementNS(NS, t); for (const [n, v] of Object.entries(a)) e.setAttribute(n, v); k.flat().forEach((x) => x && e.append(x)); return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const UNO_COLORS = { r: ["#ff6b6b", "#c4161f", "#ffd23f"], y: ["#ffe066", "#e0a400", "#fff"], g: ["#46dd86", "#0f8a47", "#fff"], b: ["#5b98ff", "#1743b8", "#fff"], w: ["#ff4b55", "#ffd23f", "#2fbf71", "#5b98ff"] };
+const animOn = () => prefs.anim !== "off";
+const rectCenter = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const fxHost = () => document.querySelector(".pg") || document.querySelector("#overlay-root") || document.body;
+function burst(x, y, colors = UNO_COLORS.w, n = 18) {
+  if (!animOn()) return;
+  const host = fxHost();
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5, d = 24 + Math.random() * 52;
+    const dot = document.createElement("i");
+    dot.className = "fxdot";
+    dot.style.left = x + "px"; dot.style.top = y + "px";
+    dot.style.color = colors[i % colors.length]; dot.style.background = colors[i % colors.length];
+    dot.style.setProperty("--dx", Math.cos(a) * d + "px");
+    dot.style.setProperty("--dy", Math.sin(a) * d + "px");
+    dot.style.animationDuration = 0.55 + Math.random() * 0.3 + "s";
+    host.append(dot); setTimeout(() => dot.remove(), 1000);
+  }
+}
+function confetti(n = 90) {
+  if (!animOn()) return;
+  const host = document.createElement("div"); host.className = "confetti";
+  const colors = ["#ffd23f", "#ff4b55", "#2fbf71", "#5b98ff", "#c77dff", "#fff"];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement("i");
+    p.style.left = Math.random() * 100 + "%";
+    p.style.background = colors[i % colors.length];
+    p.style.height = 8 + Math.random() * 10 + "px";
+    p.style.setProperty("--dx", Math.random() * 180 - 90 + "px");
+    p.style.setProperty("--d", 1.8 + Math.random() * 1.6 + "s");
+    p.style.setProperty("--dl", Math.random() * 0.5 + "s");
+    host.append(p);
+  }
+  fxHost().append(host);
+  setTimeout(() => host.remove(), 4300);
+}
+function flyCard(fromEl, toEl, card, back = false) {
+  if (!animOn() || !fromEl || !toEl) return;
+  const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+  if (!a.width || !b.width) return;
+  const ghost = (back ? cardBack() : unoCard(card || "w")).cloneNode(true);
+  ghost.classList.add("flying");
+  ghost.style.left = a.left + "px"; ghost.style.top = a.top + "px";
+  ghost.style.width = a.width + "px"; ghost.style.height = a.height + "px";
+  fxHost().append(ghost);
+  requestAnimationFrame(() => {
+    ghost.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px) rotate(-8deg) scale(.9)`;
+    ghost.style.opacity = ".1";
+  });
+  setTimeout(() => ghost.remove(), 420);
+}
+function shake(el) {
+  if (!el || !animOn()) return;
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+  setTimeout(() => el.classList.remove("shake"), 460);
+}
 const NAMES = { uno: "UNO", ludo: "LUDO", chess: "CHESS" };
 const CAP = { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛" };
+const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const PIECE = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const GLYPH = { s: "⊘", r: "⇄", d: "+2", "4": "+4", "": "" };
 const TOKEN_COLORS = [["red", "#ff6b6b", "#c4161f"], ["green", "#46dd86", "#0f8a47"], ["yellow", "#ffe066", "#e0a400"], ["blue", "#5b98ff", "#1743b8"]];
@@ -79,6 +136,7 @@ export function openPremium(ctx, start) {
   themeAttrs(ov);
   document.querySelector("#overlay-root").append(ov);
   let room = null, gen = 0, ctl = null, timer = 0, board = null, cSel = null, hold = false, pend = null, rolling = false, recvAt = 0;
+  let unoSort = false, handKey = "", chessFx = null, clkMax = {}, flipManual = false, clkWarn = {};
   const ticks = [], put = (...k) => inner.replaceChildren(...k.filter(Boolean));
   const toast = ctx.toast, errText = (e) => (e && e.message) || "Something went wrong.";
   const back = () => { if (room) leaveView(); else close(); };
@@ -134,14 +192,35 @@ export function openPremium(ctx, start) {
   function apply(d) {
     if (hold) { if (!pend || d.v > pend.v) pend = d; return; }
     if (room && d.v <= room.v && d.code === room.code) return;
-    const prev = room, first = !room || room.code !== d.code; cSel = null; room = d; recvAt = Date.now(); if (d.players.some((p) => p.id === d.me)) lastRoom.set(d.code); if (first) board = null; render(); if (!first) fx(prev, d);
+    const prev = room, first = !room || room.code !== d.code; cSel = null; room = d; recvAt = Date.now();
+    if (d.players.some((p) => p.id === d.me)) lastRoom.set(d.code);
+    if (first) { board = null; handKey = ""; unoSort = false; clkMax = {}; flipManual = false; clkWarn = {}; }
+    chessFx = null;
+    if (prev && prev.g && d.g && d.game === "chess" && (d.g.mv || []).length > (prev.g.mv || []).length && d.g.last) {
+      const [fr, fc, tr, tc] = d.g.last;
+      const dest = prev.g.b && prev.g.b[tr] ? prev.g.b[tr][tc] : ".";
+      chessFx = { last: d.g.last, captured: !!dest && dest !== "." };
+    }
+    render(); if (!first) fx(prev, d);
   }
   function fx(p, d) {
     if (!p || !p.g || !d.g) return;
     if (d.status === "done" && p.status !== "done") { const w = won(d); w ? sfx.win() : sfx.lose(); notify(w ? "success" : "error"); return; }
-    if (d.game === "chess") { if (d.g.mv.length > p.g.mv.length) { const cap = (d.g.lost.w + d.g.lost.b).length > (p.g.lost.w + p.g.lost.b).length; cap ? sfx.capture() : sfx.move(); buzz(cap ? "medium" : "light"); } }
-    else if (d.game === "uno") { if (d.g.top !== p.g.top) sfx.card(); if (d.g.vuln && d.g.vuln !== p.g.vuln && d.g.vuln !== d.me) { sfx.alert(); buzz("heavy"); } }
-    else if (d.g.rv && (d.g.last !== p.g.last)) sfx.move();
+    if (d.game === "chess") {
+      if ((d.g.mv || []).length > (p.g.mv || []).length) {
+        const cap = (d.g.lost.w + d.g.lost.b).length > (p.g.lost.w + p.g.lost.b).length;
+        cap ? sfx.capture() : sfx.move(); buzz(cap ? "medium" : "light");
+        if (d.g.check && !p.g.check) { sfx.check(); buzz("heavy"); }
+      }
+    } else if (d.game === "uno") {
+      if (d.g.top !== p.g.top) {
+        sfx.flip();
+        const disc = ov.querySelector(".disc");
+        if (disc) { disc.classList.add("pop"); const [x, y] = rectCenter(disc); burst(x, y, UNO_COLORS[d.g.color] || UNO_COLORS.w, 16); setTimeout(() => disc.classList.remove("pop"), 440); }
+      }
+      if (d.g.vuln && d.g.vuln !== p.g.vuln && d.g.vuln !== d.me) { sfx.alert(); buzz("heavy"); }
+      if ((d.g.pend || 0) > (p.g.pend || 0)) { shake(ov.querySelector(".turnbar")); sfx.draw(); }
+    } else if (d.g.rv && (d.g.last !== p.g.last)) sfx.move();
     if (d.status === "playing" && d.g.turn === d.me && p.g.turn !== d.me) { sfx.turn(); notify("warning"); }
   }
   const won = (d) => d.winner === d.me || (d.game === "ludo" && d.g && d.g.team && d.g.wt != null && d.g.wt === d.g.seat[d.me] % 2);
@@ -152,9 +231,13 @@ export function openPremium(ctx, start) {
     clearInterval(timer); ticks.length = 0;
     ov.querySelectorAll(".sheet.end").forEach((e) => e.remove());
     if (d.status === "lobby" || !d.g) return lobbyView(d, inRoom);
+    const animated = !!chessFx;
     ({ uno: unoView, ludo: ludoView, chess: chessView })[d.game](d);
     timer = setInterval(() => ticks.forEach((f) => f()), 500);
-    if (d.status === "done" || (d.game === "uno" && d.g.rdone)) winnerView(d);
+    if (d.status === "done" || (d.game === "uno" && d.g.rdone)) {
+      if (animated) setTimeout(() => { if (room && room.code === d.code) winnerView(d); }, 380);
+      else winnerView(d);
+    }
   }
   function invite(d) {
     const url = d.link || "", text = `Join my ${NAMES[d.game]} table on Ella! Code ${d.code}`, w = window.Telegram && window.Telegram.WebApp;
@@ -187,36 +270,63 @@ export function openPremium(ctx, start) {
     return h("div", { class: "rules" }, R);
   }
   function turnBar(d, name, mine) {
-    const left = h("small", {}); const bar = h("div", { class: "turnbar" + (mine ? " me" : "") }, mine ? "Your turn " : name + "'s turn ", left);
-    const t = () => { const s = Math.max(0, d.deadline - Math.floor(Date.now() / 1000)); left.textContent = d.status === "playing" && !(d.game === "chess" && d.g.tc) && !(by(d, d.g.turn).bot) ? `· ${s}s` : ""; };
+    const left = h("small", {}), prog = h("i", { class: "tprog" });
+    const bar = h("div", { class: "turnbar" + (mine ? " me" : "") }, mine ? "Your turn " : name + "'s turn ", left, prog);
+    const total = d.game === "chess" ? Math.max(1, (d.g.clk && d.g.clk[d.g.turn]) || 1) : d.g.rdone ? 20 : 60;
+    const t = () => {
+      const s = Math.max(0, d.deadline - Math.floor(Date.now() / 1000));
+      left.textContent = d.status === "playing" && !(d.game === "chess" && d.g.tc) && !(by(d, d.g.turn).bot) ? `· ${s}s` : "";
+      prog.style.width = Math.max(0, Math.min(100, (s / total) * 100)) + "%";
+    };
     t(); ticks.push(t); return bar;
   }
   const by = (d, id) => d.players.find((p) => p.id === id) || { name: "Player" };
 
   function unoView(d) {
     const g = d.g, mine = g.turn === d.me && d.status === "playing" && !g.rdone, can = new Set(g.rdone ? [] : g.playable), vuln = g.vuln;
-    const opps = d.players.filter((p) => p.id !== d.me).map((p) => h("div", { class: "opp" + (g.turn === p.id && d.status === "playing" ? " on-turn" : "") }, p.bot ? h("div", { class: "avatar bot" }, "🤖") : ctx.avatar({ display_name: p.name, photo_url: p.photo }), h("span", {}, p.name), h("span", { class: "cnt" + (g.counts[p.id] === 1 ? " one" : "") }, g.counts[p.id] === 1 ? "UNO!" : g.counts[p.id] + " cards")));
+    const fan = (n) => { const k = Math.min(5, n); return h("div", { class: "ofan" }, Array.from({ length: k }, (_, i) => { const el = h("i", {}); el.style.transform = `translateX(-50%) rotate(${(i - (k - 1) / 2) * 11}deg)`; return el; })); };
+    const opps = d.players.filter((p) => p.id !== d.me).map((p) => h("div", { class: "opp" + (g.turn === p.id && d.status === "playing" ? " on-turn" : "") }, p.bot ? h("div", { class: "avatar bot" }, "🤖") : ctx.avatar({ display_name: p.name, photo_url: p.photo }), h("span", {}, p.name), fan(g.counts[p.id] || 0), h("span", { class: "cnt" + (g.counts[p.id] === 1 ? " one" : "") }, g.counts[p.id] === 1 ? "UNO!" : g.counts[p.id] + " cards")));
     const others = d.players.filter((p) => p.id !== d.me);
-    const pick = (c) => {
+    const pick = (c, el) => {
       if (!can.has(c)) return buzz("light");
+      const disc = ov.querySelector(".disc");
+      if (disc) flyCard(el, disc, c);
       const seven = d.opts.seven && c.slice(1) === "7" && g.hand.length > 1, go = (extra) => act("play", { card: c, ...extra });
       if (c[0] === "w") return colorSheet((color) => go({ color }));
       if (seven) return playerSheet(others, (to) => go({ to }));
       go({});
     };
-    const hand = h("div", { class: "hand" }, g.hand.map((c) => { const el = unoCard(c, can.has(c) ? "can" : "dim"); el.addEventListener("click", () => pick(c)); return el; }));
-    const draw = cardBack("pile" + (mine && !g.drawn ? " tap" : "")); draw.classList.add("pile"); draw.addEventListener("click", () => mine && !g.drawn && act("draw"));
+    const cards = unoSort ? [...g.hand].sort((a, b) => (a[0] + a.slice(1)).localeCompare(b[0] + b.slice(1))) : g.hand;
+    const key = cards.join(","), deal = key !== handKey; handKey = key;
+    const hand = h("div", { class: "hand" }, cards.map((c, i) => {
+      const el = unoCard(c, can.has(c) ? "can" : "dim");
+      el.style.setProperty("--i", i);
+      if (deal && animOn()) el.classList.add("deal");
+      el.addEventListener("click", () => pick(c, el));
+      return el;
+    }));
+    const draw = cardBack("pile" + (mine && !g.drawn ? " tap" : "")); draw.classList.add("pile");
+    draw.addEventListener("click", () => {
+      if (!mine || g.drawn) return;
+      const handEl = ov.querySelector(".hand");
+      if (handEl) flyCard(draw, handEl, null, true);
+      sfx.draw(); buzz("light"); act("draw");
+    });
     const disc = unoCard(g.top, "disc");
     const score = g.target ? h("div", { class: "plrs score" }, d.players.map((p) => h("div", { class: "me-chip" }, p.name, h("b", {}, " " + (g.score[p.id] || 0)), h("small", {}, " /" + g.target)))) : null;
-    const callBtn = vuln === d.me ? h("button", { class: "pbtn uno-call", onclick: () => act("uno") }, "UNO!") : vuln && d.status === "playing" ? h("button", { class: "pbtn catch", onclick: () => act("catch") }, "🚨 Catch " + by(d, vuln).name + "!") : null;
+    const callBtn = vuln === d.me ? h("button", { class: "pbtn uno-call", onclick: (e) => { const [x, y] = rectCenter(e.currentTarget); burst(x, y, ["#ff4b55", "#ffd23f", "#fff"], 28); sfx.uno(); buzz("heavy"); act("uno"); } }, "UNO!")
+      : vuln && d.status === "playing" ? h("button", { class: "pbtn catch", onclick: (e) => { sfx.catch(); buzz("heavy"); shake(e.currentTarget); act("catch"); } }, "🚨 Catch " + by(d, vuln).name + "!") : null;
+    const sortBtn = h("button", { class: "sortbtn", "aria-label": "Sort hand", "aria-pressed": String(unoSort), onclick: () => { unoSort = !unoSort; render(); } }, "⇅");
     put(hdr("UNO", "Table " + d.code + (g.target ? " · Round " + g.round : "")),
       score,
-      h("div", { class: "felt" }, h("div", { class: "opps" }, opps), h("div", { class: "mid" }, h("span", { class: "ring " + g.color }), draw, disc), turnBar(d, by(d, g.turn).name, mine),
+      h("div", { class: "felt" }, h("div", { class: "opps" }, opps), h("div", { class: "mid" }, h("span", { class: "ring " + g.color }), h("span", { class: "dirbadge" }, g.dir === -1 ? "↺" : "↻"), draw, disc), turnBar(d, by(d, g.turn).name, mine),
         g.last ? h("div", { class: "hint tight" }, g.last) : null,
         g.pend ? h("div", { class: "turnbar" }, mine ? `Stack a draw card, or take ${g.pend}` : `+${g.pend} pending`) : null,
         callBtn,
         !mine && can.size && d.status === "playing" ? h("div", { class: "hint tight" }, "⚡ Jump in with your matching card!") : null,
-        g.drawn && mine ? h("div", { class: "acts two" }, h("button", { class: "pbtn", onclick: () => pick(g.drawn) }, "Play drawn card"), h("button", { class: "pbtn ghost", onclick: () => act("pass") }, "Keep & pass")) : null, hand));
+        g.drawn && mine ? h("div", { class: "acts two" }, h("button", { class: "pbtn", onclick: () => pick(g.drawn) }, "Play drawn card"), h("button", { class: "pbtn ghost", onclick: () => act("pass") }, "Keep & pass")) : null,
+        h("div", { class: "unoinfo" }, h("span", {}, `🃏 ${g.deck} in deck`), h("span", {}, `Round ${g.round}`), g.target ? h("span", {}, `🎯 ${g.target} pts`) : null),
+        h("div", { class: "uno-tools" }, sortBtn), hand));
   }
   function playerSheet(list, done) {
     const sh = h("div", { class: "sheet", onclick: (e) => e.target === sh && sh.remove() }, h("div", { class: "box" }, h("h3", {}, "Swap hands with…"),
@@ -262,14 +372,17 @@ export function openPremium(ctx, start) {
 
   const mmss = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   function chessView(d) {
-    const g = d.g, flip = g.w !== d.me, mine = g.turn === d.me && d.status === "playing", rows = g.b, mySide = g.w === d.me, live = d.status === "playing";
+    const g = d.g, fxMove = chessFx, flip = (g.w !== d.me) !== flipManual, mine = g.turn === d.me && d.status === "playing", rows = g.b, mySide = g.w === d.me, live = d.status === "playing";
+    chessFx = null;
     const dests = (r, c) => g.legal.filter((m) => m[0] === r && m[1] === c).map((m) => [m[2], m[3]]);
     const go = (ar, ac) => {
       if (!mine) return;
       const p = rows[ar][ac];
       if (cSel && dests(...cSel).some((x) => x[0] === ar && x[1] === ac)) {
         const from = cSel, pc = rows[from[0]][from[1]], send = (promo) => { cSel = null; act("move", { m: [...from, ar, ac], promo }); };
-        return pc.toLowerCase() === "p" && (ar === 0 || ar === 7) ? promoSheet(mySide, send) : send("Q");
+        const promo = pc.toLowerCase() === "p" && (ar === 0 || ar === 7);
+        if (promo && prefs.autoq) { sfx.promote(); return send("Q"); }
+        return promo ? promoSheet(mySide, send) : send("Q");
       }
       cSel = p !== "." && (p === p.toUpperCase()) === mySide && dests(ar, ac).length ? [ar, ac] : null; buzz("light"); render();
     };
@@ -278,25 +391,69 @@ export function openPremium(ctx, start) {
         S("radialGradient", { id: "ck" }, S("stop", { offset: "0", "stop-color": "#ff3b45", "stop-opacity": ".95" }), S("stop", { offset: "1", "stop-color": "#ff3b45", "stop-opacity": "0" }))),
       S("rect", { x: -4, y: -4, width: 88, height: 88, rx: 5, fill: "url(#cf)" }), S("rect", { x: -1, y: -1, width: 82, height: 82, rx: 2, fill: "#2a1b12" }));
     const to = cSel ? dests(...cSel) : [];
+    let destEl = null, li = 0;
     for (let dr = 0; dr < 8; dr++) for (let dc = 0; dc < 8; dc++) {
       const ar = flip ? 7 - dr : dr, ac = flip ? 7 - dc : dc, p = rows[ar][ac], x = dc * 10, y = dr * 10;
-      svg.append(S("rect", { x, y, width: 10, height: 10, class: "sq " + ((dr + dc) % 2 ? "d" : "l") }));
-      if (g.last && ((g.last[0] === ar && g.last[1] === ac) || (g.last[2] === ar && g.last[3] === ac))) svg.append(S("rect", { x, y, width: 10, height: 10, fill: "#f4c76b", opacity: ".42" }));
+      const lastSq = !!g.last && ((g.last[0] === ar && g.last[1] === ac) || (g.last[2] === ar && g.last[3] === ac));
+      svg.append(S("rect", { x, y, width: 10, height: 10, class: "sq " + ((dr + dc) % 2 ? "d" : "l") + (lastSq ? " lastmove" : "") }));
+      if (lastSq) svg.append(S("rect", { x, y, width: 10, height: 10, fill: "#f4c76b", opacity: ".42" }));
       if (cSel && cSel[0] === ar && cSel[1] === ac) svg.append(S("rect", { x, y, width: 10, height: 10, fill: "#6fe3b0", opacity: ".55" }));
-      if (g.check && p.toLowerCase() === "k" && (p === p.toUpperCase()) === (g.turn === g.w)) svg.append(S("circle", { cx: x + 5, cy: y + 5, r: 7, fill: "url(#ck)" }));
-      if (p !== ".") svg.append(S("text", { x: x + 5, y: y + 7.7, "text-anchor": "middle", "font-size": 8.6, class: "gl " + (p === p.toUpperCase() ? "wp" : "bp") }, PIECE[p.toLowerCase()] + "\uFE0E"));
-      if (to.some((t) => t[0] === ar && t[1] === ac)) svg.append(p === "." ? S("circle", { cx: x + 5, cy: y + 5, r: 1.9, fill: "#6fe3b0", opacity: ".9" }) : S("circle", { cx: x + 5, cy: y + 5, r: 4.4, fill: "none", stroke: "#6fe3b0", "stroke-width": 1, opacity: ".95" }));
+      if (g.check && p.toLowerCase() === "k" && (p === p.toUpperCase()) === (g.turn === g.w)) svg.append(S("circle", { cx: x + 5, cy: y + 5, r: 7, fill: "url(#ck)", class: "checkglow" }));
+      if (p !== ".") {
+        const pt = S("text", { x: x + 5, y: y + 7.7, "text-anchor": "middle", "font-size": 8.6, class: "gl " + (p === p.toUpperCase() ? "wp" : "bp") + (fxMove && fxMove.last[2] === ar && fxMove.last[3] === ac ? " moving" : "") }, PIECE[p.toLowerCase()] + "\uFE0E");
+        if (fxMove && fxMove.last[2] === ar && fxMove.last[3] === ac) destEl = pt;
+        svg.append(pt);
+      }
+      if (to.some((t) => t[0] === ar && t[1] === ac)) {
+        const dot = p === "." ? S("circle", { cx: x + 5, cy: y + 5, r: 1.9, fill: "#6fe3b0", opacity: ".9", class: "dot" }) : S("circle", { cx: x + 5, cy: y + 5, r: 4.4, fill: "none", stroke: "#6fe3b0", "stroke-width": 1, opacity: ".95", class: "dot" });
+        dot.style.setProperty("--i", li++);
+        svg.append(dot);
+      }
       if (dc === 0) svg.append(S("text", { x: -2.1, y: y + 6, "text-anchor": "middle", "font-size": 2.8, class: "coord" }, String(8 - ar)));
       if (dr === 7) svg.append(S("text", { x: x + 5, y: 83, "text-anchor": "middle", "font-size": 2.8, class: "coord" }, "abcdefgh"[ac]));
       const hit = S("rect", { x, y, width: 10, height: 10, fill: "transparent", class: "hit" }); hit.addEventListener("click", () => go(ar, ac)); svg.append(hit);
     }
+    if (fxMove && animOn()) {
+      const [fr, fc, tr, tc] = fxMove.last;
+      const scr = (r, c) => [flip ? 7 - c : c, flip ? 7 - r : r];
+      const [fcx, fry] = scr(fr, fc), [tcx, tcy] = scr(tr, tc);
+      const x1 = fcx * 10 + 5, y1 = fry * 10 + 5, x2 = tcx * 10 + 5, y2 = tcy * 10 + 5;
+      const mover = rows[tr][tc];
+      if (mover && mover !== ".") {
+        const ghost = S("text", { x: x1, y: y1 + 7.7, "text-anchor": "middle", "font-size": 8.6, class: "gl ghost " + (mover === mover.toUpperCase() ? "wp" : "bp") }, PIECE[mover.toLowerCase()] + "\uFE0E");
+        ghost.style.transition = `transform ${prefs.anim === "reduced" ? 120 : 300}ms cubic-bezier(.2,.8,.2,1)`;
+        ghost.style.transform = "translate(0px,0px)";
+        svg.append(S("line", { x1, y1, x2, y2, class: "mvarrow" }));
+        svg.append(ghost);
+        requestAnimationFrame(() => { ghost.style.transform = `translate(${x2 - x1}px,${y2 - y1}px)`; });
+        const ms = prefs.anim === "reduced" ? 140 : 330;
+        setTimeout(() => { ghost.remove(); destEl && destEl.classList.remove("moving"); }, ms);
+        if (fxMove.captured) {
+          setTimeout(() => {
+            const r = svg.getBoundingClientRect();
+            const px = r.left + ((x2 + 4) / 88) * r.width, py = r.top + ((y2 + 4) / 88) * r.height;
+            burst(px, py, ["#ff4b55", "#ffd23f", "#fff"], 24);
+          }, ms * 0.55);
+        }
+      }
+    }
     const strip = (p) => {
       const white = g.w === p.id, got = white ? g.lost.b : g.lost.w;                 // what this player has captured
+      const adv = (white ? 1 : -1) * ([...g.lost.b].reduce((a, k) => a + (VAL[k] || 0), 0) - [...g.lost.w].reduce((a, k) => a + (VAL[k] || 0), 0));
       const clock = h("span", { class: "clk" });
-      const upd = () => { let n = g.clk[p.id] ?? 0; if (g.turn === p.id && live) n = Math.max(0, g.rem - Math.floor((Date.now() - recvAt) / 1000)); clock.textContent = g.tc ? mmss(n) : ""; clock.classList.toggle("low", g.tc && live && n <= 10); };
+      const upd = () => {
+        let n = g.clk[p.id] ?? 0;
+        if (g.turn === p.id && live) n = Math.max(0, g.rem - Math.floor((Date.now() - recvAt) / 1000));
+        const total = clkMax[p.id] = Math.max(clkMax[p.id] || 0, n);
+        clock.textContent = g.tc ? mmss(n) : "";
+        clock.classList.toggle("low", g.tc && live && n <= 10);
+        clock.style.setProperty("--p", total ? (n / total) * 100 : 0);
+        if (g.tc && live && n <= 10 && n > 0 && !clkWarn[p.id]) { clkWarn[p.id] = true; sfx.alert(); buzz("heavy"); }
+        if (n > 10) clkWarn[p.id] = false;
+      };
       upd(); ticks.push(upd);
       return h("div", { class: "pstrip" + (g.turn === p.id && live ? " on-turn" : "") }, p.bot ? h("div", { class: "avatar bot" }, "🤖") : ctx.avatar({ display_name: p.name, photo_url: p.photo }),
-        h("span", { class: "pn" }, h("b", {}, p.name), h("small", { class: white ? "capw" : "capb" }, [...got].map((k) => CAP[k]).join(""))), clock);
+        h("span", { class: "pn" }, h("b", {}, p.name, adv ? h("small", { class: "mat" }, (adv > 0 ? "+" : "") + adv) : null), h("small", { class: white ? "capw" : "capb" }, [...got].map((k) => CAP[k]).join(""))), clock);
     };
     const opp = d.players.find((p) => p.id !== d.me) || d.players[0], me = d.players.find((p) => p.id === d.me) || d.players[0];
     const mv = h("div", { class: "moves", "aria-label": "Move history" }, g.mv.map((m, i) => h("span", { class: i % 2 ? "bk" : "wh" }, i % 2 ? m : `${i / 2 + 1}. ${m}`)));
@@ -308,8 +465,16 @@ export function openPremium(ctx, start) {
       g.draw === d.me ? h("button", { class: "pbtn ghost", onclick: () => act("draw_no") }, "Cancel draw offer") : h("button", { class: "pbtn ghost", onclick: () => act("draw") }, "🤝 Draw"),
       g.undo === d.me ? h("button", { class: "pbtn ghost", onclick: () => act("undo_no") }, "Cancel undo") : h("button", { class: "pbtn ghost", disabled: !g.can_undo, onclick: () => act("undo") }, "↩️ Undo"),
       h("button", { class: "pbtn ghost", onclick: () => confirmSheet("Resign this game?", "Resign", () => act("resign")) }, "🏳 Resign")) : null;
-    put(hdr("CHESS", "Table " + d.code + (oppBot ? " · vs computer" : "")), strip(opp), svg, strip(me), mv, offer,
-      h("p", { class: "hint tight" }, g.check && live ? "Check!" : mine ? "Tap a piece, then a highlighted square." : live ? "Waiting for your opponent…" : ""), tools);
+    const flipBtn = h("button", { class: "pbtn ghost mini", onclick: () => { flipManual = !flipManual; render(); } }, "⇅ Flip board");
+    const pgnBtn = h("button", { class: "pbtn ghost mini", onclick: () => {
+      const moves = g.mv.map((m, i) => (i % 2 ? m : `${i / 2 + 1}. ${m}`)).join(" ");
+      const black = d.players.find((p) => p.id !== g.w);
+      const text = `[Event "Ella Chess"]\n[White "${by(d, g.w).name}"]\n[Black "${black ? black.name : "?"}"]\n[Result "${g.res || "*"}"]\n\n${moves}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast("PGN copied"), () => toast("Could not copy"));
+    } }, "📋 PGN");
+    const checkbar = g.check && live ? h("div", { class: "checkbar" }, "⚠ Check!") : null;
+    put(hdr("CHESS", "Table " + d.code + (oppBot ? " · vs computer" : "")), strip(opp), svg, strip(me), h("div", { class: "chess-tools" }, flipBtn, pgnBtn), mv, offer, checkbar,
+      h("p", { class: "hint tight" }, mine ? `${g.legal.length} legal move${g.legal.length === 1 ? "" : "s"} · Tap a piece, then a highlighted square.` : live ? "Waiting for your opponent…" : ""), tools);
   }
   function promoSheet(white, done) {
     const sh = h("div", { class: "sheet", onclick: (e) => e.target === sh && sh.remove() }, h("div", { class: "box" }, h("h3", {}, "Promote to"),
@@ -328,6 +493,7 @@ export function openPremium(ctx, start) {
         h("div", { class: "win-t" }, (d.g.rdone.w === d.me ? "You" : by(d, d.g.rdone.w).name) + " won the round"), h("p", { class: "hint" }, `+${d.g.rdone.pts} points`),
         h("div", { class: "tbl" }, d.players.map((p) => h("div", {}, h("span", {}, p.name), h("b", {}, `${d.g.score[p.id] || 0} / ${d.g.target}`)))),
         h("button", { class: "pbtn full", onclick: () => { sh.remove(); act("next"); } }, "Next round")));
+      confetti(80);
       return ov.append(sh);
     }
     const w = won(d), draw = d.winner == null, sh = h("div", { class: "sheet end" }, h("div", { class: "box" }, h("div", { class: "win" }, draw ? "🤝" : w ? "🏆" : "🎉"),
@@ -335,6 +501,7 @@ export function openPremium(ctx, start) {
       d.game === "uno" && d.g.target ? h("div", { class: "tbl" }, d.players.map((p) => h("div", {}, h("span", {}, p.name), h("b", {}, String(d.g.score[p.id] || 0))))) : null,
       d.host === d.me ? h("button", { class: "pbtn full", onclick: () => { sh.remove(); act("again"); } }, "Play again") : h("p", { class: "hint" }, "Waiting for the host…"),
       h("button", { class: "pbtn ghost full", onclick: async () => { sh.remove(); await act("leave"); leaveView(); } }, "Leave table")));
+    if (w && !draw) confetti(120);
     ov.append(sh);
   }
 
