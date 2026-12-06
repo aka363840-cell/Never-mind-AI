@@ -14,7 +14,7 @@ from database.session import db
 from game.rules import R
 from handlers import views
 from keyboards.menus import back, kb
-from utils import brand, effects
+from utils import effects
 from services.errors import GameError
 from utils.telegram import safe_answer, safe_edit
 
@@ -171,13 +171,14 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
     """On /start in the DM: a short flash appears, is deleted, and the start menu opens right after.
     Default flash = the 🔥 emoji message. If START_STICKER_PACK is set, a sticker from that normal sticker
     pack is flashed instead (falling back to the emoji if the pack can't be loaded).
-    START_STICKER_FLASH_SECS = how long the flash stays (default 2.5 s; 0 switches the flash off).
+    START_STICKER_FLASH_SECS = how long the flash stays (default 1.5 s; 0 switches the flash off).
+    The flash never carries the message effect - the welcome TEXT card does, after the flash is gone.
     Pure flair: never raises, never blocks the menu."""
     try:
         try:
-            secs = float(os.getenv("START_STICKER_FLASH_SECS", "2.5"))
+            secs = float(os.getenv("START_STICKER_FLASH_SECS", "1.5"))
         except ValueError:
-            secs = 2.5
+            secs = 1.5
         if secs <= 0:
             return
         sent: Message | None = None
@@ -200,14 +201,7 @@ async def _flash_sticker(m: Message, bot: Bot) -> None:
                 except TelegramBadRequest as e:
                     log.warning("could not send the start sticker (%s) - using the emoji flash", e)
         if sent is None and _FLASH_EMOJI:     # default: emoji message flash (or the pack's fallback)
-            effect_emoji = effects.start_emoji()
-            flash = _FLASH_EMOJI
-            if effects.effect_for(m, effect_emoji) and flash.strip() == effect_emoji:
-                # the effect already draws this emoji - don't stack the same emoji on top of it
-                flash = brand.EMOJI if brand.EMOJI and brand.EMOJI != effect_emoji else "✨"
-            sent = await effects.answer(m, flash, emoji=effect_emoji)
-            if getattr(sent, "effect_id", None):    # let the full-screen effect finish before the flash disappears
-                secs = max(secs, 3.0)
+            sent = await m.answer(_FLASH_EMOJI)     # plain flash - the welcome text below carries the effect
         if sent is None:
             return
         await asyncio.sleep(secs)                 # let it play before it vanishes
@@ -224,8 +218,12 @@ async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> Non
     if group:                                                 # groups: plain text card, so every page opens in this same message (a video message can't turn into text)
         await m.answer(text, reply_markup=markup)
         return
+    if effects.effect_for(m, effects.start_emoji()):          # DM + effect: intro clip first, then the welcome TEXT card carries the fire effect
+        await _intro_video(m, None, None)
+        await effects.answer(m, text, markup, emoji=effects.start_emoji())
+        return
     if not await _intro_video(m, text, markup):               # DM: video + short caption in ONE message
-        await m.answer(text, reply_markup=markup)             # no video available: plain text (the flash already carried the effect)
+        await m.answer(text, reply_markup=markup)             # no video available: plain text
 
 
 @router.message(Command("start", "menu"))
