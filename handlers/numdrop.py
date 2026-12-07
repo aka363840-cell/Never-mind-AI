@@ -60,7 +60,7 @@ async def start_dm(m: Message):
 
 
 @router.message(Command("g"), GROUP, _Running())
-async def guess_cmd(m: Message, command: CommandObject, db_user: User):
+async def guess_cmd(m: Message, command: CommandObject, db_user: User, bot: Bot):
     g = N.GAMES.get(m.chat.id)
     if g is None:
         return
@@ -86,6 +86,7 @@ async def guess_cmd(m: Message, command: CommandObject, db_user: User):
         except Exception:
             log.exception("numdrop payout failed")
             N.GAMES[g.chat_id] = g                    # let somebody else still win rather than lose the prize
+            g.task = asyncio.create_task(_expire(bot, g))      # finish() cancelled the expiry timer: without a new one the game would never end
             raise
         today, total = await N.wins(uid)
         from services import economy
