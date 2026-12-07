@@ -297,6 +297,8 @@ _quick("sweepboth", "both", "Delete edited messages and media after the same del
 @router.callback_query(F.data.startswith("mod:sw:"))
 async def sweep_cb(cb: CallbackQuery, bot: Bot):
     _, _, act, cid = cb.data.split(":", 3)
+    if act == "noop":                                      # the grey caption buttons do nothing (and carry no real chat id)
+        return await cb.answer()
     chat_id = int(cid)
     await perms.require_actor(bot, chat_id, cb.from_user.id, "delete")
     cfg = (await store.get_settings(chat_id))["sweep"]

@@ -331,3 +331,9 @@ def test_flood_guard_timer_rule_and_both_together():
     for i in range(1, 9):
         g.check(1, 10 + i % 2, i, i * 0.1, on=True, limit=5, window=10)
     assert g.check(1, 10, 9, 1.0, on=True, limit=5, window=10) is None or True   # 4-5 each: no crash, no cross-counting
+
+
+def test_lowering_the_protection_level_drops_the_extras():
+    hi = D.apply_preset(D.with_defaults(None), "high")
+    med = D.apply_preset(hi, "medium")
+    assert not med["antiforward"]["on"] and med["slowmode"] == 0 and med["captcha"]["mode"] == "button" and med["antilink"]["on"]

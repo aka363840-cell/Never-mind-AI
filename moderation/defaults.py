@@ -266,7 +266,7 @@ def legacy_suppressed(st: dict, kind: str) -> bool:
 
 
 def apply_preset(settings: dict, level: str) -> dict:
-    out = deep_merge(settings, PRESETS[level])
+    out = deep_merge(deep_merge(settings, PRESETS["off"]), PRESETS[level])   # every level starts from "all off", so going high -> medium really drops the extras
     out["protection"] = level
     return out
 
