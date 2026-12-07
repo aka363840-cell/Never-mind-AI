@@ -499,6 +499,7 @@ async def filters_of(chat_id: int) -> list[dict]:
 
 
 async def add_filter(chat_id: int, kind: str, pattern: str, action: str, by_id: int, duration: int | None = None, response: str = "") -> int | None:
+    pattern = pattern[:200]                      # column is String(200): a longer text would crash on PostgreSQL
     cur = await filters_of(chat_id)
     if len(cur) >= MAX_FILTERS:
         return None
