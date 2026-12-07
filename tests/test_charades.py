@@ -11,3 +11,11 @@ def test_words_and_pick():
     assert len(C.WORDS) > 150 and len(set(C.WORDS)) == len(C.WORDS)
     assert all(w == w.lower() and C.norm(w) == w for w in C.WORDS)
     assert C.pick(set(C.WORDS[:-1])) == C.WORDS[-1]
+
+
+def test_wordly_hack_endgame_filter_ignores_other_games():
+    """/endgame of Wordly/Hack must not swallow /endgame while Charades / Word Chain / ... run (their own handlers come after it)."""
+    import ast, pathlib
+    src = pathlib.Path(__file__).resolve().parent.parent.joinpath("handlers", "wordgames.py").read_text()
+    cls = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ClassDef) and n.name == "_HasGame")
+    assert '("wordly", "hack")' in ast.get_source_segment(src, cls)

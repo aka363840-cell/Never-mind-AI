@@ -680,7 +680,7 @@ class _HasGame(Filter):
     """True while Wordly or Hack runs in the chat - otherwise /endgame falls through to WordSeek's own /endgame."""
 
     async def __call__(self, message: Message) -> bool:
-        return svc.running(message.chat.id) is not None
+        return svc.running(message.chat.id) in ("wordly", "hack")      # NOT any game: Charades / Word Chain / ... have their own /endgame after this router
 
 
 @router.message(Command("endgame", "endwordly", "endhack"), _HasGame())
