@@ -235,6 +235,8 @@ async def prepare(m: Message, command: CommandObject | None, bot: Bot, *, right:
             if why:
                 raise ModError(f"🛡 I won't do that - the target is {why}.")
             req.member = member
+        elif uid not in (bot.id, perms.owner_id()):
+            req.member = await perms.get_member(bot, chat_id, uid)   # admin commands (promote/demote/title) need the target's real status
     return req
 
 
