@@ -154,7 +154,8 @@ async def handle_callback(cb, bot: Bot) -> None:
         await _edit(msg, "⚠️ Something went wrong while executing. Some steps may have completed - check /modlog.\n" + explain(e))
     finally:
         _stops.pop(token, None)
-        _running_chats.discard(row.chat_id)
+        if spec.bulk:                                    # a normal confirm (promote, lock...) must not free a running bulk job's slot
+            _running_chats.discard(row.chat_id)
 
 
 def _stop_kb(token: str) -> InlineKeyboardMarkup:

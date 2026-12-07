@@ -276,7 +276,7 @@ async def cmd_permissions(m: Message, command: CommandObject, bot: Bot):
     if (command.args or "").strip().lower() == "reset":
         await perms.require_bot(bot, r.chat_id, "restrict")
         await confirm.request(m, bot, "permreset", {}, title="Reset ALL permission locks",
-                              lines=["Every <code>/lock</code> will be switched off and members get <b>all</b> permissions back (send, media, polls, links, invite, pin, info)."],
+                              lines=["Every <code>/lock</code> will be switched off and members get back whatever the locks took away (send, media, polls, links). Invite / pin / info stay as you set them in Telegram."],
                               warning="This changes what every member of the group can do.")
         return
     nice = {"can_send_messages": "Send messages", "can_send_photos": "Photos", "can_send_videos": "Videos", "can_send_audios": "Audio",
@@ -289,11 +289,11 @@ async def cmd_permissions(m: Message, command: CommandObject, bot: Bot):
 
 
 async def _run_permreset(ctx: confirm.Ctx) -> str:
-    from .commands_msg import apply_locks
+    from .defaults import compute_permissions
     st = await store.get_settings(ctx.chat_id)
     names = [k for k, v in st["locks"].items() if v]
     cur = await actions.default_perm_dict(ctx.bot, ctx.chat_id)
-    full = {f: True for f in cur}
+    full = compute_permissions(cur, {}, st["locks"])        # only what the locks took away comes back (never grants pin / change-info to members)
     try:
         await tg(ctx.bot.set_chat_permissions, ctx.chat_id, actions.perms_obj(full), use_independent_chat_permissions=True)
     except Exception as e:
@@ -301,7 +301,7 @@ async def _run_permreset(ctx: confirm.Ctx) -> str:
         raise ModError(perms.explain(e))
     await store.save_settings(ctx.chat_id, lambda s: s.update(locks={}))
     await store.log_action(ctx.chat_id, ctx.issuer, None, "permreset", detail=f"{len(names)} locks cleared")
-    return "✅ All permission locks are off and members have every permission back."
+    return "✅ All permission locks are off; members have their normal permissions back."
 
 
 confirm.register("permreset", confirm.Spec(actor_right="info", bot_right="restrict", run=_run_permreset))
