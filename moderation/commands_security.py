@@ -74,7 +74,7 @@ def _summary(key: str, sec: dict) -> str:
     return f"{'🟢 ON' if sec['on'] else '🔴 OFF'}  ·  " + "  ".join(bits)
 
 
-def _act(sec: dict) -> str:
+def _act_words(sec: dict) -> str:
     """The punishment in plain words (what happens to the person)."""
     a, d = sec.get("action", "delete"), int(sec.get("duration") or 0)
     if a in ("tmute", "tban"):
@@ -92,9 +92,9 @@ def _plain(key: str, sec: dict) -> str:
     if key == "flood":
         out = ["🟢 <b>ON</b>"]
         if sec.get("on"):
-            out.append(f"If someone sends more than <b>{sec['limit']}</b> messages within <b>{sec['window']} seconds</b>, I {_act(sec)}.")
+            out.append(f"If someone sends more than <b>{sec['limit']}</b> messages within <b>{sec['window']} seconds</b>, I {_act_words(sec)}.")
         if sec.get("consec"):
-            out.append(f"If someone sends <b>{sec['consec']}</b> messages in a row, I {_act(sec)}.")
+            out.append(f"If someone sends <b>{sec['consec']}</b> messages in a row, I {_act_words(sec)}.")
         if sec.get("clear"):
             out.append("I delete all of their flood messages, not just the last one.")
         return "\n".join(out)
@@ -106,13 +106,13 @@ def _plain(key: str, sec: dict) -> str:
             bits.append(f"<b>{sec['mentions']}+</b> @mentions in one message")
         if sec.get("suspicious_links"):
             bits.append("suspicious links")
-        return "🟢 <b>ON</b>\nI act on: " + ", ".join(bits) + f".\nThen I {_act(sec)}."
+        return "🟢 <b>ON</b>\nI act on: " + ", ".join(bits) + f".\nThen I {_act_words(sec)}."
     if key == "antibot":
         return f"🟢 <b>ON</b>\nWhen a normal member adds a bot, I {'ban the bot' if sec.get('action') == 'ban' else 'remove the bot'}."
     if key == "antiforward":
-        return f"🟢 <b>ON</b>\nForwarded messages: I {_act(sec)}."
+        return f"🟢 <b>ON</b>\nForwarded messages: I {_act_words(sec)}."
     if key == "antilink":
-        return f"🟢 <b>ON</b>\nMessages with links (except sites from /whitelist): I {_act(sec)}."
+        return f"🟢 <b>ON</b>\nMessages with links (except sites from /whitelist): I {_act_words(sec)}."
     if key == "antiraid":
         act = {"kick": "kick them", "ban": "ban them", "mute": "mute them"}.get(sec.get("action"), sec.get("action"))
         return (f"🟢 <b>ON</b>\nIf <b>{sec['joins']}</b> people join within <b>{sec['window']} seconds</b>, I lock the group for "

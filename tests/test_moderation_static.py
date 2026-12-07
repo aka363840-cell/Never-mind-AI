@@ -215,3 +215,15 @@ def test_flood_and_lock_names_do_not_clash_with_the_game():
     game = _game_commands()
     new = {"flood", "setfloodtimer", "floodmode", "clearflood", "unapproveall", "fullpromote", "locks", "raid"}
     assert not (new & game), sorted(new & game)
+
+
+def test_no_function_is_defined_twice_in_a_moderation_module():
+    """A second `def x` silently replaces the first (this once broke /antiflood and /antispam status replies)."""
+    import ast
+    import collections
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent / "moderation"
+    for f in root.glob("*.py"):
+        names = collections.Counter(n.name for n in ast.parse(f.read_text()).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+        dup = [k for k, v in names.items() if v > 1]
+        assert not dup, f"{f.name}: defined twice: {dup}"

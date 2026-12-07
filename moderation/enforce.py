@@ -443,11 +443,13 @@ async def on_join(bot: Bot, chat, user, adder, st: dict) -> None:
         await greet.send(bot, chat, user, "welcome")
         return
     ar = st["antiraid"]
-    if ar["on"]:
-        n = _joins.hit(chat.id, now, ar["window"])
-        _recent_joiners[chat.id].append((now, user.id))
+    if ar["on"] or ar.get("until", 0) > store.now():          # a manual /raidmode on works even while automatic detection is off
         active = ar.get("until", 0) > store.now()
-        if not active and n >= ar["joins"]:
+        n = 0
+        if ar["on"]:
+            n = _joins.hit(chat.id, now, ar["window"])
+            _recent_joiners[chat.id].append((now, user.id))
+        if ar["on"] and not active and n >= ar["joins"]:
             until = store.now() + ar["lockdown"]
             await store.save_settings(chat.id, lambda s: s["antiraid"].update(until=until))
             await store.log_action(chat.id, bot.id, None, "raid", reason=f"{n} joins in {ar['window']}s", duration=ar["lockdown"], source="auto")
