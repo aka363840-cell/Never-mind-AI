@@ -165,9 +165,9 @@ async def translate_cmd(m: Message, command: CommandObject):
         log.exception("translate failed")
         return await m.reply("⚠️ The translator isn't reachable right now. Try again in a minute.")
     if not r:
-        return await m.reply("❌ I couldn't translate that.")
+        return await m.reply("❌ I couldn't translate that - the translator may be busy or blocked right now, try again in a minute.")
     text, detected = r
-    await m.reply(f"🌐 <b>{LANGS.get(detected.split('-')[0], detected)} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
+    await m.reply(f"🌐 <b>{html.escape(LANGS.get(detected.split('-')[0], detected))} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
 CAP, CAP_WINDOW = 5, 86400                   # downloads per user per day (command + auto-links together)

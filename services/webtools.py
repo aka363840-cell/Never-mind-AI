@@ -83,8 +83,16 @@ async def rate(a: str, b: str) -> float | None:
 
 async def translate(text: str, to: str) -> tuple[str, str] | None:
     """-> (translated text, detected source language code) via Google's free web endpoint; None when it fails."""
-    d = await _get_json("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + quote(to) + "&q=" + quote(text[:3000], safe=""))
-    if not d or not d[0]:
+    d = None
+    for host in ("translate.googleapis.com", "translate.google.com"):         # same free endpoint on two hosts: one of them is often blocked / rate limited from a server IP
+        try:
+            d = await _get_json(f"https://{host}/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + quote(to) + "&q=" + quote(text[:3000], safe=""))
+        except Exception as e:
+            log.info("translate via %s failed: %s", host, e)
+            d = None
+        if isinstance(d, list) and d and d[0]:
+            break
+    if not isinstance(d, list) or not d or not d[0]:
         return None
     out = "".join(seg[0] for seg in d[0] if seg and seg[0])
     return (out, str(d[2]) if len(d) > 2 and d[2] else "auto") if out else None
