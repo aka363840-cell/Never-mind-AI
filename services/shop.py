@@ -80,11 +80,10 @@ async def buy(uid: int, key: str, qty: int = 1) -> tuple[str, int]:
             if o.stackable:
                 r = await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key)
                                     .values(qty=InventoryItem.qty + qty))
-                if r.rowcount == 0:
-                    await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=qty, level=1, equipped=False))
-                    # lost a race with a concurrent first purchase -> add to it instead
-                    await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key,
-                                                                InventoryItem.qty < qty).values(qty=qty))
+                if r.rowcount == 0 and not await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=qty, level=1, equipped=False)):
+                    # lost a race with a concurrent first purchase -> ADD to the row that now exists
+                    await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key)
+                                    .values(qty=InventoryItem.qty + qty))
             elif not await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=1, level=1, equipped=False)):
                 raise GameError("✅ You already own that item.")
         total = o.price * qty

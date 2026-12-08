@@ -39,10 +39,9 @@ async def _give(s, uid: int, o: ShopItem, qty: int, level: int) -> None:
     if o.stackable:
         r = await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key)
                             .values(qty=InventoryItem.qty + qty))
-        if r.rowcount == 0:
-            await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=qty, level=1, equipped=False))
-            await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key,
-                                                        InventoryItem.qty < qty).values(qty=qty))
+        if r.rowcount == 0 and not await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=qty, level=1, equipped=False)):
+            await s.execute(update(InventoryItem).where(InventoryItem.user_id == uid, InventoryItem.item_key == o.key)
+                            .values(qty=InventoryItem.qty + qty))        # lost a race with a concurrent first insert: add to that row
     elif not await insert_ignore(s, InventoryItem, dict(user_id=uid, item_key=o.key, qty=1, level=level, equipped=False)):
         raise GameError("❌ You already own that item (it can only be owned once).")
 

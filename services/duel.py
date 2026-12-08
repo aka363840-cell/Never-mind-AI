@@ -128,6 +128,7 @@ async def choose(duel_id: int, user_id: int, strat: str, rng: random.Random | No
             cancelled = True
     if cancelled:
         raise GameError("💀 A player died, so the duel was cancelled and both stakes were refunded.")
+    timed_out = False
     async with db.tx() as s:
         d = await s.get(Duel, duel_id)
         if d is None or user_id not in (d.challenger_id, d.target_id):
@@ -135,8 +136,12 @@ async def choose(duel_id: int, user_id: int, strat: str, rng: random.Random | No
         if d.status != "active":
             raise GameError("❌ This duel isn't active.")
         if aware(d.expires_at) <= utcnow():
-            await _expire_one(s, d)
-            raise GameError("⌛ The duel timed out. Stakes refunded.")
+            await _expire_one(s, d)               # raising inside the transaction would roll the refund back: commit first, raise below
+            timed_out = True
+    if timed_out:
+        raise GameError("⌛ The duel timed out. Stakes refunded.")
+    async with db.tx() as s:
+        d = await s.get(Duel, duel_id)
         col = Duel.challenger_choice if user_id == d.challenger_id else Duel.target_choice
         field = "challenger_choice" if user_id == d.challenger_id else "target_choice"
         r = await s.execute(update(Duel).where(Duel.id == duel_id, Duel.status == "active", col.is_(None))
