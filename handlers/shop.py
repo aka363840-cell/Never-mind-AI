@@ -58,7 +58,7 @@ def _key_qty(command: CommandObject) -> tuple[str, int]:
     a = (command.args or "").split()
     if not a:
         raise GameError("Usage: /buy &lt;item_key&gt; [qty] — see /shop for keys.")
-    qty = int(a[1]) if len(a) > 1 and a[1].isdigit() else 1
+    qty = min(int(a[1]), 10_000) if len(a) > 1 and a[1].isdigit() and len(a[1]) < 12 else 1   # a huge number must not overflow the SQL integer
     return a[0], qty
 
 
