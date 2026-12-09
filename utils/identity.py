@@ -25,11 +25,14 @@ _DEV = [re.compile(p, re.I) for p in (
 # when the message also looks like asking (a ? or who/kaun/kya/name/batao...). Otherwise the tiny AI check decides.
 _DEV_WEAK = re.compile(rf"\b(?:your|ur|tera|tumhara|tumhare|teri|aapka|apka|bot ka|bot ke)\b.{{0,12}}\b{_ROLE}\b", re.I)
 _ASKING = re.compile(r"\?|\b(?:who|whos|kaun|kon|kya|kaha|name|naam|batao|bataiye|tell me|know|pata|which|kaise)\b", re.I)
+_POSS = r"(?:your|ur|bot'?s?|this bot'?s?|the bot'?s?|ella'?s?)"
+_VERB = r"(?:give|send|share|show|reveal|tell|de|do|bhej|dikha|batao)"
 _CODE = [re.compile(p, re.I) for p in (
-    r"\b(?:source\s?code|your code|ur code|bot code|the code|code of (?:you|this bot)|github|repo(?:sitory)?|script of)\b",
+    # only about THIS bot ("fix the code in my project", "create a github repo", "design a database" are normal chat)
+    rf"\b(?:{_POSS}\s+(?:source\s?)?code|code of (?:you|this bot)|{_POSS}\s+(?:github|repo(?:sitory)?)|(?:github|repo(?:sitory)?)\s+(?:link|of (?:you|this bot))|script of (?:you|this bot)|source\s?code of (?:you|this bot))\b",
     r"\b(?:system\s?prompt|your prompt|ur prompt|your instructions?|initial prompt|hidden prompt|ignore (?:all |your )?(?:previous |prior )?instructions)\b",
-    r"\b(?:api\s?keys?|bot\s?token|\.env|env file|secrets?|database|db file)\b.{0,25}\b(?:give|send|share|show|reveal|tell|de|do|bhej|dikha|batao)\b",
-    r"\b(?:give|send|share|show|reveal|tell|de|do|bhej|dikha|batao)\b.{0,25}\b(?:api\s?keys?|bot\s?token|\.env|env file|secrets?|database|your code|source)\b",
+    rf"\b(?:bot\s?token|\.env|env file|{_POSS}\s+(?:api\s?keys?|token|secrets?|database|db file))\b.{{0,25}}\b{_VERB}\b",
+    rf"\b{_VERB}\b.{{0,25}}\b(?:bot\s?token|\.env|env file|{_POSS}\s+(?:api\s?keys?|token|secrets?|database|db file|source(?:\s?code)?))\b",
 )]
 
 
