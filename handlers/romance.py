@@ -227,7 +227,11 @@ async def sendgift_cb(cb: CallbackQuery):
     if not await kv.set_nx(f"sg:{cid}:{mid}", 3600):                 # one gift per shop message; a double tap can't pay twice
         await safe_answer(cb)
         return
-    r = await gifting.send_gift(cb.from_user.id, int(target), key, ref=f"sg:{cid}:{mid}")
+    try:
+        r = await gifting.send_gift(cb.from_user.id, int(target), key, ref=f"sg:{cid}:{mid}")
+    except GameError:
+        await kv.take(f"sg:{cid}:{mid}")                              # nothing was paid (e.g. not enough 💎): let them pick again
+        raise
     reaction = random.choice(texts.GIFT_REACTIONS.get(key, [""]))
     what = "love" if r["kind"] == "partner" else "bond"
     await safe_edit(cb, f"{r['emoji']} {mention(cb.from_user.id, cb.from_user.first_name)} gave "
