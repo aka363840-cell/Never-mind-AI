@@ -37,7 +37,7 @@ async def meaning_cmd(m: Message, command: CommandObject):
         log.exception("meaning lookup failed")
         return await m.reply("⚠️ The dictionary isn't reachable right now. Try again in a minute.")
     text = T.meaning_text(word, data) if data else None
-    await m.reply(text or f"🤷 I couldn't find <b>{word[:60]}</b> in the dictionary. Check the spelling?")
+    await m.reply(text or f"🤷 I couldn't find <b>{html.escape(word[:60])}</b> in the dictionary. Check the spelling?")
 
 
 @router.message(Command("convert", "currency"))
