@@ -3,6 +3,7 @@ Gift is paid at most once per user per year (idempotent ledger ref), announced i
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -103,7 +104,7 @@ async def run_once(bot, now: datetime | None = None) -> None:
                 if (utcnow() - aware(u.created_at)).total_seconds() < 7 * 86400:
                     continue                          # accounts younger than a week get no gift (alt-farming guard)
                 await economy.apply(s, uid, wallet=GIFT, kind="birthday", ref=f"bday:{year}:{uid}")
-                name = u.first_name or "friend"
+                name = html.escape(u.first_name or "friend")
         except GameError:
             continue                                  # already gifted this year
         except Exception:
