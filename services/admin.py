@@ -90,7 +90,7 @@ async def execute(admin_id: int, action: str, args: dict) -> str:
         elif action in ("ban", "unban"):
             await _exists(s, t)
             await s.execute(update(User).where(User.id == t).values(
-                is_banned=(action == "ban"), ban_reason=args.get("reason") if action == "ban" else None,
+                is_banned=(action == "ban"), ban_reason=(args.get("reason") or "")[:250] if action == "ban" else None,   # String(256) column
                 is_flagged=False if action == "unban" else User.is_flagged))
             msg = f"✅ {action} {t}"
         elif action in ("mute", "unmute"):
