@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from sqlalchemy import delete, func, select
 
-from database.models import User, WordGame, WordHistory, WordWin, utcnow
+from database.models import User, WordGame, WordHistory, WordWin, aware, utcnow
 from database.session import db
 from game import wordseek as W
 
@@ -36,7 +36,7 @@ async def get(chat_id: int) -> State | None:
         row = await s.get(WordGame, chat_id)
     st = None
     if row is not None:
-        st = State(chat_id, row.word, json.loads(row.guesses or "[]"), row.started_by, row.updated_at.timestamp() if row.updated_at else 0)
+        st = State(chat_id, row.word, json.loads(row.guesses or "[]"), row.started_by, aware(row.updated_at).timestamp() if row.updated_at else 0)   # SQLite returns naive UTC
     _cache[chat_id] = st
     return st
 
