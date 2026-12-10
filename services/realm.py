@@ -331,7 +331,7 @@ def _heal(st: dict, pct: float) -> int:
 
 def _hurt_safe(st: dict, pct: float) -> int:
     """Non-lethal environmental damage (traps / mimics never kill; only fights do)."""
-    dmg = max(1, min(int(st["mhp"] * pct), st["hp"] - 1))
+    dmg = max(0, min(max(1, int(st["mhp"] * pct)), st["hp"] - 1))   # at 1 HP (e.g. after Phoenix) it does 0: hp never drops to 0 here
     st["hp"] -= dmg
     return dmg
 
