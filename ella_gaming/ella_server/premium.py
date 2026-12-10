@@ -149,12 +149,12 @@ def uno_act(r, uid, a, d):
         g["vuln"], g["last"] = None, f"{r.name(uid)} caught {r.name(v)} - +2 cards!"
         return
     me_turn = ids[g["turn"]] == uid
+    jumped = False
     if not me_turn:
         c = str(d.get("card", ""))
         if not (a == "play" and c in g["hands"].get(uid, []) and uno_jump(r, g, c)):
             raise Err("It's not your turn.")
-        g["turn"] = ids.index(uid)                      # jump-in: the turn moves to you
-        g["last"] = f"{r.name(uid)} jumped in!"
+        jumped = True                                   # jump-in: the turn moves to you, but only once the move is known to be valid
     if g["vuln"] is not None and g["vuln"] != uid:
         g["vuln"] = None                                # the chance to catch is over once someone else moves
     hand, n = g["hands"][uid], len(ids)
@@ -189,6 +189,9 @@ def uno_act(r, uid, a, d):
         seven, to = r.opts["seven"] and c[1:] == "7", d.get("to")
         if seven and len(hand) > 1 and (to not in ids or to == uid):
             raise Err("Pick a player to swap hands with.")
+        if jumped:
+            g["turn"] = ids.index(uid)
+            g["last"] = f"{r.name(uid)} jumped in!"
         hand.remove(c)
         g["pile"].append(c)
         g.update(top=c, tv="" if c[0] == "w" else c[1:], color=col if c[0] == "w" else c[0], drawn=None, last=g["last"] if not me_turn else "")
