@@ -137,11 +137,11 @@ def test_commands_are_in_help_menu_and_games_category():
         assert c in H.DESC and H.DESC[c].strip(), c
         assert any(c in cmds for title, cmds in H.CATEGORIES if title == "🕹 Games"), c
         assert sum(c in cmds for _, cmds in H.CATEGORIES) == 1, c
-    assert {"tap", "crash"} <= set(H.MENU) and not {"jointap", "joincrash", "taptop", "crashtop"} & set(H.MENU)
+    assert not {"tap", "crash", "jointap", "joincrash", "taptop", "crashtop"} & set(H.MENU)     # game commands stay out of the DM "/" menu (CLAUDE.md)
     assert "endgame" in H.DESC and "Tap" in H.DESC["endgame"] and "WordSeek" in H.DESC["endgame"]
     dm, grp = H.menu("Bot", "*", False), H.menu("Bot", "*", True)
     assert 20 <= len(dm) <= 40 and len(grp) <= 100
-    assert {c for c, _ in dm} >= {"tap", "crash"}
+    assert {"tap", "crash"} <= {c for c, _ in grp}
 
 
 def _commands_of(path: str) -> list[list[str]]:
