@@ -262,7 +262,16 @@ class Sender:
 
 
 async def deliver_dm(sender: Sender, user_id: int, text: str, kb=None, gif: str | None = None, now: datetime | None = None) -> str:
-    """-> 'sent' | 'blocked' (user marked unreachable) | 'failed' (refused for another reason) | 'error' (not delivered, may retry)."""
+    """-> 'sent' | 'blocked' (user marked unreachable) | 'failed' (refused for another reason) | 'error' (not delivered, may retry).
+    Owner request: with ACADEMY_DMS off (the default) nothing is sent privately - the message goes to the player's /inbox instead."""
+    if not AR.academy_dms_on():
+        from services import academy_inbox
+        try:
+            await academy_inbox.add(user_id, text, now)
+            return "sent"
+        except Exception:
+            log.exception("academy notify: could not store the inbox message for %s", user_id)
+            return "error"
     res = await sender.send(user_id, text, kb, gif)
     if res == "ok":
         return "sent"
@@ -274,8 +283,18 @@ async def deliver_dm(sender: Sender, user_id: int, text: str, kb=None, gif: str 
     return "failed"
 
 
+def inbox_nudge() -> str:
+    """The reminder line under every group announcement: the private messages now wait in /inbox."""
+    from utils import brand
+    u = brand.username()
+    where = f'<a href="{brand.link("start=inbox")}">open my DM</a>' if u else "open my DM"
+    return f"\n\n📬 <b>Your Academy mail</b> (reminders, results, notices) waits in your inbox: {where} and send /inbox."
+
+
 async def deliver_group(sender: Sender, chat_id: int, text: str, kb=None, gif: str | None = None) -> str:
     """-> 'sent' | 'failed' (refused: counts towards skipping the group) | 'error' (not delivered, may retry)."""
+    if not AR.academy_dms_on():
+        text = text + inbox_nudge()
     res = await sender.send(chat_id, text, kb, gif)
     if res == "error":
         return "error"

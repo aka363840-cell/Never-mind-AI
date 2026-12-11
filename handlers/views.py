@@ -622,7 +622,7 @@ async def academy_help(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             "/crush /campuscouple /campusdate — campus romance\n"
             "/clubs — standings &amp; club battle · /adventure — story adventures\n"
             "/reportcard /halloffame — season results, past &amp; present\n"
-            "/academyremind — optional DM reminders · /academyhelp — the full guide")
+            "/inbox — your Academy mail (send it in my DM) · /academyremind — reminders · /academyhelp — the full guide")
     return text, kb(rows)
 
 

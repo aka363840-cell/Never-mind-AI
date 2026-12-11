@@ -20,12 +20,17 @@ def test_switch_is_off_by_default_and_can_be_turned_on(monkeypatch):
     assert AR.academy_dms_on() is False
 
 
-def test_every_automatic_academy_dm_is_behind_the_switch():
-    r = _src("services", "academy_reminders.py")
-    for fn in ("async def _enroll_dms(", "async def enrolled_reminder_tick(", "async def _recap_dms("):
-        body = r[r.index(fn):]
-        assert "if not AR.academy_dms_on():" in body[:900], fn
-    assert "if AR.academy_dms_on() else []" in _src("services", "academy_graduation.py")           # no report-card DMs
-    assert "if AR.academy_dms_on():" in _src("services", "academy_exams.py")                       # no exam-result DMs
-    assert "out.dm if AR.academy_dms_on() else ()" in _src("services", "academy_social.py")        # no duel / crush / club DMs
+def test_dms_go_to_the_inbox_when_the_switch_is_off():
+    n = _src("services", "academy_notify.py")
+    body = n[n.index("async def deliver_dm("):]
+    assert "if not AR.academy_dms_on():" in body[:900] and "academy_inbox.add(" in body[:900]      # every deliver_dm -> inbox
+    assert "inbox_nudge()" in n[n.index("async def deliver_group("):][:400]                        # group posts remind about /inbox
+    assert "academy_inbox.add(uid, final_text(scr))" in _src("services", "academy_exams.py")      # exam results
+    assert "academy_inbox.add(user_id, text)" in _src("services", "academy_social.py")            # duel / crush / club notices
+    assert "academy_inbox.purge(" in _src("services", "academy_reminders.py")
     assert "ACADEMY_DMS" in _src("game", "academy_rules.py")
+
+
+def test_inbox_is_reachable():
+    assert "'inbox'" in _src("utils", "helpcatalog.py") and '"inbox"' in _src("utils", "helpcatalog.py")
+    assert "inbox" in _src("middlewares", "dmgate.py") and "payload == \"inbox\"" in _src("handlers", "start.py")

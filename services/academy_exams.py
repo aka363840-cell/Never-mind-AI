@@ -479,9 +479,12 @@ async def exam_close_tick(bot, now) -> None:
             done.append((st.user_id, await _finalize(s, a, st, now, expired=True)))
     for uid, scr in done:                                         # messages and events after the commit
         try:
-            if AR.academy_dms_on():                               # owner request: no result DMs, the group announcement below stays
-                from services.academy_exam_views import final_text
+            from services.academy_exam_views import final_text
+            if AR.academy_dms_on():
                 await safe_send(bot, uid, final_text(scr))
+            else:                                             # owner request: no result DMs - the result waits in /inbox
+                from services import academy_inbox
+                await academy_inbox.add(uid, final_text(scr))
         except Exception:
             log.exception("academy exam: could not notify %s", uid)
         await announce(uid, scr)

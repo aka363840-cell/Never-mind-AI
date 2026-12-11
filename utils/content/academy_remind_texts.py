@@ -92,8 +92,8 @@ CEREMONY_TITLES = "🎖 <b>Titles</b>"
 CEREMONY_HOF = "🏛 <b>Hall of Fame:</b> new entries added. See /halloffame"
 CEREMONY_HOF_PREV = "   Earlier valedictorians: {names}"
 CEREMONY_FOOT_VARIANTS: tuple[str, ...] = (
-    "👏 Congratulations, graduates! Check your private message for your report card, or send /reportcard.",
-    "🎉 What a season! Well done, everyone. Your report card is in your private messages, or send /reportcard.",
+    "👏 Congratulations, graduates! Your report card is waiting in your inbox: open my DM and send /inbox.",
+    "🎉 What a season! Well done, everyone. Your report card is in your inbox: open my DM and send /inbox.",
     "🌟 Proud of every one of you. Grab your report card with /reportcard, and rest well before the next season.",
 )
 CEREMONY_FOOT = CEREMONY_FOOT_VARIANTS[0]
@@ -101,3 +101,6 @@ CEREMONY_HIGHLIGHTS = "✨ <b>Season highlights:</b> {bits}"
 CARD_DIAMONDS = "💎 Graduation prize: <b>+{n}</b> diamonds"
 CEREMONY_NEXT = "Next season opens <b>{when}</b>."
 CARD_HEAD = "📜 <b>Report card · Season {number}</b>"
+
+INBOX_EMPTY = "📭 Your Academy inbox is empty. Reminders, results and notices will show up here."
+INBOX_GROUP = '📬 Your Academy mail is private: <a href="{link}">open my DM</a> and send /inbox.'

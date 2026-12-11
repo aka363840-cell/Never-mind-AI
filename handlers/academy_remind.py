@@ -24,6 +24,24 @@ log = logging.getLogger(__name__)
 router = Router()
 
 
+async def show_inbox(m: Message, user_id: int) -> None:
+    """Private chat: the player's waiting Academy mail. Group: only a nudge to open the DM (the mail is private)."""
+    from services import academy_inbox
+    from utils import brand
+    if m.chat.type != "private":
+        return await m.reply(T.INBOX_GROUP.format(link=brand.link("start=inbox")), disable_web_page_preview=True)
+    parts = await academy_inbox.read(user_id)
+    if not parts:
+        return await m.answer(T.INBOX_EMPTY)
+    for p in parts:
+        await safe_send(m.bot, m.chat.id, p)
+
+
+@router.message(Command("inbox", "mail"))
+async def inbox_cmd(m: Message, db_user: User):
+    await show_inbox(m, db_user.id)
+
+
 @router.message(Command("academyremind"))
 @guard
 async def remind_cmd(m: Message, command: CommandObject, db_user: User):

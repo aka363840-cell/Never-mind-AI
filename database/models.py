@@ -816,6 +816,16 @@ class AcademyNotifyLog(Base):
     __table_args__ = (UniqueConstraint("kind", "key", "target_id", name="uq_academy_notify"),)
 
 
+class AcademyInbox(Base):
+    """Owner request 2026-12-11: the Academy sends no DMs. What used to arrive as a private message (reminders, recaps, report cards,
+    exam results, duel/crush/club notices) waits here until the player sends /inbox to the bot in private. Read rows are deleted."""
+    __tablename__ = "academy_inbox"
+    id: Mapped[int] = mapped_column(BigPK, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    text: Mapped[str] = mapped_column(String(4000))
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
 class AcademyUserPrefs(Base):
     """Part 6: per-user notification settings. remind_on = /academyremind on|off (off = no unsolicited Academy DMs at all).
     unreachable = the bot could not DM this user (blocked it / never started it); unreachable_at = when we noticed."""

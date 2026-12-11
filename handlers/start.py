@@ -192,6 +192,9 @@ async def _send_start(m: Message, bot: Bot, user: User) -> None:
 @router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     payload = (command.args or "").strip().lower()
+    if payload == "inbox":                                           # the link under the group Academy announcements
+        from handlers.academy_remind import show_inbox
+        return await show_inbox(m, db_user.id)
     if payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
         emoji = effects.start_emoji() if payload == "about" else effects.help_emoji()

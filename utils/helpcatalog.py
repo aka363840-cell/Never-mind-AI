@@ -273,7 +273,8 @@ DESC_LIST: list[tuple[str, str]] = [
     ('clubs', '🏟 Club standings and the club battle (/clubs play)'),
     ('buddy', f'📚 Study buddy (/buddy @user, /buddy off): +{AR.BUDDY_KNOWLEDGE_BONUS} Knowledge on your first /study each day'),
     ('adventure', f'🗺 Academy adventures from Day {AR.ADV_FIRST_DAY}: story choices, stat checks, rewards (max {AR.ADV_MAX_PER_DAY} a day, Fest Day bonus)'),
-    ('academyremind', '🔔 Academy reminders and recaps by DM: /academyremind on or off (at most one reminder a day, quiet at night)'),
+    ('inbox', '📬 Your Academy mail: reminders, recaps, report cards, exam results, duel/crush/club notices (send it in my DM)'),
+    ('academyremind', '🔔 Academy reminders and recaps: /academyremind on or off (at most one reminder a day, quiet at night)'),
     ('reportcard', '📜 Your Academy report card: GPA, grade, rank, titles, badges (/reportcard last = previous season)'),
     ('halloffame', '🏛 Academy Hall of Fame: valedictorians, toppers and club champions of past seasons'),
     ('academyhelp', '❓ Academy guide: getting started, daily life, exams & grades, adventures, social, the week, privacy (e.g. /academyhelp week)'),
@@ -283,6 +284,7 @@ DESC: dict[str, str] = dict(DESC_LIST)
 # primary command -> its alternative spellings (taken from the handlers)
 ALIASES: dict[str, tuple[str, ...]] = {
     '8ball': ('ask8',),
+    'inbox': ('mail',),
     'endgame': ('endseek', 'endwordly', 'endhack', 'endjumble', 'endchain', 'endcharades', 'endtap', 'endcrash'),
     'wordhelp': ('whelp',),
     'wlb': ('wleaderboard', 'wordtop'),
@@ -456,7 +458,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🎭 Social & Fun", ["actions", "hug", "slap", "kiss", "compliment", "roast", "truth", "dare", "joke", "fact", "horoscope",
                          "fortune", "iq", "lucky", "rate", "waifu", "couple", "afk", "sex", "whisper", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
-                      "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "academyremind", "reportcard", "halloffame", "academyhelp"]),
+                      "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["play", "startplay", "playforce", "queue", "pause", "resume", "skip", "previous", "shuffle", "loop", "stopplay", "seek", "radio", "effects", "lyrics", "autoplay"]),
     ("🧰 Tools", ["meaning", "convert", "tr", "dl", "report", "font", "stext", "qcolor", "cal"]),

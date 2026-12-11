@@ -102,6 +102,10 @@ class Out:
 async def dm(bot, user_id: int, text: str, gif: str | None = None) -> None:
     """A private message, optionally as a SFW reaction GIF (falls back to text when GIFs are off / down). Never raises."""
     try:
+        if not AR.academy_dms_on():              # owner request: no Academy DMs - it waits in the player's /inbox
+            from services import academy_inbox
+            await academy_inbox.add(user_id, text)
+            return
         if gif:
             from utils import gifs
             url = await gifs.pick(gif)
@@ -121,7 +125,7 @@ async def deliver(bot, out: Out | None, skip_chat: int | None = None) -> None:
     announce in this chat (the player already sees the result there)."""
     if out is None:
         return
-    for uid, text, gif in (out.dm if AR.academy_dms_on() else ()):          # owner request: no Academy DMs (the group announcement stays)
+    for uid, text, gif in out.dm:
         await dm(bot, uid, text, gif)
     if out.announce and bot is not None and out.announce[0] != skip_chat:
         try:

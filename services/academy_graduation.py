@@ -162,8 +162,7 @@ async def _ceremony_for(bot, season: AcademySeason, now: datetime) -> None:
     hof_done = await N.was_sent("ceremony_hof", dkey, 0)
     quiet = RL.in_quiet_hours(now)
     async with db.tx() as s:
-        pend_users = ([int(u) for u in (await s.execute(_card_pending(now, sid).limit(CARD_BATCH))).scalars()]
-                      if AR.academy_dms_on() else [])       # owner request: no report-card DMs, the ceremony goes to the groups
+        pend_users = [int(u) for u in (await s.execute(_card_pending(now, sid).limit(CARD_BATCH))).scalars()]
     if hof_done and not gpend and (quiet or not pend_users):
         if not pend_users:
             await _finish(season, dkey, now)
