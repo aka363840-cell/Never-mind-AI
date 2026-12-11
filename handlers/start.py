@@ -85,8 +85,8 @@ _VIDEO_FID_KEY = "start_video_fid"
 
 
 async def _video(m: Message, media, caption: str | None, markup):
-    """Send the intro video as ONE message (video + caption + buttons) with the 🔥 message effect; without the effect if Telegram refuses it."""
-    effect = effects.effect_for(m, "🔥")
+    """Send the intro video as ONE message (video + caption + buttons) with the ❤️ message effect; without the effect if Telegram refuses it."""
+    effect = effects.effect_for(m, "❤️")
     if effect:
         try:
             return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup, message_effect_id=effect)
@@ -183,7 +183,7 @@ async def _send_start(m: Message, bot: Bot, user: User) -> None:
     text, markup = views.welcome(user.id, user.first_name, await _owner_link(bot))
     sent = await _intro_video(m, text, markup)
     if sent is None:                                          # no video available: plain text
-        sent = await effects.answer(m, text, markup, emoji="🔥")
+        sent = await effects.answer(m, text, markup, emoji="❤️")
 
 
 @router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)
