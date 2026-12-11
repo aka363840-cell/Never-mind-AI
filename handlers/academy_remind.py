@@ -24,22 +24,55 @@ log = logging.getLogger(__name__)
 router = Router()
 
 
-async def show_inbox(m: Message, user_id: int) -> None:
-    """Private chat: the player's waiting Academy mail. Group: only a nudge to open the DM (the mail is private)."""
+def _inbox_kb(pg: int, n: int):
+    from keyboards.menus import kb
+    from aiogram.types import InlineKeyboardButton as B
+    rows = []
+    if n > 1:
+        rows.append([B(text="◀️", callback_data=f"inb:{(pg - 1) % n}"), B(text=f"{pg + 1}/{n}", callback_data="inb:noop"),
+                     B(text="▶️", callback_data=f"inb:{(pg + 1) % n}")])
+    rows.append([B(text="🗑 Clear all", callback_data="inb:clr")])
+    return kb(rows)
+
+
+async def _inbox_page(user_id: int, pg: int):
     from services import academy_inbox
+    pages = academy_inbox.build_pages(await academy_inbox.items(user_id), utcnow())
+    if not pages:
+        return T.INBOX_EMPTY, None
+    pg = min(max(pg, 0), len(pages) - 1)
+    return pages[pg], _inbox_kb(pg, len(pages))
+
+
+async def show_inbox(m: Message, user_id: int) -> None:
+    """Private chat: the player's waiting Academy mail as ONE paged message. Group: only a nudge to open the DM (the mail is private)."""
     from utils import brand
     if m.chat.type != "private":
         return await m.reply(T.INBOX_GROUP.format(link=brand.link("start=inbox")), disable_web_page_preview=True)
-    parts = await academy_inbox.read(user_id)
-    if not parts:
-        return await m.answer(T.INBOX_EMPTY)
-    for p in parts:
-        await safe_send(m.bot, m.chat.id, p)
+    text, markup = await _inbox_page(user_id, 0)
+    await m.answer(text, reply_markup=markup)
 
 
 @router.message(Command("inbox", "mail"))
 async def inbox_cmd(m: Message, db_user: User):
     await show_inbox(m, db_user.id)
+
+
+@router.callback_query(F.data.startswith("inb:"))
+async def inbox_cb(cb: CallbackQuery):
+    from services import academy_inbox
+    from utils.telegram import safe_edit
+    arg = cb.data.split(":", 1)[1]
+    uid = cb.from_user.id                                    # always the presser: nobody can open another player's mail
+    if arg == "noop":
+        return await safe_answer(cb)
+    if arg == "clr":
+        await academy_inbox.clear(uid)
+        text, markup = T.INBOX_EMPTY, None
+    else:
+        text, markup = await _inbox_page(uid, int(arg) if arg.lstrip("-").isdigit() else 0)
+    await safe_edit(cb, text, markup)
+    await safe_answer(cb)
 
 
 @router.message(Command("academyremind"))

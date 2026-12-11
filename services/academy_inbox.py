@@ -1,6 +1,6 @@
 """Academy inbox (owner request 2026-12-11): no Academy DMs - everything that used to be a private message is stored here and shown
 when the player sends /inbox to the bot in private. The groups remind everyone (a footer line on every group announcement).
-Read messages are deleted; at most KEEP unread messages per player (the oldest go first); anything older than KEEP_DAYS is purged."""
+Pages (several messages per page, ◀️ ▶️, one message edited in place); the Clear button deletes them. Storage is tiny and bounded: KEEP messages per player of at most MAX_TEXT characters, anything older than KEEP_DAYS is purged."""
 from __future__ import annotations
 
 import logging
@@ -13,10 +13,9 @@ from database.session import db
 from utils.telegram import split_text
 
 log = logging.getLogger(__name__)
-KEEP = 40            # unread messages kept per player
-KEEP_DAYS = 30
-SHOW = 8             # messages shown per /inbox
-MAX_TEXT = 3900
+KEEP = 10            # messages kept per player (the oldest go first)
+KEEP_DAYS = 7
+MAX_TEXT = 1200
 
 
 async def add(user_id: int, text: str, now: datetime | None = None) -> None:
@@ -49,21 +48,40 @@ def ago(then: datetime, now: datetime) -> str:
     return f"{sec // 86400} d ago"
 
 
-async def read(user_id: int, now: datetime | None = None) -> list[str]:
-    """The newest SHOW messages as ready-to-send HTML parts (and deletes them); [] when the inbox is empty."""
-    now = aware(now) if now else utcnow()
+PAGE_CHARS = 3000    # one page = one Telegram message (limit 4096)
+
+
+async def items(user_id: int) -> list[AcademyInbox]:
+    """The player's waiting messages, newest first."""
     async with db.tx() as s:
-        rows = list((await s.execute(select(AcademyInbox).where(AcademyInbox.user_id == int(user_id))
+        return list((await s.execute(select(AcademyInbox).where(AcademyInbox.user_id == int(user_id))
                                      .order_by(AcademyInbox.id.desc()))).scalars())
-        if not rows:
-            return []
-        shown = rows[:SHOW]
-        await s.execute(delete(AcademyInbox).where(AcademyInbox.id.in_([r.id for r in shown])))
-    rest = len(rows) - len(shown)
-    body = "\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n".join(f"<i>{ago(r.created_at, now)}</i>\n{r.text}" for r in shown)
-    head = f"📬 <b>Your Academy mail</b> · {len(shown)} of {len(rows)} new\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
-    foot = f"\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n📥 {rest} more waiting - send /inbox again." if rest else ""
-    return split_text(head + body + foot, 3900)
+
+
+def build_pages(rows, now: datetime) -> list[str]:
+    """Pack the messages into pages of at most PAGE_CHARS characters (a message is never split). [] when empty."""
+    now = aware(now)
+    pages: list[str] = []
+    cur: list[str] = []
+    size = 0
+    for r in rows:
+        block = f"<i>{ago(r.created_at, now)}</i>\n{r.text}"
+        if cur and size + len(block) > PAGE_CHARS:
+            pages.append(SEP.join(cur)); cur, size = [], 0
+        cur.append(block); size += len(block) + len(SEP)
+    if cur:
+        pages.append(SEP.join(cur))
+    n = len(pages)
+    return [f"📬 <b>Your Academy mail</b>  <i>({i + 1}/{n})</i>\n{SEP}{pg}" for i, pg in enumerate(pages)]
+
+
+SEP = "\n┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈\n"
+
+
+async def clear(user_id: int) -> int:
+    async with db.tx() as s:
+        res = await s.execute(delete(AcademyInbox).where(AcademyInbox.user_id == int(user_id)))
+        return int(res.rowcount or 0)
 
 
 async def purge(now: datetime | None = None) -> int:
