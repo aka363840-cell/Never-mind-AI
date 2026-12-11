@@ -44,11 +44,11 @@ def command_back_page(cat: int) -> int:
     return first_command_page() + int(cat) // PER_PAGE
 
 
-async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarkup]:
+async def main(first_name: str, page: int = 0, home: bool = False) -> tuple[str, InlineKeyboardMarkup]:
     """The big menu (the start button AND /help show this): themed pages with ◀️ ▶️; the last pages are one button per /help category."""
     from keyboards.menus import build_menu, describe
     pages = menu_pages()
-    title, pg, markup = build_menu(pages, page)
+    title, pg, markup = build_menu(pages, page, home)
     desc = describe(pages[pg][1])
     if not desc and pages[pg][0].startswith("📖"):
         desc = "Every command of a category, with what it does.\n📜 Rules: how everything works, with the exact numbers." if pg == len(pages) - 1 else "Every command of a category, with what it does."
@@ -68,9 +68,9 @@ def welcome(user_id: int, first_name: str, owner_url: str | None = None) -> tupl
 
 
 def welcome_kb(owner_url: str | None = None) -> InlineKeyboardMarkup:
-    rows = [[B(text="Open menu", callback_data="nav:main")]]
+    rows = [[B(text="🎮 Open menu", callback_data="nav:main")]]
     if owner_url:
-        rows.append([B(text="SexyOwner !!", url=owner_url)])
+        rows.append([B(text="👑 SexyOwner !!", url=owner_url)])
     return kb(rows)
 
 

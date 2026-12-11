@@ -62,12 +62,15 @@ def test_dm_start_card_and_group_start_is_silent():
     v = open(os.path.join(ROOT, "handlers", "views.py")).read()
     body = v[v.index("def welcome("):v.index("async def about()")]
     assert "Welcome, {mention} !!" in body and "Beyond the ordinary." in body and "Open the menu and explore !!" in body
-    assert 'text="Open menu", callback_data="nav:main"' in body and 'text="SexyOwner !!"' in body
+    assert 'text="🎮 Open menu", callback_data="nav:main"' in body and 'text="👑 SexyOwner !!"' in body       # emojis inside the buttons
     assert "Add me to your group\"" not in body and "url=brand.link" not in body          # no add-to-group button any more
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert '@router.message(Command("start", "menu"), F.chat.type == "private")' in st      # /start does nothing in groups
-    assert "_flash_sticker" not in st and "START_STICKER" not in st                          # the 2-second emoji is gone
-    assert '_react(m, "🔥", "⚡")' in st and '_react(sent' not in st and "message_effect_id" in st and 'effect_for(m, "❤️")' in st               # 🔥 reaction + fire effect on the video message
+    assert "START_STICKER" not in st and "m.react" not in st and "ReactionTypeEmoji(" not in st    # no reaction on the start message
+    flash = st[st.index("async def _flash"):st.index("async def _send_start")]
+    assert 'm.answer("⚡")' in flash and "asyncio.sleep(1.5)" in flash and "sent.delete()" in flash   # ⚡ for 1.5 s, then it vanishes
+    assert st.index("await _flash(m)") < st.index("await _send_start(m, bot, db_user)")             # flash first, then the video card
+    assert "message_effect_id" in st and 'effect_for(m, "❤️")' in st                                 # ❤️ effect on the video message
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
 
 
@@ -85,3 +88,30 @@ def test_every_hub_button_has_a_description():
         for row in rows:
             for _, cb in row:
                 assert ("ella:app" if cb.startswith("ella:app") else cb) in desc, cb
+
+
+def test_menu_first_page_has_a_back_to_the_start_card_in_dm():
+    import importlib.util, sys, types
+    class Btn:
+        def __init__(self, text, callback_data=None, **kw): self.text, self.callback_data = text, callback_data
+    class Markup:
+        def __init__(self, inline_keyboard): self.inline_keyboard = inline_keyboard
+    ai, tp = types.ModuleType("aiogram"), types.ModuleType("aiogram.types")
+    tp.InlineKeyboardButton, tp.InlineKeyboardMarkup = Btn, Markup
+    saved = {k: sys.modules.get(k) for k in ("aiogram", "aiogram.types")}
+    sys.modules.update({"aiogram": ai, "aiogram.types": tp})
+    try:                                                    # aiogram is not needed for this check: load keyboards/menus.py with stubs
+        spec = importlib.util.spec_from_file_location("menus_t", os.path.join(ROOT, "keyboards", "menus.py"))
+        mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    finally:
+        for k, v in saved.items():
+            sys.modules.pop(k, None) if v is None else sys.modules.__setitem__(k, v)
+    build_menu = mod.build_menu
+    pages = [("a", [[("x", "nav:x")]]), ("b", [[("y", "nav:y")]]), ("c", [[("z", "nav:z")]])]
+    def arrows(page, home):
+        return [(b.text, b.callback_data) for b in build_menu(pages, page, home)[2].inline_keyboard[-1]]
+    assert arrows(0, True) == [("◀️", "nav:start"), ("1/3", "nav:main:0"), ("▶️", "nav:main:1")]
+    assert arrows(0, False) == [("1/3", "nav:main:0"), ("▶️", "nav:main:1")]            # groups: no start card to go back to
+    assert arrows(1, True)[0] == ("◀️", "nav:main:0") and arrows(2, True)[-1][0] != "▶️"
+    st = open(os.path.join(ROOT, "handlers", "start.py")).read()
+    assert 'part[1] == "start" and private' in st

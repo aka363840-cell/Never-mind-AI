@@ -36,8 +36,9 @@ MENU_PAGES: list[tuple[str, list[list[tuple[str, str]]]]] = [
 PER_PAGE = 8
 
 
-def build_menu(pages: list[tuple[str, list[list[tuple[str, str]]]]], page: int) -> tuple[str, int, M]:
-    """-> (page title, page number used, keyboard with ◀️ n/N ▶️) for any list of (title, rows) pages."""
+def build_menu(pages: list[tuple[str, list[list[tuple[str, str]]]]], page: int, home: bool = False) -> tuple[str, int, M]:
+    """-> (page title, page number used, keyboard with ◀️ n/N ▶️) for any list of (title, rows) pages.
+    home=True (DM): on the first page ◀️ goes back to the start card (callback nav:start)."""
     n = len(pages)
     page = min(max(0, int(page)), n - 1)
     title, rows = pages[page]
@@ -45,6 +46,8 @@ def build_menu(pages: list[tuple[str, list[list[tuple[str, str]]]]], page: int) 
     arrows = []
     if page > 0:
         arrows.append(B(text="◀️", callback_data=f"nav:main:{page - 1}"))
+    elif home:
+        arrows.append(B(text="◀️", callback_data="nav:start"))
     arrows.append(B(text=f"{page + 1}/{n}", callback_data=f"nav:main:{page}"))
     if page + 1 < n:
         arrows.append(B(text="▶️", callback_data=f"nav:main:{page + 1}"))

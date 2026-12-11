@@ -27,7 +27,7 @@ PAGES = {
 }
 
 
-async def _render(name: str, user: User, page: int = 0):
+async def _render(name: str, user: User, page: int = 0, home: bool = False):
     if name == "modhelp":
         rows: list = []
         try:                                        # moderation is a separate optional module; never let /start break if it's missing
@@ -40,7 +40,7 @@ async def _render(name: str, user: User, page: int = 0):
         rows.insert(0, [B(text="👋 Welcome & Leave on/off", callback_data="wl:page")])
         return ("🛡 <b>Moderation help</b>\nEvery admin command, explained simply.\n👋 Welcome / leave on-off: <code>/welcomemsg on|off</code> · <code>/leavemsg on|off</code>\nPick a category:", kb(rows))
     if name == "main":
-        return await views.main(user.first_name, page)
+        return await views.main(user.first_name, page, home)
     if name in ("profile", "balance", "powers", "missions"):
         return await PAGES[name](user.id)
     if name == "combat": return views.combat_help()
@@ -74,10 +74,10 @@ PAGE_HELP = {
 }
 
 
-async def render(name: str, user: User, page: int = 0):
+async def render(name: str, user: User, page: int = 0, home: bool = False):
     """A menu page. Owner's rule: a page has NO extra buttons beyond its own content and ⬅️ Back (the '📖 All … commands' shortcuts are gone;
     every command is still listed by /help and on the last page of the big menu)."""
-    return await _render(name, user, page)
+    return await _render(name, user, page, home)
 
 
 VIDEO_PATH = Path(__file__).resolve().parent.parent / "assets" / "start_intro.mp4"
@@ -168,14 +168,17 @@ async def _owner_link(bot: Bot) -> str | None:
     return await _owner_url(bot, uid) if uid else None
 
 
-async def _react(msg: Message, *emojis: str) -> None:
-    """Reaction(s) on a message; falls back to the first emoji alone if Telegram refuses several. Never raises."""
-    for chosen in (emojis, emojis[:1]):
+async def _flash(m: Message) -> None:
+    """After /start a ⚡ appears for 1.5 s, is deleted, then the start card follows. Pure flair: never raises."""
+    try:
+        sent = await m.answer("⚡")
+        await asyncio.sleep(1.5)
         try:
-            await msg.react([ReactionTypeEmoji(emoji=e) for e in chosen])
-            return
-        except Exception:
-            log.debug("could not react %s", chosen, exc_info=True)
+            await sent.delete()
+        except TelegramBadRequest:
+            pass
+    except Exception:
+        log.debug("start flash failed", exc_info=True)
 
 
 async def _send_start(m: Message, bot: Bot, user: User) -> None:
@@ -183,12 +186,11 @@ async def _send_start(m: Message, bot: Bot, user: User) -> None:
     text, markup = views.welcome(user.id, user.first_name, await _owner_link(bot))
     sent = await _intro_video(m, text, markup)
     if sent is None:                                          # no video available: plain text
-        sent = await effects.answer(m, text, markup, emoji="❤️")
+        await effects.answer(m, text, markup, emoji="❤️")
 
 
 @router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
-    await _react(m, "🔥", "⚡")                                        # every DM /start gets a 🔥 (and ⚡) reaction
     payload = (command.args or "").strip().lower()
     if payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
@@ -196,6 +198,7 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
         await effects.answer(m, text, markup, emoji=emoji)
         return
     try:
+        await _flash(m)                                              # ⚡ for 1.5 s, then the video card
         await _send_start(m, bot, db_user)
     except Exception:                                                # /start must never fail: fall back to the plain menu
         log.exception("welcome screen failed")
@@ -248,7 +251,12 @@ async def about_cmd(m: Message):
 @router.callback_query(F.data.startswith("nav:"))
 async def nav(cb: CallbackQuery, db_user: User):
     part = cb.data.split(":")                          # nav:<page> or nav:main:<menu page>
-    text, markup = await render(part[1], db_user, int(part[2]) if len(part) > 2 and part[2].isdigit() else 0)
+    private = cb.message is not None and cb.message.chat.type == "private"
+    if part[1] == "start" and private:                 # ◀️ on the first menu page: back to the start card
+        text, markup = views.welcome(db_user.id, db_user.first_name, await _owner_link(cb.bot))
+        await safe_edit(cb, text, markup)
+        return await safe_answer(cb)
+    text, markup = await render(part[1], db_user, int(part[2]) if len(part) > 2 and part[2].isdigit() else 0, private)
     await safe_edit(cb, text, markup if part[1] in ("main", "help") else _with_back(markup, f"nav:{part[1]}"))
     await safe_answer(cb)
 
