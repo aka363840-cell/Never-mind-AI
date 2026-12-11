@@ -9,3 +9,4 @@
 - New game commands stay OUT of Telegram's "/" menu (`MENU` in `utils/helpcatalog.py`) unless the owner asks.
 - Menus/pages edit the same message in place (no separate new message).
 - Keep replies short; don't change things that were not asked; say plainly when something is not tested live.
+- *Update 2026-12-11 (owner):* the Academy sends NO automatic private messages (enrol/daily reminders, recaps, report cards, exam results, duel/crush/club notices): everything is announced in the group chats. `ACADEMY_DMS=1` (game/academy_rules.py `academy_dms_on`) brings them back. Replies to a user's own command/button (e.g. the enrolment opened from a group button) are unchanged.

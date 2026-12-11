@@ -440,6 +440,12 @@ TITLE_BLURB: dict[str, str] = {
 CARD_GIF = "dance"                          # SFW reaction GIF on a graduate's report card (utils.gifs falls back to text)
 
 
+# ---- Academy private messages (OFF by default, owner request 2026-12-11: no Academy DMs, everything is announced in the group chats).
+# Set ACADEMY_DMS=1 to bring back the automatic DMs (enrol / daily reminders, recaps, report cards, exam results, club and duel notices).
+def academy_dms_on() -> bool:
+    return os.getenv("ACADEMY_DMS", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
 # ---- Part 6 extras: graduation diamonds (OFF by default: set ACADEMY_GRADUATION_DIAMONDS=1 to switch on)
 def graduation_diamonds_on() -> bool:
     return os.getenv("ACADEMY_GRADUATION_DIAMONDS", "0").strip().lower() in ("1", "true", "yes", "on")

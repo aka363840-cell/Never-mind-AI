@@ -129,6 +129,8 @@ def _slot_taken(slot: str):
 
 
 async def _enroll_dms(sender: N.Sender, season: AcademySeason, start: datetime, now: datetime) -> None:
+    if not AR.academy_dms_on():                      # owner request: the enrolment reminder goes to the groups only
+        return
     day = RL.season_day(start, now)
     slot = RL.local_day_key(now)
     enrolled = select(AcademyStudent.id).where(AcademyStudent.season_id == season.id, AcademyStudent.user_id == User.id).correlate(User).exists()
@@ -158,6 +160,8 @@ async def _enroll_dms(sender: N.Sender, season: AcademySeason, start: datetime, 
 # ------------------------------------------------------------------ 3. reminders for enrolled players (DM, one a day)
 @tick(every=300, name="academy.remind_enrolled")
 async def enrolled_reminder_tick(bot, now: datetime) -> None:
+    if not AR.academy_dms_on():                      # owner request: no daily reminder DMs
+        return
     season = await _season(now)
     start = aware(season.start_at)
     day = RL.season_day(start, now)
@@ -258,6 +262,8 @@ async def _recap_groups(sender: N.Sender, season: AcademySeason, day: int, key: 
 
 
 async def _recap_dms(sender: N.Sender, season: AcademySeason, start: datetime, day: int, key: str, now: datetime) -> None:
+    if not AR.academy_dms_on():                      # owner request: the recap goes to the groups only
+        return
     done_q = select(AcademyNotifyLog.id).where(AcademyNotifyLog.kind == "recap_dm", AcademyNotifyLog.key == key,
                                                AcademyNotifyLog.target_id == User.id).correlate(User).exists()
     q = (select(AcademyStudent).join(User, User.id == AcademyStudent.user_id)

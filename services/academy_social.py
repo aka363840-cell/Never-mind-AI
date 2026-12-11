@@ -121,7 +121,7 @@ async def deliver(bot, out: Out | None, skip_chat: int | None = None) -> None:
     announce in this chat (the player already sees the result there)."""
     if out is None:
         return
-    for uid, text, gif in out.dm:
+    for uid, text, gif in (out.dm if AR.academy_dms_on() else ()):          # owner request: no Academy DMs (the group announcement stays)
         await dm(bot, uid, text, gif)
     if out.announce and bot is not None and out.announce[0] != skip_chat:
         try:
