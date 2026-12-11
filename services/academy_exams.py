@@ -488,6 +488,12 @@ async def exam_close_tick(bot, now) -> None:
         except Exception:
             log.exception("academy exam: could not notify %s", uid)
         await announce(uid, scr)
+    if done and not AR.academy_dms_on():                          # tell the groups (with the /inbox reminder)
+        try:
+            from services.academy_reminders import exam_results_groups
+            await exam_results_groups(bot, now)
+        except Exception:
+            log.exception("academy exam: group notice failed")
 
 
 # ------------------------------------------------------------------ /academyreset

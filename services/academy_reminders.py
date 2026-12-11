@@ -64,6 +64,25 @@ async def _group_once(sender: N.Sender, kind: str, key: str, chat_id: int, seaso
     return res == "sent"
 
 
+async def exam_results_groups(bot, now: datetime) -> None:
+    """Exam results are no longer sent by DM (they wait in /inbox): tell the active groups once a day that results are in.
+    Claim-first per (day, group), so a restart or a second exam closing the same day never double-posts."""
+    if RL.in_quiet_hours(now):
+        return
+    season = await _season(now)
+    key = f"s{season.id}:exam:{RL.local_day_key(now)}"
+    groups = await N.active_groups(now)
+    done = await N.sent_targets("exam_result_group", key, groups)
+    sender = N.Sender(bot)
+    for chat_id in [g for g in groups if g not in done]:
+        if sender.exhausted:
+            break
+        try:
+            await _group_once(sender, "exam_result_group", key, chat_id, season.id, "📝 <b>Academy exam results are in!</b>", None, now)
+        except Exception:
+            log.exception("academy exam results: group %s failed", chat_id)
+
+
 # ------------------------------------------------------------------ 1. season open (groups)
 @tick(every=120, name="academy.remind_season_open")
 async def season_open_tick(bot, now: datetime) -> None:

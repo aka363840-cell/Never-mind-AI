@@ -27,6 +27,7 @@ def test_dms_go_to_the_inbox_when_the_switch_is_off():
     assert "inbox_nudge()" in n[n.index("async def deliver_group("):][:400]                        # group posts remind about /inbox
     assert "academy_inbox.add(uid, final_text(scr))" in _src("services", "academy_exams.py")      # exam results
     assert "academy_inbox.add(user_id, text)" in _src("services", "academy_social.py")            # duel / crush / club notices
+    assert "exam_results_groups(bot, now)" in _src("services", "academy_exams.py")
     assert "academy_inbox.purge(" in _src("services", "academy_reminders.py")
     assert "ACADEMY_DMS" in _src("game", "academy_rules.py")
 
