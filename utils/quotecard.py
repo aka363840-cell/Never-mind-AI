@@ -98,12 +98,15 @@ class Stack:
                 continue
             if not c.isprintable() and c not in ("\u200d", "\ufe0f", "\u20e3"):
                 continue
-            if any(_has(f, c) for f in self.fonts) or c in ("\u200d", "\ufe0f", "\u20e3"):
+            main = self.fonts[:-2]                         # every font but the two Unifont ones
+            if any(_has(f, c) for f in main) or c in ("\u200d", "\ufe0f", "\u20e3"):
                 out.append(c)
-            else:                                            # fancy / full-width letter without a glyph: try its plain form (𝓢 -> S, Ｒ -> R)
-                alt = unicodedata.normalize("NFKC", c)
-                if alt != c and all(any(_has(f, a) for f in self.fonts) for a in alt if not a.isspace()):
-                    out.append(alt)
+                continue
+            alt = unicodedata.normalize("NFKC", c)         # fancy / full-width letter: its plain form looks better than Unifont (𝓢 -> S, Ｒ -> R)
+            if alt != c and all(any(_has(f, x) for f in main) for x in alt if not x.isspace()):
+                out.append(alt)
+            elif any(_has(f, c) for f in self.fonts):
+                out.append(c)
         return "".join(out)
 
     def _f(self, ch: str):
