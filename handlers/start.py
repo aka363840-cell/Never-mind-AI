@@ -95,7 +95,7 @@ async def _video(m: Message, media, caption: str | None, markup):
     return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup)
 
 
-async def _intro_video(m: Message, caption: str | None = None, markup=None) -> bool:
+async def _intro_video(m: Message, caption: str | None = None, markup=None) -> Message | None:
     """The /start intro video. Uploaded to Telegram only ONCE ever: the resulting file_id is cached in app_state
     (-> included in every database backup) and reused for every later /start by every user - instant delivery,
     no re-upload, no quality loss. If the cached id ever goes stale, we silently re-upload and re-cache it.
@@ -106,12 +106,11 @@ async def _intro_video(m: Message, caption: str | None = None, markup=None) -> b
             fid = row.value if row else None
         if fid:
             try:
-                await _video(m, fid, caption, markup)
-                return True
+                return await _video(m, fid, caption, markup)
             except TelegramBadRequest:
                 fid = None            # stale/invalid cached id - fall through and re-upload below
         if not VIDEO_PATH.exists():
-            return False
+            return None
         sent = await _video(m, FSInputFile(VIDEO_PATH), caption, markup)
         try:                                                  # caching the id is optional: if it fails the video + caption are ALREADY sent as one message
             media = sent.video or sent.animation or sent.document
@@ -125,10 +124,10 @@ async def _intro_video(m: Message, caption: str | None = None, markup=None) -> b
                         s.add(AppState(key=_VIDEO_FID_KEY, value=new_fid))
         except Exception:
             log.exception("could not cache the intro video id")
-        return True
+        return sent
     except Exception:
         log.exception("intro video failed - continuing without it")
-        return False
+        return None
 
 
 @router.message(Command("rules", "rule", "guide"))
@@ -169,19 +168,28 @@ async def _owner_link(bot: Bot) -> str | None:
     return await _owner_url(bot, uid) if uid else None
 
 
+async def _react(msg: Message, *emojis: str) -> None:
+    """Reaction(s) on a message; falls back to the first emoji alone if Telegram refuses several. Never raises."""
+    for chosen in (emojis, emojis[:1]):
+        try:
+            await msg.react([ReactionTypeEmoji(emoji=e) for e in chosen])
+            return
+        except Exception:
+            log.debug("could not react %s", chosen, exc_info=True)
+
+
 async def _send_start(m: Message, bot: Bot, user: User) -> None:
     """DM /start: the intro video with the welcome text as its caption and the two buttons - ONE message."""
     text, markup = views.welcome(user.id, user.first_name, await _owner_link(bot))
-    if not await _intro_video(m, text, markup):               # no video available: plain text
-        await effects.answer(m, text, markup, emoji="🔥")
+    sent = await _intro_video(m, text, markup)
+    if sent is None:                                          # no video available: plain text
+        sent = await effects.answer(m, text, markup, emoji="🔥")
+    await _react(sent, "⚡")                                  # the start message itself gets a ⚡ reaction
 
 
 @router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
-    try:                                                              # every DM /start gets a 🔥 reaction
-        await m.react([ReactionTypeEmoji(emoji="🔥")])
-    except Exception:
-        log.debug("could not react to /start", exc_info=True)
+    await _react(m, "🔥", "⚡")                                        # every DM /start gets a 🔥 (and ⚡) reaction
     payload = (command.args or "").strip().lower()
     if payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()

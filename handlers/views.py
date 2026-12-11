@@ -63,7 +63,7 @@ def welcome(user_id: int, first_name: str, owner_url: str | None = None) -> tupl
     text = (f"👋 Welcome, {mention} !!\n\n"
             "Beyond the ordinary. An all-in-one experience for intelligent AI conversations, immersive music, "
             "interactive games, exclusive tools &amp; endless possibilities.\n\n"
-            "👇 Add me to your group and /start !!")
+            "👇 Open the menu and explore !!")
     return text, welcome_kb(owner_url)
 
 

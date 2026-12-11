@@ -61,13 +61,13 @@ def test_no_about_or_all_commands_buttons_and_rules_is_last():
 def test_dm_start_card_and_group_start_is_silent():
     v = open(os.path.join(ROOT, "handlers", "views.py")).read()
     body = v[v.index("def welcome("):v.index("async def about()")]
-    assert "Welcome, {mention} !!" in body and "Beyond the ordinary." in body and "Add me to your group and /start !!" in body
+    assert "Welcome, {mention} !!" in body and "Beyond the ordinary." in body and "Open the menu and explore !!" in body
     assert 'text="Open menu", callback_data="nav:main"' in body and 'text="SexyOwner !!"' in body
     assert "Add me to your group\"" not in body and "url=brand.link" not in body          # no add-to-group button any more
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert '@router.message(Command("start", "menu"), F.chat.type == "private")' in st      # /start does nothing in groups
     assert "_flash_sticker" not in st and "START_STICKER" not in st                          # the 2-second emoji is gone
-    assert 'ReactionTypeEmoji(emoji="🔥")' in st and "message_effect_id" in st               # 🔥 reaction + fire effect on the video message
+    assert '_react(m, "🔥", "⚡")' in st and '_react(sent, "⚡")' in st and "message_effect_id" in st               # 🔥 reaction + fire effect on the video message
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
 
 
