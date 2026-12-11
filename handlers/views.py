@@ -52,7 +52,7 @@ async def main(first_name: str, page: int = 0, home: bool = False) -> tuple[str,
     desc = describe(pages[pg][1])
     if not desc and pages[pg][0].startswith("📖"):
         desc = "Every command of a category, with what it does.\n📜 Rules: how everything works, with the exact numbers." if pg == len(pages) - 1 else "Every command of a category, with what it does."
-    return (f"{brand.line()}\n{DIV}\n✨ Hey <b>{esc(first_name)}</b>!\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n"
+    return (f"<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n\n"          # just the page title (no brand box / greeting on top)
             + (esc(desc) + f"\n{DIV}\n" if desc else "") + "<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
 
 
@@ -126,7 +126,7 @@ def command_guide(cat: int | None = None, compact: bool = False, page: int = 0) 
         from keyboards.menus import build_menu
         pages = menu_pages()
         title, pg, markup = build_menu(pages, first_command_page())
-        return f"{brand.line()}\n{DIV}\n<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n{DIV}\n<i>Pick a category 👇</i>", markup
+        return f"<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n\n<i>Pick a category 👇</i>", markup
     else:
         cat = int(cat)
         title, pages = secs[cat]

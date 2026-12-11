@@ -115,3 +115,12 @@ def test_menu_first_page_has_a_back_to_the_start_card_in_dm():
     assert arrows(1, True)[0] == ("◀️", "nav:main:0") and arrows(2, True)[-1] == ("▶️", "nav:main:0")
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert 'part[1] == "start" and private' in st
+
+
+def test_menu_page_header_is_just_the_title_and_commands_pages_are_named():
+    v = open(os.path.join(ROOT, "handlers", "views.py")).read()
+    body = v[v.index("async def main("):v.index("def command_guide(")]
+    assert 'f"<b>{title}</b>  <i>({pg + 1}/{len(pages)})</i>\n\n"' in body and "Hey <b>" not in body and "brand.line()" not in body
+    assert "esc(desc)" in body and "Pick an option below" in body                                  # descriptions stay
+    m = open(os.path.join(ROOT, "keyboards", "menus.py")).read()
+    assert 'Commands: {name(idxs[0])} – {name(idxs[-1])}' in m

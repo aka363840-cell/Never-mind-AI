@@ -10,6 +10,7 @@ they are just never advertised to players.
 from __future__ import annotations
 
 import html
+import re
 
 from game import academy_rules as AR
 from game.rules import R
@@ -413,9 +414,7 @@ def pages(items: list[tuple[str, str, tuple[str, ...]]], limit: int = 3300) -> l
     letter = ""
     for c, d, al in items:
         first = c[0].upper() if c[0].isalpha() else "0-9"
-        line = f"/{c} — {html.escape(d, quote=False)}"
-        if al:
-            line += " <i>(also " + " ".join("/" + a for a in al) + ")</i>"
+        line = _line(c, d, al)
         head = f"<b>▸ {first}</b>\n" if first != letter else ""
         if cur and size + len(head) + len(line) + 1 > limit:
             out.append("\n".join(cur)); cur, size = [], 0
@@ -467,8 +466,21 @@ CATEGORIES: list[tuple[str, list[str]]] = [
 OTHER = "📦 Other"
 
 
+def _usage_split(c: str, d: str) -> tuple[str, str]:
+    """('/rob <amount>', 'Rob a player (reply/@user)') for 'Rob a player: /rob <amount> (reply/@user)': the command is shown ONCE.
+    Only a clear usage (': /cmd <arg>', ' - /cmd [arg]' or '(/cmd <arg>)') with at least one <arg>/[arg] is moved up front; every other
+    description is left as it is."""
+    arg = r"(?P<args>(?:\s+(?:<[^<>]*>|\[[^\[\]]*\]))+)"
+    m = (re.search(r"\s*\(\s*/" + re.escape(c) + r"(?![\w])" + arg + r"\s*\)", d)
+         or re.search(r"\s*[:\-–·]\s+/" + re.escape(c) + r"(?![\w])" + arg, d))
+    if not m:
+        return f"/{c}", d
+    return f"/{c}{m.group('args')}", (d[:m.start()] + d[m.end():]).strip()
+
+
 def _line(c: str, d: str, al: tuple[str, ...]) -> str:
-    line = f"/{c} — {html.escape(d, quote=False)}"
+    use, d = _usage_split(c, d)
+    line = f"{html.escape(use, quote=False)} — {html.escape(d, quote=False)}"
     if al:
         line += " <i>(also " + " ".join("/" + a for a in al) + ")</i>"
     return line

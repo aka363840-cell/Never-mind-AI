@@ -1,3 +1,5 @@
+import re
+
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup as M
 
 
@@ -65,7 +67,8 @@ def command_pages(titles: list[str]) -> list[tuple[str, list[list[tuple[str, str
     pages = []
     for k, idxs in enumerate(chunks, 1):
         btns = [(titles[i], f"help:c{i}") for i in idxs]
-        pages.append((f"📖 Commands ({k}/{len(chunks)})", [btns[j:j + 2] for j in range(0, len(btns), 2)]))
+        name = lambda i: re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", titles[i])      # category title without its emoji
+        pages.append((f"📖 Commands: {name(idxs[0])} – {name(idxs[-1])}", [btns[j:j + 2] for j in range(0, len(btns), 2)]))
     return pages
 
 

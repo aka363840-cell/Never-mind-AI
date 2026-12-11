@@ -97,3 +97,10 @@ def test_help_is_grouped_by_category_and_complete():
     # every screen fits in a Telegram message (with header / footer / buttons)
     assert all(len(p) + 400 < 4096 for _, pages in secs for p in pages)
     assert "&lt;amount&gt;" in joined and "<amount>" not in joined   # descriptions are HTML-escaped
+
+
+def test_command_is_written_once_per_help_line():
+    assert H._usage_split("rob", "🥷 Rob a player: /rob <amount> (reply/@user)") == ("/rob <amount>", "🥷 Rob a player (reply/@user)")
+    assert H._usage_split("font", "🔤 Stylish fonts (/font <text>)") == ("/font <text>", "🔤 Stylish fonts")
+    assert H._usage_split("hlb", "Leaderboard: /hlb (all-time wins)") == ("/hlb", "Leaderboard: /hlb (all-time wins)")   # no <arg>: untouched
+    assert H._line("rob", "🥷 Rob a player: /rob <amount>", ()) == "/rob &lt;amount&gt; — 🥷 Rob a player"
