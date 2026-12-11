@@ -111,7 +111,7 @@ def test_menu_first_page_has_a_back_to_the_start_card_in_dm():
     def arrows(page, home):
         return [(b.text, b.callback_data) for b in build_menu(pages, page, home)[2].inline_keyboard[-1]]
     assert arrows(0, True) == [("◀️", "nav:start"), ("1/3", "nav:main:0"), ("▶️", "nav:main:1")]
-    assert arrows(0, False) == [("1/3", "nav:main:0"), ("▶️", "nav:main:1")]            # groups: no start card to go back to
-    assert arrows(1, True)[0] == ("◀️", "nav:main:0") and arrows(2, True)[-1][0] != "▶️"
+    assert arrows(0, False) == [("◀️", "nav:main:2"), ("1/3", "nav:main:0"), ("▶️", "nav:main:1")]   # groups: ◀️ wraps to the last page
+    assert arrows(1, True)[0] == ("◀️", "nav:main:0") and arrows(2, True)[-1] == ("▶️", "nav:main:0")
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert 'part[1] == "start" and private' in st

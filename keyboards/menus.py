@@ -48,9 +48,13 @@ def build_menu(pages: list[tuple[str, list[list[tuple[str, str]]]]], page: int, 
         arrows.append(B(text="◀️", callback_data=f"nav:main:{page - 1}"))
     elif home:
         arrows.append(B(text="◀️", callback_data="nav:start"))
+    elif n > 1:
+        arrows.append(B(text="◀️", callback_data=f"nav:main:{n - 1}"))          # groups: no start card, so ◀️ on the first page wraps to the last
     arrows.append(B(text=f"{page + 1}/{n}", callback_data=f"nav:main:{page}"))
     if page + 1 < n:
         arrows.append(B(text="▶️", callback_data=f"nav:main:{page + 1}"))
+    elif n > 1:
+        arrows.append(B(text="▶️", callback_data="nav:main:0"))                  # ▶️ on the last page wraps to the first
     out.append(arrows)
     return title, page, kb(out)
 
