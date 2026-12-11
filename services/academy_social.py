@@ -129,7 +129,11 @@ async def deliver(bot, out: Out | None, skip_chat: int | None = None) -> None:
         await dm(bot, uid, text, gif)
     if out.announce and bot is not None and out.announce[0] != skip_chat:
         try:
-            await safe_send(bot, out.announce[0], out.announce[1])
+            txt = out.announce[1]
+            if not AR.academy_dms_on():                       # the private part of this notice waits in /inbox: remind the group
+                from services.academy_notify import inbox_nudge
+                txt += inbox_nudge()
+            await safe_send(bot, out.announce[0], txt)
         except Exception:
             log.exception("academy: group announcement failed")
     for kind, uid, data in out.events:

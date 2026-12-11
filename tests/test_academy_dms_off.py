@@ -34,3 +34,7 @@ def test_dms_go_to_the_inbox_when_the_switch_is_off():
 def test_inbox_is_reachable():
     assert "'inbox'" in _src("utils", "helpcatalog.py") and '"inbox"' in _src("utils", "helpcatalog.py")
     assert "inbox" in _src("middlewares", "dmgate.py") and "payload == \"inbox\"" in _src("handlers", "start.py")
+
+
+def test_social_group_announcements_remind_about_the_inbox():
+    assert "inbox_nudge()" in _src("services", "academy_social.py")
