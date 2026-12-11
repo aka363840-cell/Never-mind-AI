@@ -56,33 +56,21 @@ async def main(first_name: str, page: int = 0) -> tuple[str, InlineKeyboardMarku
             + (esc(desc) + f"\n{DIV}\n" if desc else "") + "<i>Pick an option below 👇 · ◀️ ▶️ for more pages</i>"), markup
 
 
-async def welcome(first_name: str, group: bool = False, contacts: list[tuple[str, str]] | None = None) -> tuple[str, InlineKeyboardMarkup]:
-    """/start card (sent as the caption of the intro video). DM: add-to-group + owner buttons.
-    Group: just 2 hub buttons - between them they open every feature and every admin command, in the same message."""
-    line = "━━━━━━━━━━━━━━━━"
-    n = esc(brand.name())
-    head = (f"💖 Welcome, {esc(first_name)} !!\n\n" if not group else f"💖 Hey there , {esc(first_name)} !!\n\n")
-    text = (head + f"I'm {n} {brand.EMOJI} — your AI, games &amp; social companion.\n\n{line}\n\n"
-            "• 🤖 AI chat, voice and music 🎵\n\n"
-            "💎 Economy • 🗝 Adventures\n\n"
-            "🐾 Pets • 💍 Family • 🎭 Social fun\n\n"
-            "🎓 Academy • 🛡 Group moderation\n\n"
-            f"✨ And many more features!\n\n{line}\n\n"
-            + ("👇 Press any button to continue !!" if group else "👇 Add  me to your group and /start !!"))
-    return text, (welcome_group_kb() if group else welcome_kb(contacts))
+def welcome(user_id: int, first_name: str, owner_url: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
+    """The DM /start card (the caption of the intro video): greeting with a mention, then two buttons under each other:
+    Open menu (the same big menu /help shows) and the owner."""
+    mention = f'<a href="tg://user?id={user_id}">{esc(first_name)}</a>'
+    text = (f"👋 Welcome, {mention} !!\n\n"
+            "Beyond the ordinary. An all-in-one experience for intelligent AI conversations, immersive music, "
+            "interactive games, exclusive tools &amp; endless possibilities.\n\n"
+            "👇 Add me to your group and /start !!")
+    return text, welcome_kb(owner_url)
 
 
-def welcome_group_kb() -> InlineKeyboardMarkup:
-    """One button: it opens the big menu (every feature, in themed pages) in the same message."""
-    return kb([[B(text="🎮 Open Menu", callback_data="nav:main")]])
-
-
-def welcome_kb(contacts: list[tuple[str, str]] | None = None) -> InlineKeyboardMarkup:
-    rows = []
-    if brand.username():
-        rows.append([B(text="➕ Add me to your group", url=brand.link("startgroup=true"))])
-    if contacts:
-        rows.append([B(text=t, url=u) for t, u in contacts])
+def welcome_kb(owner_url: str | None = None) -> InlineKeyboardMarkup:
+    rows = [[B(text="Open menu", callback_data="nav:main")]]
+    if owner_url:
+        rows.append([B(text="SexyOwner !!", url=owner_url)])
     return kb(rows)
 
 

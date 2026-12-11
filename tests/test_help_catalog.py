@@ -67,10 +67,11 @@ def test_staff_commands_are_hidden_everywhere():
     assert {"give", "take", "setbalance", "broadcast", "maintenance", "restoredb", "aitest"} <= H.STAFF
 
 
-def test_menu_is_short_valid_and_same_in_dm_and_group():
+def test_menu_is_short_valid_and_same_in_dm_and_group_except_start():
     dm, grp = H.menu("Bot", "*", False), H.menu("Bot", "*", True)
     assert 20 <= len(dm) <= 60 and len(grp) <= 100
-    assert [c for c, _ in grp][: len(dm)] == [c for c, _ in dm] and grp[-1][0] == "settings"
+    assert [c for c, _ in grp][: len(dm) - 1] == [c for c, _ in dm if c != "start"] and grp[-1][0] == "settings"     # same menu, but /start does nothing in groups
+    assert "start" in {c for c, _ in dm} and "start" not in {c for c, _ in grp}
     assert "ask" not in {c for c, _ in dm} and "ask" in {c for c, _ in grp}    # AI chat only works in groups
     for c, d in grp:
         assert re.fullmatch(r"[a-z0-9_]{1,32}", c) and 1 <= len(d) <= 256, c

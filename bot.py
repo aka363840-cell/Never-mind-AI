@@ -16,6 +16,7 @@ from aiogram.enums import ParseMode
 from config import get_settings
 from database.session import db
 from middlewares.core import CoreMiddleware, ErrorMiddleware
+from middlewares.dmgate import DmCommandGate
 from services import announce, backup, bounty, duel, events, shop
 from services import seasons as _seasons, birthdays as _birthdays
 from services.kv import init_kv
@@ -74,6 +75,7 @@ def build_dispatcher(ai=None) -> Dispatcher:
     dp.workflow_data["ai"] = ai
     from services.academy_seen import GroupSeenMiddleware      # Academy Part 6: notes group activity (one write per group per 6 h)
     dp.update.outer_middleware(GroupSeenMiddleware())
+    dp.message.outer_middleware(DmCommandGate())      # DM: every command except /start /help /about /rules does nothing (owner exempt)
     dp.message.outer_middleware(worddrop_h.WordDropMiddleware())      # auto Word Drop: first exact answer wins diamonds
     dp.message.outer_middleware(tagall_h.AtAllMiddleware())     # '@all text' typed as a normal message
     dp.message.outer_middleware(charades_h.CharadesMiddleware())      # Charades guesses typed as normal messages

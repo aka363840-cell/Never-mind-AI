@@ -379,7 +379,7 @@ def _fill(text: str, name: str, emoji: str) -> str:
 
 
 def menu(name: str = "Bot", emoji: str = "", group: bool = False) -> list[tuple[str, str]]:
-    names = list(MENU) + (list(GROUP_MENU_EXTRA) if group else [])
+    names = [c for c in MENU if not (group and c == "start")] + (list(GROUP_MENU_EXTRA) if group else [])      # /start does nothing in groups (owner request)
     return [(c, _fill(DESC[c], name, emoji)) for c in names]
 
 

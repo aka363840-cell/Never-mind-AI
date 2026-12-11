@@ -84,6 +84,17 @@ VIDEO_PATH = Path(__file__).resolve().parent.parent / "assets" / "start_intro.mp
 _VIDEO_FID_KEY = "start_video_fid"
 
 
+async def _video(m: Message, media, caption: str | None, markup):
+    """Send the intro video as ONE message (video + caption + buttons) with the 🔥 message effect; without the effect if Telegram refuses it."""
+    effect = effects.effect_for(m, "🔥")
+    if effect:
+        try:
+            return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup, message_effect_id=effect)
+        except TelegramBadRequest as e:
+            log.debug("video effect rejected (%s) - sending without it", e)
+    return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup)
+
+
 async def _intro_video(m: Message, caption: str | None = None, markup=None) -> bool:
     """The /start intro video. Uploaded to Telegram only ONCE ever: the resulting file_id is cached in app_state
     (-> included in every database backup) and reused for every later /start by every user - instant delivery,
@@ -95,13 +106,13 @@ async def _intro_video(m: Message, caption: str | None = None, markup=None) -> b
             fid = row.value if row else None
         if fid:
             try:
-                await m.answer_video(fid, supports_streaming=True, caption=caption, reply_markup=markup)
+                await _video(m, fid, caption, markup)
                 return True
             except TelegramBadRequest:
                 fid = None            # stale/invalid cached id - fall through and re-upload below
         if not VIDEO_PATH.exists():
             return False
-        sent = await m.answer_video(FSInputFile(VIDEO_PATH), supports_streaming=True, caption=caption, reply_markup=markup)
+        sent = await _video(m, FSInputFile(VIDEO_PATH), caption, markup)
         try:                                                  # caching the id is optional: if it fails the video + caption are ALREADY sent as one message
             media = sent.video or sent.animation or sent.document
             new_fid = media.file_id if media else None
@@ -152,133 +163,37 @@ async def _owner_url(bot: Bot, uid: int) -> str:
     return url
 
 
-async def _contacts(bot: Bot) -> list[tuple[str, str]]:
+async def _owner_link(bot: Bot) -> str | None:
     from config import get_settings
-    st = get_settings()
-    out = []
-    if st.owner_id:
-        out.append(("👑 Owner", await _owner_url(bot, st.owner_id)))
-    if st.developer_username:
-        out.append(("💻 Developer", f"https://t.me/{st.developer_username}"))
-    return out
+    uid = get_settings().owner_id
+    return await _owner_url(bot, uid) if uid else None
 
 
-# The DM /start flash. Default: the 🔥 emoji message (START_STICKER_EMOJI). To flash a real sticker instead, set
-# START_STICKER_PACK to a NORMAL sticker pack (the part after t.me/addstickers/). Custom EMOJI packs (like
-# sexypiyush69_79e604_by_SexyPiyush_BOT, used for the button icons) cannot be sent in messages - Telegram refuses.
-_FLASH_PACK = os.getenv("START_STICKER_PACK", "").strip().lstrip("@")
-_FLASH_EMOJI = os.getenv("START_STICKER_EMOJI", "🔥").strip()
-_FLASH_FIDS: list[str] = []      # pack stickers' file ids, so a later /start does not hit the API again
+async def _send_start(m: Message, bot: Bot, user: User) -> None:
+    """DM /start: the intro video with the welcome text as its caption and the two buttons - ONE message."""
+    text, markup = views.welcome(user.id, user.first_name, await _owner_link(bot))
+    if not await _intro_video(m, text, markup):               # no video available: plain text
+        await effects.answer(m, text, markup, emoji="🔥")
 
 
-async def _flash_sticker(m: Message, bot: Bot) -> None:
-    """On /start in the DM: a short flash appears, is deleted, and the start menu opens right after.
-    Default flash = the 🔥 emoji message. If START_STICKER_PACK is set, a sticker from that normal sticker
-    pack is flashed instead (falling back to the emoji if the pack can't be loaded).
-    START_STICKER_FLASH_SECS = how long the flash stays (default 1.5 s; 0 switches the flash off).
-    When the fire effect is on, the flash stays at least 3 s so the animation can finish.
-    The intro video + menu are sent together as ONE message right after the flash.
-    Pure flair: never raises, never blocks the menu."""
-    try:
-        try:
-            secs = float(os.getenv("START_STICKER_FLASH_SECS", "1.5"))
-        except ValueError:
-            secs = 1.5
-        if secs <= 0:
-            return
-        sent: Message | None = None
-        if _FLASH_PACK:                      # sticker flash (a normal sticker pack was configured)
-            if not _FLASH_FIDS:               # fetch once per process; a public set's file ids work for every later /start
-                try:
-                    pack = await bot.get_sticker_set(_FLASH_PACK)
-                except Exception as e:
-                    log.warning("start sticker pack %s not loaded (%s) - using the emoji flash", _FLASH_PACK, e)
-                else:
-                    if getattr(pack, "sticker_type", "regular") == "custom_emoji":
-                        log.warning("start sticker pack %s is a custom EMOJI pack - Telegram does not allow sending these as "
-                                    "stickers; set START_STICKER_PACK to a normal sticker pack (t.me/addstickers/<name>)", _FLASH_PACK)
-                    else:
-                        _FLASH_FIDS[:] = [st.file_id for st in pack.stickers]
-                        log.info("start sticker pack %s ready: %s stickers", _FLASH_PACK, len(_FLASH_FIDS))
-            if _FLASH_FIDS:
-                try:
-                    sent = await m.answer_sticker(random.choice(_FLASH_FIDS))
-                except TelegramBadRequest as e:
-                    log.warning("could not send the start sticker (%s) - using the emoji flash", e)
-        if sent is None and _FLASH_EMOJI:     # default: emoji message flash (or the pack's fallback)
-            effect_emoji = effects.start_emoji()
-            flash = _FLASH_EMOJI
-            if effects.effect_for(m, effect_emoji) and flash.strip() == effect_emoji:
-                # the effect already draws this emoji - don't stack the same emoji on top of it
-                flash = brand.EMOJI if brand.EMOJI and brand.EMOJI != effect_emoji else "✨"
-            sent = await effects.answer(m, flash, emoji=effect_emoji)
-            if getattr(sent, "effect_id", None):    # let the full-screen effect finish before the flash disappears
-                secs = max(secs, 3.0)
-        if sent is None:
-            return
-        await asyncio.sleep(secs)                 # let it play before it vanishes
-        try:
-            await sent.delete()
-        except TelegramBadRequest:
-            pass                                  # already gone - fine
-    except Exception:
-        log.exception("start flash failed - continuing without it")
-
-
-async def _send_start(m: Message, bot: Bot, first_name: str, group: bool) -> None:
-    text, markup = await views.welcome(first_name, group, None if group else await _contacts(bot))
-    if group:                                                 # groups: plain text card, so every page opens in this same message (a video message can't turn into text)
-        await m.answer(text, reply_markup=markup)
-        return
-    if not await _intro_video(m, text, markup):               # DM: video + menu in ONE message
-        await m.answer(text, reply_markup=markup)             # no video available: plain text
-
-
-@router.message(Command("start", "menu"))
+@router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)
 async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
-    group = m.chat.type != "private"
-    try:                                                              # every /start (first time or not, DM or group) gets a ⚡ ❤ or 🔥 reaction
-        import random
-        choices = ("⚡", "❤") if effects.effect_for(m, effects.start_emoji()) else ("⚡", "❤", "🔥")
-        await m.react([ReactionTypeEmoji(emoji=random.choice(choices))])
+    try:                                                              # every DM /start gets a 🔥 reaction
+        await m.react([ReactionTypeEmoji(emoji="🔥")])
     except Exception:
         log.debug("could not react to /start", exc_info=True)
     payload = (command.args or "").strip().lower()
-    if not group and payload in ("about", "help"):
+    if payload in ("about", "help"):
         text, markup = await views.about() if payload == "about" else views.command_guide()
         emoji = effects.start_emoji() if payload == "about" else effects.help_emoji()
         await effects.answer(m, text, markup, emoji=emoji)
         return
-    if m.text and m.text.lstrip().lower().startswith(("/start", "/menu")) or group:
-        try:
-            if not group:                                  # DM: flash (🔥 emoji / sticker) first, gets deleted, then the menu
-                await _flash_sticker(m, bot)
-            await _send_start(m, bot, db_user.first_name, group)
-            return
-        except Exception:                                            # /start must never fail: fall back to the plain menu
-            log.exception("welcome screen failed")
-    text, markup = await views.main(db_user.first_name)
-    await effects.answer(m, text, markup, emoji=effects.start_emoji())
-
-
-@router.callback_query(F.data == "gc:home")
-async def group_home(cb: CallbackQuery, bot: Bot, db_user: User):
-    """Back to the start card (video + description) from any hub page in a group."""
-    msg = cb.message
-    if msg is not None and msg.video is not None:                       # the start card is still a video message: put its caption back in place
-        text, markup = await views.welcome(db_user.first_name, True, None)
-        try:
-            await msg.edit_caption(caption=text, reply_markup=markup)
-            return await safe_answer(cb)
-        except TelegramBadRequest as e:
-            if "not modified" in str(e).lower():
-                return await safe_answer(cb)
     try:
-        await msg.delete()
-    except Exception:
-        pass
-    await _send_start(msg, bot, db_user.first_name, True)
-    await safe_answer(cb)
+        await _send_start(m, bot, db_user)
+    except Exception:                                                # /start must never fail: fall back to the plain menu
+        log.exception("welcome screen failed")
+        text, markup = await views.main(db_user.first_name)
+        await effects.answer(m, text, markup, emoji=effects.start_emoji())
 
 
 def _origin(name: str) -> int:

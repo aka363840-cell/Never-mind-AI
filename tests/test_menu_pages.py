@@ -58,12 +58,22 @@ def test_no_about_or_all_commands_buttons_and_rules_is_last():
     assert 'rows + [[("📜 Rules", "rules:home")]]' in body
 
 
-def test_start_group_has_one_button_and_help_opens_the_menu():
-    src = open(os.path.join(ROOT, "handlers", "views.py")).read()
-    body = src[src.index("def welcome_group_kb"):src.index("def welcome_kb")]
-    assert body.count("B(text=") == 1
+def test_dm_start_card_and_group_start_is_silent():
+    v = open(os.path.join(ROOT, "handlers", "views.py")).read()
+    body = v[v.index("def welcome("):v.index("async def about()")]
+    assert "Welcome, {mention} !!" in body and "Beyond the ordinary." in body and "Add me to your group and /start !!" in body
+    assert 'text="Open menu", callback_data="nav:main"' in body and 'text="SexyOwner !!"' in body
+    assert "Add me to your group\"" not in body and "url=brand.link" not in body          # no add-to-group button any more
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
+    assert '@router.message(Command("start", "menu"), F.chat.type == "private")' in st      # /start does nothing in groups
+    assert "_flash_sticker" not in st and "START_STICKER" not in st                          # the 2-second emoji is gone
+    assert 'ReactionTypeEmoji(emoji="🔥")' in st and "message_effect_id" in st               # 🔥 reaction + fire effect on the video message
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
+
+
+def test_start_is_not_in_the_group_slash_menu_but_is_in_the_dm_menu():
+    from utils import helpcatalog as H
+    assert "start" in {c for c, _ in H.menu("Bot", "*", False)} and "start" not in {c for c, _ in H.menu("Bot", "*", True)}
 
 
 def test_every_hub_button_has_a_description():
