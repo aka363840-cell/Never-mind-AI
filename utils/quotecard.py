@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import colorsys
 import io
+import math
 import os
 import random
 import re
@@ -178,155 +179,388 @@ def _circle(av: bytes | None, name: str, size: int, tint) -> Image.Image:
     return out
 
 
-def _thumb(photo: bytes | None, max_w: int, max_h: int = 320, crop: bool = False) -> Image.Image | None:
-    if not photo:
+# ------------------------------------------------------------------ emoji (colour glyphs from Noto Color Emoji when the font exists)
+_EMOJI_FONTS = (os.path.join(_BASE, "NotoColorEmoji.ttf"), "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+                "/usr/share/fonts/noto/NotoColorEmoji.ttf", "/usr/share/fonts/truetype/noto-color-emoji/NotoColorEmoji.ttf",
+                "/usr/share/fonts/opentype/noto/NotoColorEmoji.ttf")
+_SKIN = "\U0001F3FB-\U0001F3FF"
+_PICT = ("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF\u2900-\u297F"
+         "\u3030\u303D\u3297\u3299\u00A9\u00AE\u203C\u2049\u2122\u2139\u24C2]")
+EMOJI_RE = re.compile(
+    "(?:[\U0001F1E6-\U0001F1FF]{2}|[0-9#*]\uFE0F?\u20E3|" + _PICT + "\uFE0F?[" + _SKIN + "]?(?:\u200D" + _PICT + "\uFE0F?[" + _SKIN + "]?)*)")
+_emo_font = None
+_emo_cache: dict = {}
+
+
+def _emoji_font():
+    global _emo_font
+    if _emo_font is None:
+        _emo_font = False
+        for p in _EMOJI_FONTS:
+            if os.path.exists(p):
+                try:
+                    _emo_font = ImageFont.truetype(p, 109)
+                    break
+                except Exception:
+                    pass
+    return _emo_font or None
+
+
+def _emoji_img(cluster: str, px: int) -> Image.Image | None:
+    k = (cluster, px)
+    if k in _emo_cache:
+        return _emo_cache[k]
+    out = None
+    f = _emoji_font()
+    if f is not None:
+        try:
+            im = Image.new("RGBA", (160, 144), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((8, 4), cluster, font=f, embedded_color=True)
+            bb = im.getbbox()
+            if bb:
+                im = im.crop(bb)
+                k2 = px / max(im.size)
+                out = im.resize((max(1, round(im.size[0] * k2)), max(1, round(im.size[1] * k2))), Image.LANCZOS)
+        except Exception:
+            out = None
+    if len(_emo_cache) > 600:
+        _emo_cache.clear()
+    _emo_cache[k] = out
+    return out
+
+
+def _fit_image(data: bytes | None, px: int) -> Image.Image | None:
+    if not data:
         return None
     try:
-        im = Image.open(io.BytesIO(photo)).convert("RGBA")
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+        k = px / max(im.size)
+        return im.resize((max(1, round(im.size[0] * k)), max(1, round(im.size[1] * k))), Image.LANCZOS)
     except Exception:
         return None
-    if crop:
-        side = min(im.size)
-        left = (im.size[0] - side) // 2
-        top = (im.size[1] - side) // 2
-        im = im.crop((left, top, left + side, top + side))
-        im = im.resize((min(max_w, 320), min(max_w, 320)), Image.LANCZOS)
-    else:
-        im.thumbnail((max_w, max_h), Image.LANCZOS)
+
+
+# ------------------------------------------------------------------ rich text: Telegram entities -> styled tokens, wrapped
+_ENT_FLAG = {"bold": "b", "italic": "i", "underline": "u", "strikethrough": "s", "code": "c", "pre": "c", "spoiler": "",
+             "url": "l", "text_link": "l", "mention": "l", "text_mention": "l", "hashtag": "l", "cashtag": "l", "bot_command": "l",
+             "email": "l", "phone_number": "l", "blockquote": "", "expandable_blockquote": ""}
+
+
+def _char_styles(text: str, ents) -> tuple[list[str], dict[int, bytes | None]]:
+    """Per character: a string of style flags (b i u s c l); and {char index: image bytes} for custom emoji.
+    Telegram entity offsets count UTF-16 code units, so we map them to character positions first."""
+    pos16, p = [], 0
+    for ch in text:
+        pos16.append(p)
+        p += 2 if ord(ch) > 0xFFFF else 1
+    idx = {u: i for i, u in enumerate(pos16)}
+    styles = [""] * len(text)
+    custom: dict[int, bytes | None] = {}
+    for e in ents or ():
+        typ, off, ln = e[0], e[1], e[2]
+        a = idx.get(off)
+        if a is None:
+            continue
+        b = a
+        while b < len(text) and pos16[b] < off + ln:
+            b += 1
+        if typ == "custom_emoji":
+            custom[a] = e[3] if len(e) > 3 else None
+            continue
+        fl = _ENT_FLAG.get(typ, "")
+        for i in range(a, b):
+            for c in fl:
+                if c not in styles[i]:
+                    styles[i] += c
+    return styles, custom
+
+
+def _tokens(text: str, ents):
+    """-> list of (kind, text, flags, extra): kind in 'w' word, 's' space, 'n' newline, 'e' emoji (extra = custom image bytes or None)."""
+    styles, custom = _char_styles(text, ents)
+    spans = {m.start(): m.end() for m in EMOJI_RE.finditer(text)}
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if i in custom or i in spans:
+            j = spans.get(i, i + 1)
+            out.append(("e", text[i:j], styles[i], custom.get(i)))
+            i = j
+        elif ch == "\n":
+            out.append(("n", "", "", None)); i += 1
+        elif ch.isspace():
+            out.append(("s", " ", styles[i], None)); i += 1
+        else:
+            j = i + 1
+            while j < n and not text[j].isspace() and j not in spans and j not in custom and styles[j] == styles[i]:
+                j += 1
+            out.append(("w", text[i:j], styles[i], None)); i = j
+    return out
+
+
+class Fonts:
+    """The font stacks of one scale: regular / bold / mono, all with the Hindi / Cyrillic / symbol fallbacks."""
+
+    def __init__(self, size: int):
+        self.size = size
+        self.reg = Stack("Inter-Regular.otf", size)
+        self.bold = Stack("Inter-SemiBold.otf", size, bold=True)
+        self.mono = Stack("DejaVuSans.ttf", int(size * 0.88))
+
+    def for_flags(self, fl: str) -> "Stack":
+        return self.mono if "c" in fl else self.bold if "b" in fl else self.reg
+
+
+def _layout(tokens, fonts: Fonts, maxw: int, max_lines: int):
+    """Wrap tokens into lines. -> (lines, truncated); a line is [(token, width)]."""
+    em = int(fonts.size * 1.15)
+    lines, cur, w = [], [], 0
+    trunc = False
+
+    def width(tk):
+        k, t, fl, ex = tk
+        if k == "e":
+            return em + int(fonts.size * 0.12) if (ex or _emoji_img(t, em) is not None) else 0
+        return fonts.for_flags(fl).length(fonts.for_flags(fl).clean(t)) if t else 0
+
+    def push_line():
+        nonlocal cur, w
+        while cur and cur[-1][0][0] == "s":
+            cur.pop()
+        lines.append(cur); cur, w = [], 0
+
+    for tk in tokens:
+        k, t, fl, ex = tk
+        if k == "n":
+            push_line(); continue
+        if k == "s" and not cur:
+            continue
+        tw = width(tk)
+        if k == "w":
+            st = fonts.for_flags(fl)
+            t = st.clean(t); tk = (k, t, fl, ex); tw = st.length(t)
+            while tw > maxw and len(t) > 1:                       # a word longer than the line: break it
+                cut = max(1, int(len(t) * maxw / tw))
+                head, t = t[:cut], t[cut:]
+                if cur:
+                    push_line()
+                cur.append(((k, head, fl, ex), st.length(head))); push_line()
+                tk = (k, t, fl, ex); tw = st.length(t)
+        if cur and w + tw > maxw and k != "s":
+            push_line()
+        cur.append((tk, tw)); w += tw
+    if cur or not lines:
+        push_line()
+    if len(lines) > max_lines:
+        lines, trunc = lines[:max_lines], True
+        last = lines[-1]
+        st = fonts.reg
+        last.append((("w", "…", "", None), st.length("…")))
+    return lines, trunc
+
+
+def _draw_italic(im: Image.Image, st: "Stack", xy, text: str, fill, h: int) -> None:
+    x, y = xy
+    wd = int(st.length(text)) + h
+    tmp = Image.new("RGBA", (wd, h), (0, 0, 0, 0))
+    st.draw(ImageDraw.Draw(tmp), (h * 0.2, 0), text, fill)
+    sh = 0.2
+    tmp = tmp.transform(tmp.size, Image.AFFINE, (1, sh, -sh * h * 0.75, 0, 1, 0), Image.BICUBIC)
+    im.alpha_composite(tmp, (int(x - h * 0.2), int(y)))
+
+
+def _draw_lines(im: Image.Image, lines, fonts: Fonts, x0: int, y0: int, lh: int, fg, link, codebg) -> None:
+    d = ImageDraw.Draw(im)
+    em = int(fonts.size * 1.15)
+    for li, line in enumerate(lines):
+        x, y = x0, y0 + li * lh
+        for (k, t, fl, ex), tw in line:
+            if k == "e":
+                img = _fit_image(ex, em) if ex else None
+                img = img or _emoji_img(t, em)
+                if img is not None:
+                    im.alpha_composite(img, (int(x + (em - img.size[0]) / 2), int(y + (lh - img.size[1]) / 2)))
+                x += tw
+                continue
+            if k == "s":
+                x += tw
+                continue
+            st = fonts.for_flags(fl)
+            col = link if "l" in fl else fg
+            if "c" in fl:
+                d.rounded_rectangle((x - 3, y + lh * 0.08, x + tw + 3, y + lh * 0.92), radius=8, fill=codebg)
+            if "i" in fl:
+                _draw_italic(im, st, (x, y + (lh - fonts.size) * 0.3), t, col, lh)
+                d = ImageDraw.Draw(im)
+            else:
+                st.draw(d, (x, y + (lh - fonts.size) * 0.3), t, col)
+            if "u" in fl or "l" in fl:
+                d.line((x, y + lh * 0.86, x + tw, y + lh * 0.86), fill=col, width=max(1, fonts.size // 18))
+            if "s" in fl:
+                d.line((x, y + lh * 0.52, x + tw, y + lh * 0.52), fill=col, width=max(1, fonts.size // 18))
+            x += tw
+
+
+def _round(im: Image.Image, r: int) -> Image.Image:
     mask = Image.new("L", im.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), radius=18, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), radius=r, fill=255)
     out = Image.new("RGBA", im.size, (0, 0, 0, 0))
     out.paste(im, (0, 0), mask)
     return out
 
 
-def render(
-    items: list[dict],
-    bg: tuple[int, int, int] | None = None,
-    reply: dict | None = None,
-    max_lines: int = 18,
-    scale: float = 1.0,
-    crop_media: bool = False,
-    fmt: str = "webp",
-) -> bytes:
-    """items: [{name, text, avatar, photo?, uid?}]; reply: {name, text}.
-    fmt: 'webp' | 'png'. scale multiplies internal resolution before sticker fit.
-    """
+def _media(data: bytes | None, max_w: int, max_h: int, crop: bool, play: bool, r: int) -> Image.Image | None:
+    if not data:
+        return None
+    try:
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+    except Exception:
+        return None
+    if crop:
+        side = min(im.size)
+        l, t = (im.size[0] - side) // 2, (im.size[1] - side) // 2
+        im = im.crop((l, t, l + side, t + side))
+    k = min(max_w / im.size[0], max_h / im.size[1])
+    im = im.resize((max(1, round(im.size[0] * k)), max(1, round(im.size[1] * k))), Image.LANCZOS)
+    if play:
+        d = ImageDraw.Draw(im)
+        cx, cy, rad = im.size[0] // 2, im.size[1] // 2, max(18, min(im.size) // 7)
+        ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        od.ellipse((cx - rad, cy - rad, cx + rad, cy + rad), fill=(0, 0, 0, 140))
+        od.polygon([(cx - rad // 3, cy - rad // 2), (cx - rad // 3, cy + rad // 2), (cx + rad // 2, cy)], fill=(255, 255, 255, 235))
+        im = Image.alpha_composite(im, ov)
+    return _round(im, r)
+
+
+def _ellipsize(st: "Stack", text: str, width: int) -> str:
+    text = " ".join(st.clean(text or "").split())
+    if st.length(text) <= width:
+        return text
+    while text and st.length(text + "…") > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def render(items: list[dict], bg: tuple[int, int, int] | None = None, reply: dict | None = None, max_lines: int = 20,
+           scale: float = 1.0, crop_media: bool = False, fmt: str = "webp") -> bytes:
+    """QuotLy-style quote: a transparent picture with one rounded bubble per message, the avatar beside the last bubble of each
+    person, the name on top, then (inside the bubble) the reply, the media, the formatted text.
+    item = {uid, name, avatar?, text, ents?: [(type, utf16_offset, utf16_length[, custom emoji image])],
+            media?: {kind: photo|clip|sticker, img: bytes}, reply?: {name, text, img?}}
+    `reply` (old argument) applies to the first item when that item has none. fmt: 'webp' | 'png'."""
     bg = bg or parse_color(DEFAULT_BG)
     dark = _lum(bg) <= 0.55
     fg = (245, 247, 250) if dark else (22, 24, 28)
-    sub = (170, 178, 190) if dark else (100, 108, 120)
-    mute = (130, 140, 155) if dark else (120, 128, 140)
-    bubble = tuple(min(255, max(0, int(c + (14 if dark else -10)))) for c in bg)
-    panel = tuple(min(255, max(0, int(c * 0.92))) for c in bg)
-
+    mute = (170, 178, 190) if dark else (95, 103, 115)
+    link = (110, 185, 255) if dark else (28, 98, 190)
+    codebg = (255, 255, 255, 34) if dark else (0, 0, 0, 30)
     scale = max(0.5, min(4.0, float(scale or 1.0)))
-    base = int(round(42 * scale))
-    W = int(round(920 * scale))
-    PAD = int(round(36 * scale))
-    AV = int(round(88 * scale))
-    f_t = Stack("Inter-Regular.otf", base)
-    f_n = Stack("Inter-SemiBold.otf", int(round(36 * scale)), bold=True)
-    f_s = Stack("Inter-Regular.otf", int(round(30 * scale)))
-    tw = W - AV - PAD * 3 - int(16 * scale)
-    lh = int(round(50 * scale))
-    nh = int(round(42 * scale))
-    pad_in = int(round(28 * scale))
+    S = lambda v: max(1, int(round(v * scale)))                        # noqa: E731
+    fonts = Fonts(S(40))
+    f_name = Stack("Inter-SemiBold.otf", S(34), bold=True)
+    f_rep = Stack("Inter-Regular.otf", S(30))
+    f_rep_b = Stack("Inter-SemiBold.otf", S(30), bold=True)
+    PAD, AV, GAP, PIN, LH = S(28), S(84), S(14), S(26), S(52)
+    inner_max = S(620)
+    if reply and items and not items[0].get("reply"):
+        items = [dict(items[0], reply=reply)] + list(items[1:])
 
-    blocks = []
+    # ---- measure every message
+    msgs = []
     budget = max_lines
-    prev_key = None
-    for it in items:
-        name = f_n.clean(it.get("name") or "User").strip() or "User"
-        text = f_t.clean(it.get("text") or "").strip()
-        photo = it.get("photo")
-        if not text and not photo:
-            text = "…"
-        lines = _wrap(text, f_t, tw - 2 * pad_in) if text else []
-        if len(lines) > budget:
-            lines = lines[: max(1, budget)]
-            if lines:
-                lines[-1] = lines[-1].rstrip() + "…"
-        budget = max(0, budget - max(1, len(lines) or 1))
-        key = (it.get("uid") or name, name)
-        head = key != prev_key
-        prev_key = key
-        nlines = _wrap(name, f_n, tw - 2 * pad_in)[:2]
-        blocks.append((it, name, lines, head, nlines, photo))
+    for n, it in enumerate(items):
+        name = f_name.clean(it.get("name") or "User").strip() or "User"
+        uid = it.get("uid") or name
+        nxt = items[n + 1] if n + 1 < len(items) else None
+        first = n == 0 or (items[n - 1].get("uid") or items[n - 1].get("name")) != uid
+        last = nxt is None or (nxt.get("uid") or nxt.get("name")) != uid
+        media = it.get("media") or {}
+        kind = media.get("kind")
+        text = (it.get("text") or "").strip()
+        lines = []
+        if text:
+            lines, _ = _layout(_tokens(text, it.get("ents")), fonts, inner_max, max(1, min(budget, 14)))
+            budget = max(2, budget - len(lines))
+        img = None
+        if kind == "sticker":
+            img = _fit_image(media.get("img"), S(360))
+        elif kind in ("photo", "clip") and media.get("img"):
+            img = _media(media.get("img"), inner_max, S(420), crop_media, kind == "clip", S(18))
+        rep = it.get("reply")
+        rep_img = _fit_image(rep.get("img"), S(70)) if rep and rep.get("img") else None
+        bare = kind == "sticker" and img is not None and not lines and not rep
+        msgs.append(dict(it=it, name=name, first=first, last=last, lines=lines, img=img, rep=rep, rep_img=rep_img, bare=bare))
 
-    rep_lines: list[str] = []
-    if reply:
-        rep_lines = _wrap(f_s.clean(reply.get("text") or "…").strip() or "…", f_s, tw - int(70 * scale))[:2]
+    # ---- widths / heights
+    for m in msgs:
+        w = max([sum(tw for _, tw in ln) for ln in m["lines"]] or [0])
+        if m["first"] and not m["bare"]:
+            w = max(w, min(inner_max, int(f_name.length(m["name"]))))
+        if m["img"] is not None:
+            w = max(w, m["img"].size[0])
+        rh = 0
+        if m["rep"]:
+            rtxt = _ellipsize(f_rep, m["rep"].get("text") or "…", S(420))
+            rn = _ellipsize(f_rep_b, m["rep"].get("name") or "User", S(420))
+            m["rep_t"], m["rep_n"] = rtxt, rn
+            rw = S(18) + (m["rep_img"].size[0] + S(12) if m["rep_img"] else 0) + int(max(f_rep.length(rtxt), f_rep_b.length(rn)))
+            w = max(w, rw)
+            rh = max(S(30) * 2 + S(8), (m["rep_img"].size[1] if m["rep_img"] else 0)) + S(10)
+        m["w"], m["rh"] = int(math.ceil(max(w, S(90)))), int(rh)
+        h = PIN
+        if m["first"] and not m["bare"]:
+            h += S(44)
+        h += (rh + S(8)) if rh else 0
+        if m["img"] is not None:
+            h += m["img"].size[1] + (S(10) if m["lines"] else 0)
+        h += LH * len(m["lines"])
+        h += PIN - (S(6) if m["lines"] else 0) if not m["bare"] else 0
+        m["h"] = h if not m["bare"] else m["img"].size[1]
+        m["bw"] = m["w"] + PIN * 2 if not m["bare"] else m["img"].size[0]
 
-    h = PAD + int(8 * scale)
-    layout = []
-    if reply:
-        rh = int(28 * scale) + int(36 * scale) * max(1, len(rep_lines)) + int(20 * scale)
-        layout.append(("reply", h, rh))
-        h += rh + int(16 * scale)
-    for it, name, lines, head, nlines, photo in blocks:
-        thumb = _thumb(photo, tw - 2 * pad_in, int(320 * scale), crop=crop_media) if photo else None
-        ph = (thumb.size[1] + int(12 * scale)) if thumb else 0
-        head_h = (nh * len(nlines) + int(6 * scale)) if head else 0
-        body_h = lh * max(1, len(lines)) if lines else 0
-        bh = pad_in * 2 + head_h + body_h + ph
-        layout.append(("msg", h, bh, it, name, lines, head, nlines, thumb))
-        h += bh + int(16 * scale)
-    h += PAD - int(8 * scale)
-
-    im = Image.new("RGBA", (W, h), (0, 0, 0, 0))
+    Wc = PAD + AV + GAP + max(m["bw"] for m in msgs) + PAD
+    Hc = PAD + sum(m["h"] + S(10) for m in msgs) + PAD - S(10)
+    im = Image.new("RGBA", (Wc, Hc), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((int(8 * scale), int(8 * scale), W - int(8 * scale), h - int(8 * scale)),
-                        radius=int(40 * scale), fill=panel + (245,))
-
-    x0 = PAD + AV + int(16 * scale)
-    for ent in layout:
-        if ent[0] == "reply":
-            _, y, rh = ent
-            d.rounded_rectangle((x0, y, W - PAD, y + rh), radius=int(22 * scale), fill=bubble + (160,))
-            d.rounded_rectangle((x0 + int(12 * scale), y + int(14 * scale), x0 + int(18 * scale), y + rh - int(14 * scale)),
-                                radius=int(3 * scale), fill=sub)
-            rn = f_s.clean(reply.get("name") or "User")[:40]
-            f_s.draw(d, (x0 + int(34 * scale), y + int(12 * scale)), rn, fg)
-            for i, ln in enumerate(rep_lines):
-                f_s.draw(d, (x0 + int(34 * scale), y + int(12 * scale) + int(36 * scale) * (i + 1)), ln, mute)
-            continue
-
-        _, y, bh, it, name, lines, head, nlines, thumb = ent
-        shadow = Image.new("RGBA", (W, h), (0, 0, 0, 0))
-        sd = ImageDraw.Draw(shadow)
-        sd.rounded_rectangle((x0 + int(3 * scale), y + int(5 * scale), W - PAD + int(3 * scale), y + bh + int(5 * scale)),
-                             radius=int(30 * scale), fill=(0, 0, 0, 55))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(max(2, int(6 * scale))))
-        im.alpha_composite(shadow)
-        d = ImageDraw.Draw(im)
-
-        d.rounded_rectangle((x0, y, W - PAD, y + bh), radius=int(30 * scale), fill=bubble + (255,))
-        ty = y + pad_in
-        col = _name_color(name, bubble)
-        if head:
-            for nl in nlines:
-                f_n.draw(d, (x0 + pad_in, ty), nl, col)
-                ty += nh
-            ty += int(4 * scale)
-            im.alpha_composite(_circle(it.get("avatar"), name, AV, col), (PAD, y + int(4 * scale)))
+    x0, y = PAD + AV + GAP, PAD
+    bubble = bg + (255,)
+    for m in msgs:
+        name, it, h = m["name"], m["it"], m["h"]
+        col = _name_color(name, bg)
+        if m["bare"]:
+            im.alpha_composite(m["img"], (x0, y))
+        else:
+            d.rounded_rectangle((x0, y, x0 + m["bw"], y + h), radius=S(34), fill=bubble)
+            ty = y + PIN
+            if m["first"]:
+                f_name.draw(d, (x0 + PIN, ty - S(2)), _ellipsize(f_name, name, m["w"]), col)
+                ty += S(44)
+            if m["rep"]:
+                rx, ry = x0 + PIN, ty
+                d.rounded_rectangle((rx, ry, rx + S(6), ry + m["rh"] - S(10)), radius=S(3), fill=col)
+                tx = rx + S(18)
+                if m["rep_img"] is not None:
+                    im.alpha_composite(_round(m["rep_img"], S(8)), (tx, ry))
+                    tx += m["rep_img"].size[0] + S(12)
+                f_rep_b.draw(d, (tx, ry), m["rep_n"], col)
+                f_rep.draw(d, (tx, ry + S(34)), m["rep_t"], mute)
+                ty += m["rh"] + S(8)
+            if m["img"] is not None:
+                im.alpha_composite(m["img"], (x0 + PIN, ty))
+                ty += m["img"].size[1] + (S(10) if m["lines"] else 0)
+            if m["lines"]:
+                _draw_lines(im, m["lines"], fonts, x0 + PIN, ty, LH, fg, link, codebg)
             d = ImageDraw.Draw(im)
-        if thumb is not None:
-            im.alpha_composite(thumb, (x0 + pad_in, ty))
-            ty += thumb.size[1] + int(10 * scale)
-            d = ImageDraw.Draw(im)
-        for ln in lines:
-            f_t.draw(d, (x0 + pad_in, ty), ln, fg)
-            ty += lh
+        if m["last"]:
+            av = _circle(it.get("avatar"), name, AV, col)
+            im.alpha_composite(av, (PAD, y + h - AV))
+        y += h + S(10)
 
-    max_side = 512 if fmt == "webp" else max(512, int(512 * min(scale, 2.5)))
-    fit = min(max_side / W, max_side / max(1, h))
-    if fit < 1.0 or fmt == "webp":
-        fit = min(512 / W, 512 / max(1, h))
-        im = im.resize((max(1, int(W * fit)), max(1, int(h * fit))), Image.LANCZOS)
-    elif fit != 1.0:
-        im = im.resize((max(1, int(W * fit)), max(1, int(h * fit))), Image.LANCZOS)
-
+    max_side = 512 if fmt == "webp" else max(512, int(512 * min(scale, 2.5)))     # sticker: exactly 512; PNG/photo: sharper with s2
+    fit = min(max_side / Wc, max_side / max(1, Hc))
+    if fmt == "webp" or fit < 1.0:
+        im = im.resize((max(1, int(Wc * fit)), max(1, int(Hc * fit))), Image.LANCZOS)
     buf = io.BytesIO()
     if fmt == "png":
         im.save(buf, "PNG", optimize=True)

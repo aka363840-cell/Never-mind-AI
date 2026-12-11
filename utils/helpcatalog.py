@@ -73,7 +73,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('leavemsg', '🚪 Admins: turn the leaving message on/off - /leavemsg on · /leavemsg off'),
     ('cancel', '🛑 Admins: stop a running /tagall'),
     ('members', '👥 Admins: what I know about this group + /members scan to find everyone'),
-    ('q', '💬 Quote sticker (QuotLy-style): reply with /q · /q 3 · /q red|#cbafff|random · /q r (reply context) · /q m (media) · /q c (crop) · /q p (PNG) · /q i (photo) · /q s1.5 (scale)'),
+    ('q', '💬 Quote sticker (QuotLy-style): reply with /q · /q 3 · /q red|#cbafff|random · /q nr (hide the reply) · /q nm (no picture) · /q c (crop) · /q p (PNG) · /q i (photo) · /q s1.5 (scale)'),
     ('qcolor', '🎨 Save your default quote background colour: /qcolor red · /qcolor #cbafff · /qcolor random · /qcolor reset'),
     ('cal', '🧮 Calculator (no AI): /cal 2+2 · /cal (5*3)^2 · /cal sqrt(16) · funcs: sqrt sin cos tan log ln abs floor ceil fact · pi e · in groups just type 2+2'),
     ('new', '🔎 WordSeek word game: /new (5 letters) · /new4 · /new5 · /new6 - then just type words (🟩🟨🟥), first to find it wins'),
