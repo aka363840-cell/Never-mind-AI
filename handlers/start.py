@@ -184,7 +184,6 @@ async def _send_start(m: Message, bot: Bot, user: User) -> None:
     sent = await _intro_video(m, text, markup)
     if sent is None:                                          # no video available: plain text
         sent = await effects.answer(m, text, markup, emoji="🔥")
-    await _react(sent, "⚡")                                  # the start message itself gets a ⚡ reaction
 
 
 @router.message(Command("start", "menu"), F.chat.type == "private")      # owner request: /start does nothing in groups (use /help there)

@@ -67,7 +67,7 @@ def test_dm_start_card_and_group_start_is_silent():
     st = open(os.path.join(ROOT, "handlers", "start.py")).read()
     assert '@router.message(Command("start", "menu"), F.chat.type == "private")' in st      # /start does nothing in groups
     assert "_flash_sticker" not in st and "START_STICKER" not in st                          # the 2-second emoji is gone
-    assert '_react(m, "🔥", "⚡")' in st and '_react(sent, "⚡")' in st and "message_effect_id" in st               # 🔥 reaction + fire effect on the video message
+    assert '_react(m, "🔥", "⚡")' in st and '_react(sent' not in st and "message_effect_id" in st               # 🔥 reaction + fire effect on the video message
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
 
 
