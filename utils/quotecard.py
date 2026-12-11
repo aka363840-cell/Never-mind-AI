@@ -81,7 +81,7 @@ class Stack:
         order = [main]
         if bold:
             order += ["Inter-Bold.otf", "Poppins-Bold.ttf", "FreeSansBold.ttf"]
-        order += ["FreeSans.ttf", "FreeSerif.ttf", "DejaVuMathTeXGyre.ttf", "DejaVuSans.ttf"]
+        order += ["FreeSans.ttf", "FreeSerif.ttf", "DejaVuMathTeXGyre.ttf", "DejaVuSans.ttf", "unifont.otf", "unifont_upper.otf"]   # unifont: last resort for rare scripts / fancy letters
         seen, fonts = set(), []
         for n in order:
             if n in seen:
@@ -100,6 +100,10 @@ class Stack:
                 continue
             if any(_has(f, c) for f in self.fonts) or c in ("\u200d", "\ufe0f", "\u20e3"):
                 out.append(c)
+            else:                                            # fancy / full-width letter without a glyph: try its plain form (𝓢 -> S, Ｒ -> R)
+                alt = unicodedata.normalize("NFKC", c)
+                if alt != c and all(any(_has(f, a) for f in self.fonts) for a in alt if not a.isspace()):
+                    out.append(alt)
         return "".join(out)
 
     def _f(self, ch: str):
@@ -167,11 +171,10 @@ def _circle(av: bytes | None, name: str, size: int, tint) -> Image.Image:
     if im is None:
         im = Image.new("RGB", (size, size), tint)
         d = ImageDraw.Draw(im)
-        ch = next(
-            (c for c in unicodedata.normalize("NFKC", name or "?") if c.isalnum() and _has(_font("Poppins-Bold.ttf", 40), c)),
-            "?",
-        ).upper()
-        d.text((size / 2, size / 2), ch, font=_font("Poppins-Bold.ttf", int(size * 0.48)), fill=(255, 255, 255), anchor="mm")
+        fs = int(size * 0.48)
+        st = Stack("Poppins-Bold.ttf", fs, bold=True)
+        ch = next((c for c in st.clean(unicodedata.normalize("NFKC", name or "?")) if c.isalnum()), "?").upper()
+        st.draw(d, ((size - st.length(ch)) / 2, size / 2 - fs * 0.62), ch, (255, 255, 255))
     mask = Image.new("L", (size * 4, size * 4), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
     out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -331,6 +334,8 @@ def _layout(tokens, fonts: Fonts, maxw: int, max_lines: int):
 
     for tk in tokens:
         k, t, fl, ex = tk
+        if k == "e" and not ex and _emoji_img(t, em) is None:       # no colour glyph (e.g. ♡ is text-only): draw it as a normal character
+            k = "w"; tk = ("w", t, fl, ex)
         if k == "n":
             push_line(); continue
         if k == "s" and not cur:
@@ -459,6 +464,8 @@ def render(items: list[dict], bg: tuple[int, int, int] | None = None, reply: dic
     S = lambda v: max(1, int(round(v * scale)))                        # noqa: E731
     fonts = Fonts(S(40))
     f_name = Stack("Inter-SemiBold.otf", S(34), bold=True)
+    nfonts = Fonts(S(34))
+    nfonts.reg = nfonts.bold                                          # names are always semi-bold (and may hold emoji)
     f_rep = Stack("Inter-Regular.otf", S(30))
     f_rep_b = Stack("Inter-SemiBold.otf", S(30), bold=True)
     PAD, AV, GAP, PIN, LH = S(28), S(84), S(14), S(26), S(52)
@@ -470,7 +477,11 @@ def render(items: list[dict], bg: tuple[int, int, int] | None = None, reply: dic
     msgs = []
     budget = max_lines
     for n, it in enumerate(items):
-        name = f_name.clean(it.get("name") or "User").strip() or "User"
+        name = " ".join(str(it.get("name") or "").split()) or "User"
+        nlines, _ = _layout(_tokens(name, []), nfonts, inner_max, 1)
+        if not nlines or not any(tk[1].strip() for ln in nlines for tk, _w in ln):
+            name = "User"
+            nlines, _ = _layout(_tokens(name, []), nfonts, inner_max, 1)
         uid = it.get("uid") or name
         nxt = items[n + 1] if n + 1 < len(items) else None
         first = n == 0 or (items[n - 1].get("uid") or items[n - 1].get("name")) != uid
@@ -490,13 +501,13 @@ def render(items: list[dict], bg: tuple[int, int, int] | None = None, reply: dic
         rep = it.get("reply")
         rep_img = _fit_image(rep.get("img"), S(70)) if rep and rep.get("img") else None
         bare = kind == "sticker" and img is not None and not lines and not rep
-        msgs.append(dict(it=it, name=name, first=first, last=last, lines=lines, img=img, rep=rep, rep_img=rep_img, bare=bare))
+        msgs.append(dict(it=it, name=name, nlines=nlines, nw=sum(tw for _, tw in nlines[0]) if nlines else 0, first=first, last=last, lines=lines, img=img, rep=rep, rep_img=rep_img, bare=bare))
 
     # ---- widths / heights
     for m in msgs:
         w = max([sum(tw for _, tw in ln) for ln in m["lines"]] or [0])
         if m["first"] and not m["bare"]:
-            w = max(w, min(inner_max, int(f_name.length(m["name"]))))
+            w = max(w, min(inner_max, int(m["nw"])))
         if m["img"] is not None:
             w = max(w, m["img"].size[0])
         rh = 0
@@ -534,7 +545,8 @@ def render(items: list[dict], bg: tuple[int, int, int] | None = None, reply: dic
             d.rounded_rectangle((x0, y, x0 + m["bw"], y + h), radius=S(34), fill=bubble)
             ty = y + PIN
             if m["first"]:
-                f_name.draw(d, (x0 + PIN, ty - S(2)), _ellipsize(f_name, name, m["w"]), col)
+                _draw_lines(im, m["nlines"], nfonts, x0 + PIN, ty - S(4), S(44), col, col, codebg)
+                d = ImageDraw.Draw(im)
                 ty += S(44)
             if m["rep"]:
                 rx, ry = x0 + PIN, ty

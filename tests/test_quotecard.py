@@ -62,3 +62,11 @@ def test_gif_becomes_a_video_sticker():
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=5", "-pix_fmt", "yuv420p", p], check=True)
         out = asyncio.run(SP.to_video_sticker(open(p, "rb").read(), ".mp4"))
     assert out and len(out) <= 256 * 1024 and out[:4] == b"\x1a\x45\xdf\xa3"          # WebM header
+
+
+def test_fancy_names_keep_their_letters():
+    st = q.Stack("Inter-SemiBold.otf", 34, bold=True)
+    assert st.clean("ＲＥＮ") == "REN"                                    # full-width -> plain letters
+    assert st.clean("ꌗꀤ꒓") != ""                                         # rare scripts fall back to Unifont instead of vanishing
+    assert q._tokens("Ren 🦋", [])[-1][0] == "e"
+    q.render([{"uid": 1, "name": "𝓢𝓮𝓻𝓮𝓷 ✦ 🦋 अगस्त्य ♡", "text": "hi"}])
