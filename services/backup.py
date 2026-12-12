@@ -123,3 +123,42 @@ async def restore_backup(url: str, src_path: str) -> int:
     await db.create_all()             # an older backup may lack newer tables (e.g. relations): create them empty
     await db.ensure_columns()         # ...or lack newer columns on an existing table: add those too
     return n
+
+
+MAX_UNPACKED = 600 * 1024 * 1024
+
+
+def zip_backup(path: Path) -> Path:
+    """The same backup as a .zip next to it (a SQLite file shrinks about 4-5x), so a big one fits through /restoredb."""
+    import zipfile
+    zp = Path(str(path) + ".zip")
+    with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        z.write(path, arcname=Path(path).name)
+    return zp
+
+
+def unpack_upload(raw: Path, dest: Path) -> None:
+    """An uploaded backup: a plain .db, a .zip or a .gz of one -> `dest` (a SQLite file). ValueError with a plain message if it is not one."""
+    import gzip
+    import shutil
+    import zipfile
+    head = open(raw, "rb").read(16)
+    if head.startswith(b"SQLite format 3"):
+        shutil.move(str(raw), str(dest))
+        return
+    if zipfile.is_zipfile(raw):
+        with zipfile.ZipFile(raw) as z:
+            names = [i for i in z.infolist() if not i.is_dir() and i.file_size <= MAX_UNPACKED]
+            names.sort(key=lambda i: (not i.filename.lower().endswith((".db", ".sqlite", ".sqlite3")), -i.file_size))
+            if not names:
+                raise ValueError("The zip has no database file inside.")
+            with z.open(names[0]) as src, open(dest, "wb") as out:
+                shutil.copyfileobj(src, out)
+    elif head[:2] == b"\x1f\x8b":
+        with gzip.open(raw, "rb") as src, open(dest, "wb") as out:
+            shutil.copyfileobj(src, out)
+    else:
+        raise ValueError("That is not a backup file (send the .db, or a .zip / .gz of it).")
+    if os.path.getsize(dest) > MAX_UNPACKED or not open(dest, "rb").read(16).startswith(b"SQLite format 3"):
+        dest.unlink(missing_ok=True)
+        raise ValueError("The file inside is not a SQLite backup.")

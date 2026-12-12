@@ -79,7 +79,11 @@ async def backup_cmd(m: Message):
     path = await bk.make_backup(get_settings().database_url)
     if path is None:
         raise GameError("ℹ️ Automatic backup only works with SQLite. For PostgreSQL use <code>pg_dump</code>.")
-    await m.reply_document(FSInputFile(path), caption=f"💾 Backup {path.name}\n{await bk.summary(path)}")
+    cap = f"💾 Backup {path.name}\n{await bk.summary(path)}"
+    if path.stat().st_size > 15 * 1024 * 1024:                 # a big file could not be sent back to /restoredb (Telegram: bots download max 20 MB), so send it zipped
+        zp = await asyncio.to_thread(bk.zip_backup, path)
+        return await m.reply_document(FSInputFile(zp), caption=cap + "\n📦 Zipped so /restoredb can take it (reply to this file with /restoredb).")
+    await m.reply_document(FSInputFile(path), caption=cap)
 
 
 @router.message(Command("restoredb"))
@@ -90,12 +94,19 @@ async def restoredb_cmd(m: Message, bot: Bot):
         raise GameError("🔒 Use /restoredb in a private chat with me.")
     doc = m.reply_to_message.document if m.reply_to_message else None
     if doc is None:
-        raise GameError("↩️ Reply to the backup <b>.db</b> file with /restoredb.")
+        raise GameError("↩️ Reply to the backup file (<b>.db</b>, or a <b>.zip</b> / <b>.gz</b> of it) with /restoredb.")
     if (doc.file_size or 0) > 20 * 1024 * 1024:
-        raise GameError("❌ Telegram lets bots download files up to 20 MB only.")
+        raise GameError("❌ Telegram lets bots download files up to 20 MB only. Zip the .db first (a zip is usually 4-5x smaller) and send the .zip.")
     bk.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     tmp = bk.BACKUP_DIR / f"upload_{m.from_user.id}.db"
-    await bot.download(doc, destination=tmp)
+    raw = bk.BACKUP_DIR / f"upload_{m.from_user.id}.raw"
+    await bot.download(doc, destination=raw)
+    try:
+        await asyncio.to_thread(bk.unpack_upload, raw, tmp)
+    except ValueError as e:
+        raise GameError(f"❌ {esc(str(e))}")
+    finally:
+        raw.unlink(missing_ok=True)
     await kv.put(f"dbr:{m.from_user.id}", str(tmp), 120)
     await m.reply("⚠️ <b>Restore this backup?</b>\nCurrent data will be replaced (a safety copy is saved first).\n<i>Expires in 2 min.</i>",
                   reply_markup=kb([[B(text="✅ Restore", callback_data="dbr:ok"), B(text="✖️ Cancel", callback_data="dbr:no")]]))
