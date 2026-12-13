@@ -83,6 +83,23 @@ def qr_url(text: str) -> str:
     return "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + quote(text or "", safe="")
 
 
+def shorten_url(url: str) -> str:
+    return "https://is.gd/create.php?format=simple&url=" + quote((url or "").strip(), safe="")
+
+
+def is_short_link(text: str) -> bool:
+    return (text or "").strip().startswith(("https://is.gd/", "http://is.gd/"))
+
+
+def tts_url(text: str, lang: str = "en") -> str:
+    return ("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl="
+            + quote((lang or "en").strip(), safe="") + "&q=" + quote(text or "", safe=""))
+
+
+def is_mp3(data: bytes) -> bool:
+    return bool(data) and (data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0))
+
+
 def jina_url(url: str) -> str:
     # Keep URL syntax intact for Jina, but encode spaces / non-ASCII / unsafe characters.
     return "https://r.jina.ai/" + quote((url or "").strip(), safe=":/?#[]@!$&'()*+,;=%")

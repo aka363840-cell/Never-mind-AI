@@ -79,3 +79,13 @@ def test_valid_http_url():
     assert not T.valid_http_url("example.com")
     assert not T.valid_http_url("ftp://example.com")
     assert not T.valid_http_url("https://example.com/a b")
+
+
+def test_shortener_and_tts_helpers():
+    assert T.shorten_url("https://example.com/a b").endswith("url=https%3A%2F%2Fexample.com%2Fa%20b")
+    assert T.tts_url("Hello world").endswith("tl=en&q=Hello%20world")
+    assert T.is_short_link("https://is.gd/abc") and T.is_short_link("http://is.gd/abc")
+    assert not T.is_short_link("https://example.com")
+    assert T.is_mp3(b"\xff\xf3\x84\xc4") and T.is_mp3(b"ID3xxxx")
+    assert not T.is_mp3(b"<html>") and not T.is_mp3(b"")
+    assert [len(p) for p in T.chunks("a" * 450, 200)] == [200, 200, 50]

@@ -605,6 +605,8 @@ def group_tools() -> tuple[str, InlineKeyboardMarkup]:
             "/wiki <i>topic</i> — Wikipedia summary\n"
             "/read <i>url</i> — clean article text (split into parts if long)\n"
             "/qr <i>text or link</i> — QR code image\n"
+            "/short <i>url</i> — shorten a long link (is.gd)\n"
+            "/tts <i>text</i> — text to speech audio (English)\n"
             "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n\n"
             "🛡 Admins: moderation commands are under the <b>Moderation</b> button.\n🕹 Games: the <b>Games</b> button · /games"), kb([[B(text="👋 Welcome & Leave on/off", callback_data="wl:page")], back()])
 

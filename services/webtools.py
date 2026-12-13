@@ -1,6 +1,7 @@
-"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read and /qr."""
+"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read, /qr, /short and /tts."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from urllib.parse import quote
@@ -115,6 +116,8 @@ async def translate(text: str, to: str) -> tuple[str, str] | None:
 # ------------------------------------------------------------------ zero-key utilities
 _READ_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; article reader)", "Accept": "text/plain"}
 _IMAGE_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; QR generator)"}
+_SHORT_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; URL shortener)", "Accept": "text/plain"}
+_TTS_HEADERS = {"User-Agent": "Mozilla/5.0 (Telegram bot; text to speech)", "Accept": "audio/mpeg,*/*"}
 
 
 async def weather(city: str):
@@ -172,3 +175,37 @@ async def qr_png(text: str) -> bytes | None:
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         return None
     return data
+
+
+async def shorten(url: str) -> str | None:
+    """is.gd simple response -> short URL, or None when the service refuses/returns an error page."""
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_SHORT_HEADERS) as s:
+        async with s.get(T.shorten_url(url)) as r:
+            if r.status != 200:
+                log.info("is.gd -> HTTP %s", r.status)
+                return None
+            text = (await r.text()).strip()
+    return text if T.is_short_link(text) else None
+
+
+async def google_tts(text: str) -> bytes | None:
+    """Google Translate TTS (MP3). It accepts at most ~200 chars per request, so longer text is split and joined."""
+    text = (text or "").strip()
+    if not text or len(text) > 1000:
+        return None
+    parts = T.chunks(text, 200)
+    if not parts:
+        return None
+    out = bytearray()
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_TTS_HEADERS) as s:
+        for part in parts:
+            async with s.get(T.tts_url(part)) as r:
+                if r.status != 200:
+                    log.info("google tts -> HTTP %s", r.status)
+                    return None
+                data = await r.read()
+            if not data or len(data) > 2_000_000 or not T.is_mp3(data):
+                return None
+            out += data
+            await asyncio.sleep(0.15)
+    return bytes(out) if 0 < len(out) <= 10_000_000 else None

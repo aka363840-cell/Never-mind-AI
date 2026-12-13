@@ -1,4 +1,4 @@
-"""🧰 Tools: dictionary, currency, weather, wiki, reader, QR, fonts and stickers."""
+"""🧰 Tools: dictionary, currency, weather, wiki, reader, QR, shortener, TTS, fonts and stickers."""
 from __future__ import annotations
 
 import asyncio
@@ -183,6 +183,60 @@ async def qr_cmd(m: Message, command: CommandObject):
     if not png:
         return await m.reply("❌ I couldn't make that QR code. Try a shorter text.")
     await m.reply_photo(BufferedInputFile(png, "qr.png"), caption="🔳 QR code")
+
+
+@router.message(Command("short", "shorten"))
+async def short_cmd(m: Message, command: CommandObject):
+    url = (command.args or "").strip()
+    if not url and m.reply_to_message:
+        url = (m.reply_to_message.text or m.reply_to_message.caption or "").strip()
+    if not url:
+        return await m.reply("🔗 <b>Shorten a link</b>\nSend a full URL:\n<code>/short https://example.com/very/long/link</code>")
+    if not T.valid_http_url(url):
+        return await m.reply("❌ Send a full http:// or https:// link (up to 2000 characters).")
+    try:
+        short = await webtools.shorten(url)
+    except Exception:
+        log.exception("shorten failed")
+        return await m.reply("⚠️ The shortener isn't reachable right now. Try again in a minute.")
+    if not short:
+        return await m.reply("❌ I couldn't shorten that link. Check it and try again.")
+    await m.reply(f"🔗 <b>Short link:</b>\n<code>{html.escape(short)}</code>", disable_web_page_preview=True)
+
+
+@router.message(Command("tts", "speak"))
+async def tts_cmd(m: Message, command: CommandObject):
+    text = (command.args or "").strip()
+    if not text and m.reply_to_message:
+        text = (m.reply_to_message.text or m.reply_to_message.caption or "").strip()
+    if not text:
+        return await m.reply("🔊 <b>Text to speech</b>\nSend text:\n<code>/tts Hello, this is Ella</code>\nOr reply to a message with /tts.")
+    if len(text) > 1000:
+        return await m.reply("❌ That text is too long. Keep it under 1000 characters.")
+    try:
+        wait = await m.reply("🔊 Making audio…")
+    except Exception:
+        return
+    try:
+        mp3 = await webtools.google_tts(text)
+    except Exception:
+        log.exception("tts failed")
+        mp3 = None
+    if not mp3:
+        try:
+            await wait.edit_text("❌ I couldn't make the audio. Try a shorter text or try again in a minute.")
+        except Exception:
+            pass
+        return
+    try:
+        await wait.delete()
+    except Exception:
+        pass
+    try:
+        await m.reply_audio(BufferedInputFile(mp3, "tts.mp3"), title="Text to speech", performer="Ella")
+    except Exception:
+        log.exception("tts send failed")
+        await m.reply("❌ I made the audio but couldn't send it. Try again.")
 
 
 # ------------------------------------------------------------------ /font
