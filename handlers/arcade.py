@@ -655,8 +655,8 @@ async def riddle_run(m: Message) -> bool:
     if arcade.riddle_ok(m.text, a):
         if await kv.take(f"rdc:{m.chat.id}") is None:    # somebody else solved it a moment ago
             return False
-        await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Solved by {who}</b>"))           # the timer stops
-        await m.reply(f"💡 <b>Answer:</b> {esc(a)}\n<i>Solved by {who}</i>", reply_markup=_AGAIN)         # ONE answer message with the "Another riddle" button
+        await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, "✅ <b>Solved</b>"))           # the timer stops
+        await m.reply(f"💡 <b>Answer:</b> {esc(a)}", reply_markup=_AGAIN)         # ONE answer message with the "Another riddle" button
         return True
     return False                                          # a wrong answer gets no reply: the answer is shown when the timer ends                                          # still normal chat for everybody else
 
