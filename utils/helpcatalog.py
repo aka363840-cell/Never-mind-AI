@@ -18,7 +18,7 @@ from game.rules import R
 # Commands for the owner / moderators. Never listed in the menu or in /help.
 STAFF = frozenset({
     "admin", "stats", "backup", "backupdb", "restoredb", "give", "take", "setbalance", "resetdiamonds", "ban", "unban", "mute",
-    "unmute", "userinfo", "logs", "maintenance", "broadcast", "syncusers", "emojiid", "seticon", "delicon", "aitest", "aivoice", "drop",
+    "unmute", "userinfo", "logs", "maintenance", "broadcast", "syncusers", "emojiid", "seticon", "delicon", "aitest", "solvekey", "aivoice", "drop",
     "boss", "wordstats", "purgeadopted", "academyadvance", "academyreset", "selftest",
     "abuse", "giveaway", "gw", "gameban", "gameunban", "gamemute", "gameunmute", "botban", "botunban", "botmute", "botunmute",
     "gmute", "ungmute", "gmuted", "gban", "ungban", "gbanned", "ungmuteall", "ungbanall",
