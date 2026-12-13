@@ -85,6 +85,9 @@ class GeminiProvider:
         self._rest = [0.0] * len(keys)          # monotonic time until which a key is parked (quota hit)
         self._rr = 0
         self._models = [_norm(m) for m in validate_models(models)]
+        self._model_rest: dict[str, float] = {}   # model -> parked until (monotonic): missing (404) for hours, too slow for 2 min
+        self._quota_rest: dict[tuple[str, str], float] = {}   # (key, model) -> parked until after a 429 on THAT key+model
+        self.last_model = ""                       # the model that answered last (shown by /aitest)
         self._max_tokens = max_tokens
         self._req_timeout = timeout             # one HTTP request never waits longer than this
         self._budget = budget                   # the WHOLE reply (all keys/models/retries) never takes longer than this
@@ -155,18 +158,21 @@ class GeminiProvider:
 
         async def run(models: list[str]) -> str | None:
             nonlocal quota, last
-            for model in models:
+            now = time.monotonic()
+            usable = [m for m in models if self._model_rest.get(m, 0) <= now and self._quota_rest.get((key, m), 0) <= now]
+            for model in usable or models:                    # the configured order is kept: the BEST model is tried first every time
                 tried.append(model)
                 text, err = await self._attempt(model, body, key, t_end)
                 if text is not None:
-                    if self._models[:1] != [model]:           # remember the first working model
-                        if model in self._models:
-                            self._models.remove(model)
-                        self._models.insert(0, model)
-                    return text
+                    self.last_model = model
+                    return text                               # (no more "stick to the first model that worked": a lite model never replaces the better ones for good)
                 last = err
                 if isinstance(err, AIQuotaExceeded):
                     quota = quota or err
+                    # this key is out on THIS model only: skip it here for a while (at most 30 min), then try the better model again
+                    self._quota_rest[(key, model)] = time.monotonic() + min(max(err.retry_after, 60), 1800)
+                elif getattr(err, "missing", False):
+                    self._model_rest[model] = time.monotonic() + 6 * 3600     # the model name does not exist for us: stop asking every message
                 if getattr(err, "auth", False):          # bad/blocked key: every model will fail the same way
                     return None
             return None
@@ -195,7 +201,7 @@ class GeminiProvider:
             try:
                 await self._generate_one(body, key)
                 ok_n += 1
-                lines.append(f"{tag}: ✅ works (model: {self._models[0]})")
+                lines.append(f"{tag}: ✅ works (model: {self.last_model or self._models[0]})")
             except AIQuotaExceeded as e:
                 lines.append(f"{tag}: ⏳ quota used up (retry in ~{e.retry_after}s)")
             except AIError as e:
@@ -216,8 +222,7 @@ class GeminiProvider:
             except (aiohttp.ClientError, TimeoutError, asyncio.TimeoutError) as e:
                 err = AIUnavailable(f"network error: {type(e).__name__}")
                 if isinstance(e, (TimeoutError, asyncio.TimeoutError)) and len(self._models) > 1 and model in self._models:
-                    self._models.remove(model)                             # slow model -> try the others first next time
-                    self._models.append(model)
+                    self._model_rest[model] = time.monotonic() + 120       # slow model -> the others go first for 2 minutes
                     return None, err                                       # timed out: never wait twice on the same model
                 err.transient = True                                       # type: ignore[attr-defined]
                 self.last_error = f"{model}: {err}"
@@ -256,6 +261,8 @@ class GeminiProvider:
                 retry = max(retry or 0, 900)
             return AIQuotaExceeded(int(retry) if retry else 60)
         err = AIUnavailable(f"HTTP {status}")
+        if status == 404:
+            err.missing = True                                             # type: ignore[attr-defined]
         if status in (401, 403) or (status == 400 and "api key" in msg.lower()):
             err.auth = True                                                # type: ignore[attr-defined]
         if status >= 500:
