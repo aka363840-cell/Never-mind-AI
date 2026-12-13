@@ -54,3 +54,12 @@ def test_rate_limit_and_bad_key_are_reported(monkeypatch):
         monkeypatch.setattr(S, "_post", fake)
         with pytest.raises(S.SolveError):
             asyncio.run(S.solve("1+1"))
+
+
+def test_tagged_math_goes_to_the_calculator_not_the_ai():
+    src = open(os.path.join(ROOT, "handlers", "ai_chat.py"), encoding="utf-8").read()
+    body = src[src.index("async def _talk("):][:2600]
+    assert "cal_u.looks_like_math(t)" in body and body.index("cal_u.looks_like_math(t)") < body.index("classify(text)")
+    from utils import cal as C
+    assert C.looks_like_math("10-2") and C.looks_like_math("100-6") and C.looks_like_math("10+2")
+    assert C.format_result(C.calculate("100-6")) == "94"

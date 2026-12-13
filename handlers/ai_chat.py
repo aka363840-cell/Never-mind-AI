@@ -33,6 +33,7 @@ from utils import brand, deck
 from utils.identity import DEVELOPER_ID, classify, dev_reply, leaks_provider, maybe_identity
 from utils.fmt import esc, num
 from utils.targets import resolve_target
+from utils import cal as cal_u
 from utils.addressed import addressed, name_written
 from utils.fmt import dur
 from utils.telegram import react_random, safe_answer, split_text
@@ -463,6 +464,14 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
     if not text:
         await m.reply("Yes? 🦋")
         return
+    if image is None and not sticker and not voice:
+        t = text.strip()                             # "@bot 10-2" / "ella 100-6" / a reply to me with "10+2": the calculator answers, never the AI
+        if cal_u.looks_like_math(t) and not cal_u.looks_like_math((m.text or "").strip()):   # (a bare math line was already answered by MathMiddleware)
+            try:
+                await m.reply(f"🧮 <b>{esc(cal_u.format_result(cal_u.calculate(t)))}</b>")
+                return
+            except Exception:
+                pass
     kind = None if sticker else classify(text)
     if kind:                                         # "who made you / developer / give me your code" -> fixed answer, tags the developer
         await m.reply(dev_reply(kind, await _dev_tag(bot)))
