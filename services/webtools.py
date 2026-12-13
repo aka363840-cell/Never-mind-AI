@@ -563,7 +563,10 @@ async def news_rss(topic: str) -> bytes | None:
     url = "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + quote(topic.strip()[:80])
     async with aiohttp.ClientSession(timeout=_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (EllaBot)"}) as s:
         async with s.get(url) as r:
-            return await r.content.read(2_000_001) if r.status == 200 else None
+            if r.status != 200:
+                return None
+            data = await r.read()
+    return data if len(data) <= 2_000_000 else None
 
 
 # ---------------------------------------------------------------- live fun content: fast (3 s), returns None on ANY problem so the caller uses its built-in lines
