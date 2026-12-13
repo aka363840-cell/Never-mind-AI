@@ -75,3 +75,15 @@ def test_comma_keys_rotate(monkeypatch, tmp_path):
         return 200, {"choices": [{"message": {"content": "Answer: 2"}}], "usage": {"total_tokens": 123}}
     monkeypatch.setattr(S, "_post", fake)
     assert asyncio.run(S.solve("1+1")).endswith("Answer: 2") and asyncio.run(S.solve("1+1")).endswith("Answer: 2")
+
+
+def test_key_separators(monkeypatch):
+    monkeypatch.setenv("SOLVE_GROQ_API_KEY", 'gsk_A1, "gsk_B2"\ngsk_C3;gsk_D4 gsk_E5,')
+    assert S.env_keys() == ["gsk_A1", "gsk_B2", "gsk_C3", "gsk_D4", "gsk_E5"]
+
+
+def test_gemini_keys_not_capped_at_six(monkeypatch):
+    import config
+    monkeypatch.setenv("GEMINI_API_KEYS", ",".join(f"AQ.key{i}" for i in range(8)))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert len(config._keys()) == 8
