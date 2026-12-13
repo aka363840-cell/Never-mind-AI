@@ -1,4 +1,4 @@
-"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /uv (Open-Meteo) · /news (Google News RSS)."""
+"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /uv (Open-Meteo) · /news (Bing + Google News RSS)."""
 from __future__ import annotations
 
 import asyncio
@@ -9,13 +9,14 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from aiogram import BaseMiddleware, Bot, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BufferedInputFile, Message, TelegramObject
+from aiogram.types import BufferedInputFile, CallbackQuery, Message, TelegramObject
 
 from services import webtools
 from services.kv import kv
 from utils import barcode128
+from utils import paging
 from utils import utilfmt as U
 
 log = logging.getLogger(__name__)
@@ -189,12 +190,48 @@ async def news_cmd(m: Message, command: CommandObject):
     if not await _cool(m, 5):
         return
     try:
-        raw = await webtools.news_rss(topic)
+        raws = await webtools.news_sources(topic)
     except Exception:
         log.exception("news failed")
         return await m.reply("⚠️ The news feed isn't reachable right now. Try again in a minute.")
-    text = U.news_text(topic, U.parse_rss(raw or b""))
-    await m.reply(text or f"🤷 No headlines found for <b>{html.escape(topic[:40])}</b>.", disable_web_page_preview=True)
+    items, seen = [], set()
+    for raw in raws:
+        for item in U.parse_news(raw or b"", 20):
+            key = item["title"].strip().lower()
+            if key not in seen:
+                seen.add(key)
+                items.append(item)
+    items = items[:20]
+    if not items:
+        return await m.reply(f"🤷 No headlines found for <b>{html.escape(topic[:40])}</b>.", disable_web_page_preview=True)
+    per = 4
+    pages = [U.news_text(topic, items[i:i + per], i // per, (len(items) + per - 1) // per)
+             for i in range(0, len(items), per)]
+    token = await paging.store("news", pages)
+    await m.reply(pages[0], reply_markup=paging.markup(lambda p: f"nw:{token}:{p}", 0, len(pages)),
+                  disable_web_page_preview=True)
+
+
+@router.callback_query(F.data.startswith("nw:"))
+async def news_page_cb(cb: CallbackQuery):
+    if not cb.message:
+        return await cb.answer()
+    try:
+        _, token, page_s = (cb.data or "").split(":", 2)
+        page = int(page_s)
+    except (ValueError, AttributeError):
+        return await cb.answer("This page expired. Send /news again.", show_alert=True)
+    pages = await paging.load("news", token)
+    if not pages:
+        return await cb.answer("This page expired. Send /news again.", show_alert=True)
+    page = max(0, min(page, len(pages) - 1))
+    try:
+        await cb.message.edit_text(pages[page], reply_markup=paging.markup(lambda p: f"nw:{token}:{p}", page, len(pages)),
+                                   disable_web_page_preview=True)
+    except Exception:
+        log.exception("news page edit failed")
+        return await cb.answer("Could not open that page. Send /news again.", show_alert=True)
+    await cb.answer()
 
 
 # ------------------------------------------------------------------ /livetest (owner)

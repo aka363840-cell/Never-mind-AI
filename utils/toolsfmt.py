@@ -80,6 +80,15 @@ def wiki_url(topic: str) -> str:
     return "https://en.wikipedia.org/api/rest_v1/page/summary/" + quote((topic or "").strip().replace(" ", "_"), safe="")
 
 
+def wiki_api_url(topic: str) -> str:
+    return ("https://en.wikipedia.org/w/api.php?action=query&format=json&prop=extracts"
+            "&explaintext=1&redirects=1&titles=" + quote((topic or "").strip(), safe=""))
+
+
+def wiki_page_url(title: str) -> str:
+    return "https://en.wikipedia.org/wiki/" + quote((title or "").strip().replace(" ", "_"), safe="/")
+
+
 def qr_url(text: str) -> str:
     return "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + quote(text or "", safe="")
 
@@ -516,4 +525,26 @@ def chunks(text: str, limit: int = 4000) -> list[str]:
         t = t[cut:].lstrip("\n")
     if t:
         out.append(t)
+    return out
+
+
+def wiki_full_chunks(data: dict, limit: int = 3800, max_chars: int = 100000) -> list[str] | None:
+    if not isinstance(data, dict):
+        return None
+    raw = str(data.get("extract") or "").strip()
+    if not raw:
+        return None
+    title = str(data.get("title") or "Wikipedia")
+    clipped = raw[:max_chars] + ("…" if len(raw) > max_chars else "")
+    parts = chunks(html.escape(clipped, quote=False), limit)
+    out = []
+    for i, part in enumerate(parts):
+        head = f"📚 <b>{html.escape(title)}</b>"
+        if len(parts) > 1:
+            head += f" <i>({i + 1}/{len(parts)})</i>"
+        out.append(head + "\n\n" + part)
+    if len(raw) > max_chars:
+        out[-1] += "\n\n<i>…article continues on Wikipedia.</i>"
+    if data.get("url"):
+        out[-1] += f"\n\n<a href=\"{html.escape(str(data['url']), quote=True)}\">Read on Wikipedia</a>"
     return out

@@ -4,9 +4,13 @@ Pages are shared: in a group, whoever taps an arrow turns the page for everybody
 """
 from __future__ import annotations
 
+import json
+import secrets
 from typing import Callable
 
-from aiogram.types import InlineKeyboardButton as B
+from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup
+
+from services.kv import kv
 
 
 def total_pages(total: int, per: int) -> int:
@@ -30,3 +34,27 @@ def nav(callback: Callable[[int], str], page: int, pages: int) -> list[B]:
 
 def footer(page: int, pages: int) -> str:
     return f"\n<i>Page {page + 1}/{pages}</i>" if pages > 1 else ""
+
+
+def markup(callback: Callable[[int], str], page: int, pages: int) -> InlineKeyboardMarkup | None:
+    row = nav(callback, page, pages)
+    return InlineKeyboardMarkup(inline_keyboard=[row]) if row else None
+
+
+async def store(prefix: str, pages: list[str], ttl_s: int = 900) -> str:
+    token = secrets.token_urlsafe(6)
+    await kv.put(f"{prefix}:{token}", json.dumps(pages, ensure_ascii=False), ttl_s)
+    return token
+
+
+async def load(prefix: str, token: str) -> list[str] | None:
+    raw = await kv.get(f"{prefix}:{token}")
+    if not raw:
+        return None
+    try:
+        pages = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(pages, list) or not pages or not all(isinstance(p, str) for p in pages):
+        return None
+    return pages

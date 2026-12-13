@@ -5,7 +5,7 @@ import types
 
 from PIL import Image
 
-from utils import barcode128 as B, units as U, utilfmt as F
+from utils import barcode128 as B, units as U, utilfmt as F, toolsfmt as TF
 
 
 def test_units():
@@ -104,3 +104,30 @@ def test_horoscope_new_api_shape_and_riddle_flow_source():
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "handlers", "arcade.py"), encoding="utf-8").read()
     assert '_riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src
     assert "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src and "async def riddle_run(m: Message) -> bool:\n    \"\"\"Nobody is told right or wrong" in src
+
+
+def test_news_summaries_and_wiki_full_chunks():
+    rss = (b"<rss><channel><item><title>Cricket win</title>"
+           b"<link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fexample.com%2fstory</link>"
+           b"<description>India won by five wickets.</description>"
+           b"<pubDate>Sun, 13 Dec 2026 18:00:00 GMT</pubDate></item></channel></rss>")
+    items = F.parse_news(rss)
+    assert items[0]["link"] == "https://example.com/story"
+    assert items[0]["summary"] == "India won by five wickets."
+    assert "India won by five wickets." in F.news_text("cricket", items)
+    parts = TF.wiki_full_chunks({"title": "Test", "extract": "A" * 9000,
+                                "url": "https://en.wikipedia.org/wiki/Test"})
+    assert len(parts) >= 3 and all(len(p) <= 4000 for p in parts)
+    assert "Read on Wikipedia" in parts[-1]
+    assert TF.wiki_full_chunks({"title": "x", "extract": ""}) is None
+
+
+def test_paging_store_and_news_page_header():
+    import asyncio
+    from utils import paging
+    async def run():
+        token = await paging.store("test", ["one", "two"])
+        assert await paging.load("test", token) == ["one", "two"]
+        assert await paging.load("test", "missing") is None
+    asyncio.run(run())
+    assert "(2/3)" in F.news_text("x", [("Title", "https://example.com")], 1, 3)

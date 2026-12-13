@@ -165,6 +165,25 @@ async def wiki(topic: str):
     return await _get_json_checked(T.wiki_url(topic))
 
 
+async def wiki_full(topic: str):
+    """Full plain-text Wikipedia article via the Action API. None = not found; network errors raise."""
+    q = (topic or "").strip()
+    if not q:
+        return None
+    d = await _get_json_checked(T.wiki_api_url(q))
+    pages = ((d or {}).get("query") or {}).get("pages") if isinstance(d, dict) else None
+    if not isinstance(pages, dict) or not pages:
+        return None
+    page = next(iter(pages.values()))
+    if not isinstance(page, dict) or page.get("missing") is not None:
+        return None
+    extract = str(page.get("extract") or "").strip()
+    if not extract:
+        return None
+    title = str(page.get("title") or q)
+    return {"title": title, "extract": extract, "url": T.wiki_page_url(title)}
+
+
 async def read(url: str) -> str | None:
     """Clean article text through r.jina.ai. None = reader refused / returned nothing."""
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), headers=_READ_HEADERS) as s:
@@ -559,14 +578,40 @@ async def weather_daily(lat: float, lon: float, fields: str, days: int) -> dict 
     return await _get_json(f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily={fields}&timezone=auto&forecast_days={days}")
 
 
-async def news_rss(topic: str) -> bytes | None:
-    url = "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + quote(topic.strip()[:80])
-    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (EllaBot)"}) as s:
+_NEWS_TIMEOUT = aiohttp.ClientTimeout(total=6)
+
+
+async def _fetch_rss(url: str) -> bytes | None:
+    async with aiohttp.ClientSession(timeout=_NEWS_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (EllaBot)"}) as s:
         async with s.get(url) as r:
             if r.status != 200:
                 return None
             data = await r.read()
-    return data if len(data) <= 2_000_000 else None
+    return data if data and b"<item" in data and len(data) <= 2_000_000 else None
+
+
+async def news_sources(topic: str) -> list[bytes]:
+    q = topic.strip()[:80]
+    if not q:
+        return []
+    urls = (
+        "https://www.bing.com/news/search?q=" + quote(q, safe="") + "&format=RSS",
+        "https://www.bing.com/news/search?q=" + quote(q, safe="") + "&format=RSS&setmkt=en-IN&setlang=en",
+        "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + quote(q, safe=""),
+    )
+    results = await asyncio.gather(*(_fetch_rss(url) for url in urls), return_exceptions=True)
+    out = []
+    for r in results:
+        if isinstance(r, bytes) and r:
+            out.append(r)
+        elif isinstance(r, Exception):
+            log.info("news source failed: %s", r)
+    return out
+
+
+async def news_rss(topic: str) -> bytes | None:
+    raws = await news_sources(topic)
+    return raws[0] if raws else None
 
 
 # ---------------------------------------------------------------- live fun content: fast (3 s), returns None on ANY problem so the caller uses its built-in lines

@@ -7,9 +7,9 @@ import os
 import logging
 from io import BytesIO
 
-from aiogram import BaseMiddleware, Bot, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BufferedInputFile, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import shutil
 
@@ -17,6 +17,7 @@ from aiogram.types import FSInputFile
 
 from services import insta as insta_svc, webtools
 from services.kv import kv
+from utils import paging
 from utils import stextfmt as S
 from utils import toolsfmt as T
 from utils import insta as insta_u
@@ -128,14 +129,46 @@ async def wiki_cmd(m: Message, command: CommandObject):
     if len(topic) > 200:
         return await m.reply("❌ That topic is too long. Try a shorter one.")
     try:
-        d = await webtools.wiki(topic)
+        d = await webtools.wiki_full(topic)
     except Exception:
-        log.exception("wiki lookup failed")
-        return await m.reply("⚠️ Wikipedia isn't reachable right now. Try again in a minute.")
-    text = T.wiki_text(d) if d else None
-    if not text:
-        return await m.reply(f"🤷 I couldn't find a Wikipedia page for <b>{html.escape(topic[:200])}</b>. Check the spelling or try another name.")
-    await m.reply(text, disable_web_page_preview=True)
+        log.exception("wiki full lookup failed")
+        d = None
+    parts = T.wiki_full_chunks(d) if d else None
+    if not parts:
+        try:
+            summary = await webtools.wiki(topic)
+        except Exception:
+            log.exception("wiki lookup failed")
+            return await m.reply("⚠️ Wikipedia isn't reachable right now. Try again in a minute.")
+        text = T.wiki_text(summary) if summary else None
+        if not text:
+            return await m.reply(f"🤷 I couldn't find a Wikipedia page for <b>{html.escape(topic[:200])}</b>. Check the spelling or try another name.")
+        return await m.reply(text, disable_web_page_preview=True)
+    token = await paging.store("wiki", parts)
+    await m.reply(parts[0], reply_markup=paging.markup(lambda p: f"wk:{token}:{p}", 0, len(parts)),
+                  disable_web_page_preview=True)
+
+
+@router.callback_query(F.data.startswith("wk:"))
+async def wiki_page_cb(cb: CallbackQuery):
+    if not cb.message:
+        return await cb.answer()
+    try:
+        _, token, page_s = (cb.data or "").split(":", 2)
+        page = int(page_s)
+    except (ValueError, AttributeError):
+        return await cb.answer("This page expired. Send /wiki again.", show_alert=True)
+    parts = await paging.load("wiki", token)
+    if not parts:
+        return await cb.answer("This page expired. Send /wiki again.", show_alert=True)
+    page = max(0, min(page, len(parts) - 1))
+    try:
+        await cb.message.edit_text(parts[page], reply_markup=paging.markup(lambda p: f"wk:{token}:{p}", page, len(parts)),
+                                   disable_web_page_preview=True)
+    except Exception:
+        log.exception("wiki page edit failed")
+        return await cb.answer("Could not open that page. Send /wiki again.", show_alert=True)
+    await cb.answer()
 
 
 @router.message(Command("read", "reader"))

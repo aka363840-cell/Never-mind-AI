@@ -5,7 +5,8 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from urllib.parse import urlparse
+from email.utils import parsedate_to_datetime
+from urllib.parse import parse_qs, urlparse
 
 def place_name(g: dict) -> str:
     return ", ".join(x for x in dict.fromkeys(str(g.get(k)) for k in ("name", "admin1", "country") if g.get(k)))
@@ -52,13 +53,82 @@ def parse_rss(xml_bytes: bytes, limit: int = 8) -> list[tuple[str, str]]:
     return out
 
 
-def news_text(topic: str, items: list[tuple[str, str]]) -> str | None:
+def _plain(s, limit: int) -> str:
+    t = re.sub(r"<[^>]+>", " ", html.unescape(str(s or "")))
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:limit] + ("…" if len(t) > limit else "")
+
+
+def _rss_time(raw) -> str:
+    try:
+        return parsedate_to_datetime(str(raw)).strftime("%d %b %H:%M")
+    except (TypeError, ValueError, OverflowError):
+        return ""
+
+
+def parse_news(xml_bytes: bytes, limit: int = 8) -> list[dict]:
+    """RSS 2.0 (Bing News or Google News) -> title, direct link, summary, source, time."""
+    if len(xml_bytes) > 2_000_000:
+        return []
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return []
+    out = []
+    for it in root.iter("item"):
+        title = _plain(it.findtext("title"), 180)
+        link = (it.findtext("link") or "").strip()
+        if not title or urlparse(link).scheme not in ("http", "https"):
+            continue
+        target = link
+        if "bing.com/news/apiclick" in link:
+            vals = parse_qs(urlparse(link).query).get("url") or []
+            if vals and urlparse(vals[0]).scheme in ("http", "https"):
+                target = vals[0]
+        source = (it.findtext("source") or "").strip()
+        if source and title.endswith(" - " + source):
+            title = title[: -(len(source) + 3)].strip()
+        summary = _plain(it.findtext("description"), 240)
+        if summary.startswith(title):
+            summary = summary[len(title):].strip(" -–—|")
+        if not source:
+            source = urlparse(target).netloc.lower().removeprefix("www.") or "News"
+        if summary.lower() == source.lower():
+            summary = ""
+        out.append({"title": title, "link": target, "summary": summary,
+                    "source": source, "time": _rss_time(it.findtext("pubDate"))})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def news_text(topic: str, items: list, page: int = 0, pages: int = 1) -> str | None:
     if not items:
         return None
-    lines = [f"📰 <b>News - {html.escape(topic[:40])}</b>\n"]
-    for t, l in items:
-        lines.append(f"• <a href=\"{html.escape(l, quote=True)}\">{html.escape(t[:160])}</a>")
-    return "\n".join(lines)
+    head = f"📰 <b>News - {html.escape(topic[:40])}</b>"
+    if pages > 1:
+        head += f" <i>({page + 1}/{pages})</i>"
+    lines = [head + "\n"]
+    for i, item in enumerate(items[:5], 1):
+        if isinstance(item, dict):
+            title = str(item.get("title") or "")
+            link = str(item.get("link") or "")
+            summary = str(item.get("summary") or "")
+            source = str(item.get("source") or "")
+            stamp = str(item.get("time") or "")
+        else:
+            title, link = item
+            summary = source = stamp = ""
+        if not title or not link:
+            continue
+        lines.append(f"{i}. <b>{html.escape(title)}</b>")
+        if summary:
+            lines.append(f"   {html.escape(summary)}")
+        meta = " · ".join(x for x in (source, stamp) if x)
+        if meta:
+            lines.append(f"   <i>{html.escape(meta)}</i>")
+        lines.append(f'   <a href="{html.escape(link, quote=True)}">Read full story</a>')
+    return "\n".join(lines)[:4000]
 
 
 # ---------------------------------------------------------------- live fun content (fact / riddle / horoscope)
