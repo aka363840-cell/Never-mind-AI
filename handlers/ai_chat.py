@@ -394,7 +394,17 @@ async def aitest_cmd(m: Message, ai: ChatService | None):
         await m.reply("AI is disabled: no AI key found in .env (GEMINI_API_KEYS / GROQ_API_KEYS / ...). See the startup log.")
         return
     ok, why = await ai.diagnose()
-    await m.reply(("✅ " if ok else "❌ ") + why, parse_mode=None)
+    await m.reply(("✅ " if ok else "❌ ") + why + await _solver_report(), parse_mode=None)
+
+
+async def _solver_report() -> str:
+    """The /solve keys: does each one work, and how much was used today / in total (appended to /aitest)."""
+    from services import solver
+    try:
+        return "\n\n" + await solver.self_test()
+    except Exception:
+        log.warning("solver self-test failed", exc_info=True)
+        return "\n\n🧮 /solve: could not test the solver keys."
 
 
 @router.callback_query(F.data == "ai:clear")
