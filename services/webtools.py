@@ -593,9 +593,9 @@ async def live_riddle() -> tuple[str, str] | None:
 
 async def live_horoscope(sign: str) -> str | None:
     """Today's text for one sign, cached for the day (so at most 12 requests a day)."""
-    from datetime import datetime, timezone
+    from services.arcade import today_ist
     from utils import utilfmt as U
-    key = (sign.lower(), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    key = (sign.lower(), today_ist().isoformat())
     if key in _horo_cache:
         return _horo_cache[key]
     t = U.parse_horoscope(await _fun_json(f"https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign={quote(sign.capitalize())}"))

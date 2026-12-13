@@ -300,8 +300,13 @@ def _seeded(*parts: object) -> random.Random:
     return random.Random(int.from_bytes(h[:8], "big"))
 
 
+def today_ist() -> date:
+    """Today's date in India (UTC+5:30): the 'daily' things (horoscope, fortune, lucky) change at midnight India time, not at 5:30 am."""
+    return (utcnow() + timedelta(hours=5, minutes=30)).date()
+
+
 def horoscope(sign: str, day: date | None = None) -> str:
-    day = day or utcnow().date()
+    day = day or today_ist()
     emoji = next(e for e, n in SIGNS if n.lower() == sign.lower())
     name = next(n for e, n in SIGNS if n.lower() == sign.lower())
     r = _seeded("horo", name, day.isoformat())
@@ -335,7 +340,7 @@ _FORTUNES += content.FORTUNES_MORE
 
 
 def fortune(uid: int, day: date | None = None) -> str:
-    day = day or utcnow().date()
+    day = day or today_ist()
     r = _seeded("fortune", uid, day.isoformat())
     nums = ", ".join(str(n) for n in sorted(r.sample(range(1, 50), 5)))
     return f"🥠 <b>Your fortune for {day:%d %b}</b>\n\n<i>{r.choice(_FORTUNES)}</i>\n\n🍀 Lucky numbers: <b>{nums}</b>\n<i>A new cookie every day.</i>"

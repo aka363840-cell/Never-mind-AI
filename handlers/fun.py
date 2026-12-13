@@ -226,8 +226,8 @@ async def roast(m: Message, command: CommandObject):
 
 
 def _daily_seed(uid: int, salt: str) -> int:
-    import datetime
-    return int(hashlib.sha256(f"{uid}:{salt}:{datetime.date.today()}".encode()).hexdigest()[:8], 16)
+    from services.arcade import today_ist
+    return int(hashlib.sha256(f"{uid}:{salt}:{today_ist()}".encode()).hexdigest()[:8], 16)
 
 
 @router.message(Command("iq"))

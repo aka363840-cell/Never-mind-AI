@@ -689,7 +689,7 @@ async def horoscope_pick(cb: CallbackQuery):
 
 async def do_fortune(msg: Message, user: User, reply: bool = True) -> None:
     text = arcade.fortune(user.id)
-    day = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date().isoformat()
+    day = arcade.today_ist().isoformat()
     live = await webtools.live_fortune(user.id, day)
     if live:                                              # same cookie layout, the wise line comes from the web
         import re as _re
