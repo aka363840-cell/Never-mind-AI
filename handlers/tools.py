@@ -40,6 +40,46 @@ async def meaning_cmd(m: Message, command: CommandObject):
     await m.reply(text or f"🤷 I couldn't find <b>{html.escape(word[:60])}</b> in the dictionary. Check the spelling?")
 
 
+@router.message(Command("solve"))
+async def solve_cmd(m: Message, command: CommandObject):
+    """Step-by-step maths: /solve <problem>  (or reply to a message with the problem). Own Groq key, long answers."""
+    from services import solver
+    q = (command.args or "").strip()
+    if not q and m.reply_to_message:
+        q = (m.reply_to_message.text or m.reply_to_message.caption or "").strip()
+    if not q:
+        return await m.reply("🧮 <b>Maths solver</b> - every step shown\n<code>/solve integrate sin(x)^2 dx</code>\n"
+                             "<code>/solve sin(2x) = cos(x), find all x</code>\nOr reply to a message with the problem and send /solve.")
+    if len(q) > 1200:
+        return await m.reply("❌ That is too long. Send one problem at a time (up to 1200 characters).")
+    if not solver.configured():
+        return await m.reply("🧮 /solve is not switched on yet. The owner has to set <code>SOLVE_GROQ_API_KEY</code>.")
+    uid = m.from_user.id if m.from_user else 0
+    if not await kv.set_nx(f"solve:{uid}", 15):
+        return await m.reply("⏳ One problem at a time - wait a few seconds and send it again.")
+    cap = int(os.getenv("SOLVE_DAILY", "20") or 20)
+    if cap and await kv.incr_window(f"solvecap:{uid}", 86400) > cap:
+        return await m.reply(f"⏳ You used your {cap} solves for today. Come back tomorrow.")
+    wait = await m.reply("🧮 Solving step by step… this can take up to a minute.")
+    try:
+        text = await solver.solve(q)
+    except solver.SolveError as e:
+        try:
+            await wait.edit_text(html.escape(str(e)) if not str(e).startswith(("🧮", "⏳", "⚠️")) else str(e))
+        except Exception:
+            await m.reply(str(e))
+        return
+    except Exception:
+        log.exception("solve failed")
+        return await wait.edit_text("⚠️ Something went wrong while solving. Try again in a minute.")
+    body = html.escape(text)
+    body = body[:3900] if len(body) > 3900 else body
+    try:
+        await wait.edit_text(f"🧮 <b>Solution</b>\n\n{body}")
+    except Exception:
+        await m.reply(f"🧮 <b>Solution</b>\n\n{body}")
+
+
 @router.message(Command("convert", "currency"))
 async def convert_cmd(m: Message, command: CommandObject):
     p = T.parse_convert(command.args or "")

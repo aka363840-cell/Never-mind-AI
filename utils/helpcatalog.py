@@ -53,6 +53,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('autoplay', '🔁 Auto-play similar songs when the queue ends (on/off)'),
     ('lyrics', '📝 Show the lyrics of the song that is playing'),
     ('meaning', '📖 Dictionary: meaning of a word or expression - /meaning <word>'),
+    ('solve', '🧮 Maths solver with every step: /solve integrate sin(x)^2 dx · /solve sin(2x)=cos(x) (or reply to a problem)'),
     ('tr', '🌐 Translate: reply to a message with /tr <language> (hindi, odia, en…) or /tr <language> <text>'),
     ('kang', '🖼 Reply to a sticker or picture: add it to your own sticker pack (/kang 😍 sets the emoji; pack changes automatically when full)'),
     ('newpack', '🖼 Start a new sticker pack with the next /kang - /newpack <title>'),
@@ -461,7 +462,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["play", "startplay", "playforce", "queue", "pause", "resume", "skip", "previous", "shuffle", "loop", "stopplay", "seek", "radio", "effects", "lyrics", "autoplay"]),
-    ("🧰 Tools", ["meaning", "convert", "tr", "dl", "report", "font", "stext", "qcolor", "cal"]),
+    ("🧰 Tools", ["meaning", "convert", "solve", "tr", "dl", "report", "font", "stext", "qcolor", "cal"]),
     ("🖼 Stickers", ["kang", "newpack", "mypacks", "unkang"]),
     ("💬 Filters", ["filter", "filters", "stop", "stopall"]),
 ]

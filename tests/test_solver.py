@@ -1,0 +1,56 @@
+"""/solve: the LaTeX clean-up and the model fallback (network faked)."""
+import asyncio
+import importlib.util
+import os
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location("solver_t", os.path.join(ROOT, "services", "solver.py"))
+S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
+
+
+def test_latex_becomes_plain_text():
+    t = S.clean_math(r"**Step 1** $\int \sin^2(x)\,dx = \frac{x}{2} - \frac{\sin(2x)}{4} + C$ and \sqrt{x^{2}} \cdot \pi, x \leq 3")
+    assert "\\" not in t and "$" not in t and "**" not in t
+    assert "∫" in t and "sin²(x)" in t and "(x)/(2)" in t and "√(x²)" in t and "· π" in t and "≤" in t
+
+
+def test_answer_line_and_headings_survive():
+    t = S.clean_math("## Solution\nStep 1: x = 2\nAnswer: x = 2")
+    assert t.startswith("Solution") and t.endswith("Answer: x = 2")
+
+
+def test_body_has_long_limits_and_reasoning_for_gpt_oss(monkeypatch):
+    monkeypatch.delenv("SOLVE_MAX_TOKENS", raising=False)
+    b = S._body("openai/gpt-oss-120b", "2+2")
+    assert b["max_tokens"] >= 4000 and b["reasoning_effort"] == "high" and b["messages"][1]["content"] == "2+2"
+    assert "reasoning_effort" not in S._body("qwen/qwen3-32b", "x")
+
+
+def test_not_configured_and_fallback(monkeypatch):
+    monkeypatch.delenv("SOLVE_GROQ_API_KEY", raising=False)
+    assert not S.configured()
+    with pytest.raises(S.SolveError):
+        asyncio.run(S.solve("1+1"))
+    monkeypatch.setenv("SOLVE_GROQ_API_KEY", "k")
+    monkeypatch.setenv("SOLVE_MODELS", "bad-model,good-model")
+    calls = []
+
+    async def fake(body, key, timeout):
+        calls.append(body["model"])
+        if body["model"] == "bad-model":
+            return 404, {"error": {"message": "model not found"}}
+        return 200, {"choices": [{"message": {"content": "Step 1: 1+1 = 2\nAnswer: 2"}}]}
+    monkeypatch.setattr(S, "_post", fake)
+    assert asyncio.run(S.solve("1+1")).endswith("Answer: 2") and calls == ["bad-model", "good-model"]
+
+
+def test_rate_limit_and_bad_key_are_reported(monkeypatch):
+    monkeypatch.setenv("SOLVE_GROQ_API_KEY", "k")
+    for status in (401, 429):
+        async def fake(body, key, timeout, _s=status):
+            return _s, {"error": {"message": "x"}}
+        monkeypatch.setattr(S, "_post", fake)
+        with pytest.raises(S.SolveError):
+            asyncio.run(S.solve("1+1"))
