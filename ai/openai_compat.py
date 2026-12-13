@@ -20,7 +20,8 @@ import aiohttp
 from ai.base import AIError, AIQuotaExceeded, AIUnavailable, ChatTurn
 
 log = logging.getLogger(__name__)
-MAX_KEYS = 10
+import os as _os
+MAX_KEYS = max(1, int(_os.getenv("AI_MAX_KEYS", "30") or 30))      # keys per provider (comma separated in GROQ_API_KEYS ...)
 _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
 

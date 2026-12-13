@@ -30,7 +30,8 @@ BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 _FORBIDDEN = re.compile(r"(pro|ultra|argon|omni|image|banana|veo|imagen|tts|live|embed|robotics|computer|audio|lyria)", re.I)
 _BLOCKED_FINISH = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 _DELAY = re.compile(r"^(\d+(?:\.\d+)?)s$")
-MAX_KEYS = 6
+import os as _os
+MAX_KEYS = max(1, int(_os.getenv("AI_MAX_KEYS", "30") or 30))      # keys per provider (comma separated in GEMINI_API_KEYS); extra ones used to be ignored silently
 BLOCKED_REPLY = "I can't help with that one, sorry! Let's talk about something else 🦋"
 
 
