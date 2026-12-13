@@ -1,5 +1,4 @@
-"""/solve - a maths solver that shows EVERY step. Uses dedicated Groq key(s) (SOLVE_GROQ_API_KEY, comma-separated, plus keys the owner
-adds with /solvekey) that nothing else in the bot touches, so the quota of the chat keys is never used up by long solutions.
+"""/solve - a maths solver that shows EVERY step. Uses dedicated Groq key(s) (SOLVE_GROQ_API_KEY, comma-separated) that nothing else in the bot touches, so the quota of the chat keys is never used up by long solutions.
 
 Why not the normal chat AI: it is tuned for short replies (450 tokens, ~10 s). Hard trigonometry / integrals need a long, slow,
 reasoning answer, so this module asks for up to SOLVE_MAX_TOKENS (default 6000) tokens and waits up to SOLVE_TIMEOUT_S (default 150) seconds.
@@ -37,10 +36,10 @@ class SolveError(Exception):
     """A problem to show to the user as it is."""
 
 
-# ------------------------------------------------------------------ keys (env + keys the owner added with /solvekey) and usage stats
-# Extra keys and the per-key counters live in a small JSON file in the data volume, so they survive restarts.
+# ------------------------------------------------------------------ keys (SOLVE_GROQ_API_KEY, comma-separated) and usage stats
+# The per-key counters live in a small JSON file in the data volume, so they survive restarts.
 _path = Path(os.getenv("DATA_DIR", "/data")) / "solver_keys.json"
-_data: dict | None = None      # {"keys": [..], "stats": {"<last 6 chars>": {...}}}
+_data: dict | None = None      # {"stats": {"<last 6 chars>": {...}}}
 _rr = 0                        # round-robin start, so the load is spread over all keys
 
 
@@ -51,7 +50,6 @@ def _load() -> dict:
             _data = json.loads(_path.read_text("utf-8"))
         except Exception:
             _data = {}
-        _data.setdefault("keys", [])
         _data.setdefault("stats", {})
     return _data
 
@@ -72,7 +70,7 @@ def env_keys() -> list[str]:
 
 def all_keys() -> list[str]:
     out: list[str] = []
-    for k in env_keys() + list(_load()["keys"]):
+    for k in env_keys():
         if k not in out:
             out.append(k)
     return out
@@ -80,43 +78,6 @@ def all_keys() -> list[str]:
 
 def tail(key: str) -> str:
     return "…" + key[-4:]
-
-
-def add_keys(keys: list[str]) -> tuple[int, int]:
-    """-> (added, already_there). Only well-formed Groq keys (gsk_...) are accepted."""
-    have, added, dup = set(all_keys()), 0, 0
-    for k in keys:
-        k = k.strip()
-        if not re.fullmatch(r"gsk_[A-Za-z0-9]{20,}", k):
-            continue
-        if k in have:
-            dup += 1
-            continue
-        _load()["keys"].append(k)
-        have.add(k)
-        added += 1
-    if added:
-        _save()
-    return added, dup
-
-
-def remove_key(which: str) -> str | None:
-    """Remove an added key by its list number (1-based, as /solvekey list shows) or by its last characters. -> '…xxxx' or None.
-    Keys that come from the SOLVE_GROQ_API_KEY variable cannot be removed here (change the variable instead)."""
-    keys, extra, env = all_keys(), _load()["keys"], env_keys()
-    which = which.strip().lstrip("…").lstrip(".")
-    hit = None
-    if which.isdigit() and 1 <= int(which) <= len(keys):
-        hit = keys[int(which) - 1]
-    elif len(which) >= 3:
-        m = [k for k in keys if k.endswith(which)]
-        hit = m[0] if len(m) == 1 else None
-    if hit is None or hit in env or hit not in extra:
-        return None
-    extra.remove(hit)
-    _load()["stats"].pop(hit[-6:], None)
-    _save()
-    return tail(hit)
 
 
 def _day() -> str:
@@ -154,7 +115,7 @@ def usage_text() -> str:
     """Per-key usage for /aitest (UTC day), plus the totals since the key was first used."""
     keys = all_keys()
     if not keys:
-        return "🧮 /solve: no solver key set (SOLVE_GROQ_API_KEY or /solvekey add)."
+        return "🧮 /solve: no solver key set (SOLVE_GROQ_API_KEY)."
     lines, tot_calls, tot_tok = [], 0, 0
     for i, k in enumerate(keys, 1):
         st = _st(k)
@@ -285,7 +246,7 @@ async def solve(question: str) -> str:
     global _rr
     keys = all_keys()
     if not keys:
-        raise SolveError("🧮 /solve is not switched on yet. The owner has to set SOLVE_GROQ_API_KEY (or send /solvekey add <key>).")
+        raise SolveError("🧮 /solve is not switched on yet. The owner has to set SOLVE_GROQ_API_KEY.")
     _rr = (_rr + 1) % len(keys)
     keys = keys[_rr:] + keys[:_rr]
     t_end = time.monotonic() + float(os.getenv("SOLVE_TIMEOUT_S", "150") or 150)

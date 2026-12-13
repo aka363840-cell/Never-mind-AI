@@ -407,36 +407,6 @@ async def _solver_report() -> str:
         return "\n\n🧮 /solve: could not test the solver keys."
 
 
-@router.message(Command("solvekey"))
-async def solvekey_cmd(m: Message, command: CommandObject):
-    """Owner-only: add / remove / list the Groq keys used by /solve (kept in the data volume, no redeploy needed)."""
-    if not m.from_user or m.from_user.id != get_settings().owner_id:
-        return
-    from services import solver
-    args = (command.args or "").split()
-    sub = args[0].lower() if args else "list"
-    if sub == "add" and len(args) > 1:
-        raw = [k for a in args[1:] for k in a.split(",") if k]
-        added, dup = solver.add_keys(raw)
-        try:
-            await m.delete()                                   # do not leave the keys sitting in the chat
-        except Exception:
-            pass
-        bad = len(raw) - added - dup
-        msg = f"🧮 Solver keys: {added} added" + (f", {dup} already there" if dup else "") + (f", {bad} not a valid Groq key (gsk_...)" if bad else "") + \
-              f". Now {len(solver.all_keys())} key(s)." + "\n🗑 Your message with the key was deleted."
-        return await m.answer(msg, parse_mode=None)
-    if sub in ("remove", "del", "delete") and len(args) > 1:
-        gone = solver.remove_key(args[1])
-        return await m.reply(f"🧮 Removed solver key {gone}. Now {len(solver.all_keys())} key(s)." if gone else
-                             "🧮 No such added key. Use the number from /solvekey list. (Keys from the SOLVE_GROQ_API_KEY variable can only be changed there.)", parse_mode=None)
-    if sub == "list" or not args:
-        env = set(solver.env_keys())
-        rows = [f"{i}. {solver.tail(k)} ({'variable' if k in env else 'added'})" for i, k in enumerate(solver.all_keys(), 1)] or ["(none)"]
-        return await m.reply("🧮 Solver keys:\n" + "\n".join(rows) + "\n\n/solvekey add &lt;key&gt; [key2 ...] · /solvekey remove &lt;number&gt; · /aitest = test + usage")
-    await m.reply("🧮 /solvekey list · /solvekey add &lt;key&gt; [key2 ...] · /solvekey remove &lt;number&gt;")
-
-
 @router.callback_query(F.data == "ai:clear")
 async def clear_cb(cb: CallbackQuery, ai: ChatService | None):
     if ai:
