@@ -106,5 +106,5 @@ def test_horoscope_new_api_shape_and_riddle_flow_source():
     assert F.parse_horoscope(d).startswith("Leos may")
     import os
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "handlers", "arcade.py"), encoding="utf-8").read()
-    assert '_riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)' in src          # no button on the riddle itself, it counts down
-    assert 'f"💡 <b>Answer:</b> {esc(a)}", reply_markup=_AGAIN)' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src
+    assert '_riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src
+    assert "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src and "async def riddle_run(m: Message) -> bool:\n    \"\"\"Nobody is told right or wrong" in src

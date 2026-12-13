@@ -641,24 +641,8 @@ async def riddle_cmd(m: Message, db_user: User):
 
 
 async def riddle_run(m: Message) -> bool:
-    """Any message in a chat with an open riddle is an answer (reply or plain text). True when it solved the riddle."""
-    raw = await kv.get(f"rdc:{m.chat.id}")
-    if raw is None:
-        return False
-    idx, mid = (int(x) for x in raw.split(":"))
-    rep = m.reply_to_message
-    direct = bool(rep and rep.message_id == mid)
-    if not direct and len(m.text) > 60:                  # a long chat message is not an answer attempt
-        return False
-    q, a = arcade.RIDDLES[idx]
-    who = esc(m.from_user.first_name or "Player")
-    if arcade.riddle_ok(m.text, a):
-        if await kv.take(f"rdc:{m.chat.id}") is None:    # somebody else solved it a moment ago
-            return False
-        await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, "✅ <b>Solved</b>"))           # the timer stops
-        await m.reply(f"💡 <b>Answer:</b> {esc(a)}", reply_markup=_AGAIN)         # ONE answer message with the "Another riddle" button
-        return True
-    return False                                          # a wrong answer gets no reply: the answer is shown when the timer ends                                          # still normal chat for everybody else
+    """Nobody is told right or wrong while a riddle runs: whatever is typed, the answer is shown when the timer ends. Always False (chat goes on)."""
+    return False
 
 
 async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
