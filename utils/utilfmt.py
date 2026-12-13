@@ -92,3 +92,26 @@ def news_text(topic: str, items: list[tuple[str, str]]) -> str | None:
     for t, l in items:
         lines.append(f"• <a href=\"{html.escape(l, quote=True)}\">{html.escape(t[:160])}</a>")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- live fun content (fact / riddle / horoscope)
+def _clean(s, limit: int) -> str:
+    return re.sub(r"\s+", " ", html.unescape(str(s or ""))).strip()[:limit]
+
+
+def parse_fact(d) -> str | None:
+    t = _clean(d.get("text") if isinstance(d, dict) else "", 400)
+    return t if len(t) >= 15 else None
+
+
+def parse_riddle(d) -> tuple[str, str] | None:
+    """(question, answer); only short answers, so a typed answer can match."""
+    if not isinstance(d, dict):
+        return None
+    q, a = _clean(d.get("riddle"), 400), _clean(d.get("answer"), 80)
+    return (q, a) if len(q) >= 15 and 0 < len(a) <= 40 and "?" in q + "?" else None
+
+
+def parse_horoscope(d) -> str | None:
+    t = _clean(((d or {}).get("data") or {}).get("horoscope_data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else "", 700)
+    return t if len(t) >= 30 else None

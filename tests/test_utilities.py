@@ -62,3 +62,14 @@ def test_pdf_and_resize_helpers():
     assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page") >= 2
     out, old, new = H._shrink(buf.getvalue(), 100)
     assert old == (300, 200) and new == (100, 67) and out[:2] == b"\xff\xd8"
+
+
+def test_live_fun_parsers():
+    assert F.parse_fact({"text": "Honey never spoils &amp; lasts."}) == "Honey never spoils & lasts."
+    assert F.parse_fact({}) is None and F.parse_fact(None) is None and F.parse_fact({"text": "hi"}) is None
+    assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "A piano"}) == ("What has keys but cannot open locks?", "A piano")
+    assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "x" * 60}) is None
+    assert F.parse_riddle([]) is None
+    ok = {"data": {"horoscope_data": "Today you will find a calm moment in a busy day, so use it well."}}
+    assert F.parse_horoscope(ok).startswith("Today you will")
+    assert F.parse_horoscope({"data": None}) is None and F.parse_horoscope(None) is None

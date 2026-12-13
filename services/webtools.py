@@ -564,3 +564,43 @@ async def news_rss(topic: str) -> bytes | None:
     async with aiohttp.ClientSession(timeout=_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (EllaBot)"}) as s:
         async with s.get(url) as r:
             return await r.content.read(2_000_001) if r.status == 200 else None
+
+
+# ---------------------------------------------------------------- live fun content: fast (3 s), returns None on ANY problem so the caller uses its built-in lines
+_FUN_TIMEOUT = aiohttp.ClientTimeout(total=3)
+_horo_cache: dict[tuple[str, str], str] = {}
+
+
+async def _fun_json(url: str):
+    try:
+        async with aiohttp.ClientSession(timeout=_FUN_TIMEOUT, headers=_HEADERS) as s:
+            async with s.get(url) as r:
+                return await r.json(content_type=None) if r.status == 200 else None
+    except Exception as e:  # noqa: BLE001
+        log.info("live content %s failed: %s", url.split("/")[2], e)
+        return None
+
+
+async def live_fact() -> str | None:
+    from utils import utilfmt as U
+    return U.parse_fact(await _fun_json("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en"))
+
+
+async def live_riddle() -> tuple[str, str] | None:
+    from utils import utilfmt as U
+    return U.parse_riddle(await _fun_json("https://riddles-api.vercel.app/random"))
+
+
+async def live_horoscope(sign: str) -> str | None:
+    """Today's text for one sign, cached for the day (so at most 12 requests a day)."""
+    from datetime import datetime, timezone
+    from utils import utilfmt as U
+    key = (sign.lower(), datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    if key in _horo_cache:
+        return _horo_cache[key]
+    t = U.parse_horoscope(await _fun_json(f"https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign={quote(sign.capitalize())}"))
+    if t:
+        if len(_horo_cache) > 60:
+            _horo_cache.clear()
+        _horo_cache[key] = t
+    return t

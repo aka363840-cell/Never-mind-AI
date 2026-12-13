@@ -20,7 +20,7 @@ from game.rules import R
 from handlers import numdrop as numdrop_h
 from handlers import speedgames as speed_h              # ⚡ /tap · 💥 /crash live in their own module; its router is attached below
 from keyboards.menus import back, kb
-from services import arcade, economy
+from services import arcade, economy, webtools
 from services.errors import GameError
 from services.kv import kv
 from utils import deck, paging
@@ -571,12 +571,33 @@ async def wyr_vote(cb: CallbackQuery):
 RIDDLE_HINT = "<i>Just type your answer in the chat - I'll tell you if it's right!</i>"
 
 
+_LIVE_RIDDLES = 0                                       # how many live riddles were added to arcade.RIDDLES (capped, so memory stays small)
+
+
+async def _live_riddle_idx() -> int | None:
+    """A fresh riddle from the web, appended to the riddle list so the usual answer check works; None -> use the built-in ones."""
+    global _LIVE_RIDDLES
+    if _LIVE_RIDDLES >= 300:
+        return None
+    r = await webtools.live_riddle()
+    if not r:
+        return None
+    for i in range(len(arcade.RIDDLES) - 1, max(len(arcade.RIDDLES) - 1 - _LIVE_RIDDLES, -1), -1):      # same riddle again: reuse it
+        if arcade.RIDDLES[i][0] == r[0]:
+            return i
+    arcade.RIDDLES.append(r)
+    _LIVE_RIDDLES += 1
+    return len(arcade.RIDDLES) - 1
+
+
 def _riddle_text(idx: int, done: str = "") -> str:
     return f"🧩 <b>Riddle</b>\n\n{esc(arcade.RIDDLES[idx][0])}\n\n" + (done or RIDDLE_HINT)
 
 
 async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
-    idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
+    idx = await _live_riddle_idx()
+    if idx is None:
+        idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
     sent = await _say(msg, _riddle_text(idx), kb([[B(text="🔁 Another", callback_data="ar:rd")]]), reply)
     await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 600)       # the chat's open riddle (10 min): a plain message with the right answer solves it
 
@@ -618,7 +639,8 @@ async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKe
 
 
 async def do_fact(msg: Message, user: User, reply: bool = True) -> None:
-    await _say(msg, f"💡 <b>Did you know?</b>\n\n{esc(deck.pick('fact', arcade.FACTS, deck.chat_of(msg)))}",
+    fact = await webtools.live_fact() or deck.pick('fact', arcade.FACTS, deck.chat_of(msg))
+    await _say(msg, f"💡 <b>Did you know?</b>\n\n{esc(fact)}",
                kb([[B(text="🔁 Another fact", callback_data="ar:fc")]]), reply)
 
 
@@ -633,9 +655,17 @@ def _ho_kb() -> InlineKeyboardMarkup:
     return kb([btns[i:i + 3] for i in range(0, 12, 3)])
 
 
+async def _horoscope_text(sign: str) -> str:
+    live = await webtools.live_horoscope(sign)
+    if not live:
+        return arcade.horoscope(sign)
+    emoji, name = next((e, n) for e, n in arcade.SIGNS if n.lower() == sign.lower())
+    return f"{emoji} <b>{name}</b>\n{esc(live)}"
+
+
 async def do_horoscope(msg: Message, user: User, reply: bool = True, sign: str | None = None) -> None:
     if sign:
-        await _say(msg, "🔮 <b>Daily horoscope</b>\n\n" + arcade.horoscope(sign), kb([[B(text="🔮 Other signs", callback_data="ar:ho")]]), reply)
+        await _say(msg, "🔮 <b>Daily horoscope</b>\n\n" + await _horoscope_text(sign), kb([[B(text="🔮 Other signs", callback_data="ar:ho")]]), reply)
     else:
         await _say(msg, "🔮 <b>Daily horoscope</b>\n\nPick your sign:", _ho_kb(), reply)
 
@@ -653,7 +683,7 @@ async def horoscope_pick(cb: CallbackQuery):
     sign = arcade.find_sign(cb.data.split(":")[1])
     if not sign:
         raise GameError("❌ Unknown sign.")
-    await safe_edit(cb, "🔮 <b>Daily horoscope</b>\n\n" + arcade.horoscope(sign), kb([[B(text="🔮 Other signs", callback_data="ar:ho")]]))
+    await safe_edit(cb, "🔮 <b>Daily horoscope</b>\n\n" + await _horoscope_text(sign), kb([[B(text="🔮 Other signs", callback_data="ar:ho")]]))
     await safe_answer(cb)
 
 
