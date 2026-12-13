@@ -604,3 +604,35 @@ async def live_horoscope(sign: str) -> str | None:
             _horo_cache.clear()
         _horo_cache[key] = t
     return t
+
+
+async def live_truth() -> str | None:
+    from utils import utilfmt as U
+    return U.parse_truth_dare(await _fun_json("https://api.truthordarebot.xyz/v1/truth?rating=pg"))
+
+
+async def live_dare() -> str | None:
+    from utils import utilfmt as U
+    return U.parse_truth_dare(await _fun_json("https://api.truthordarebot.xyz/v1/dare?rating=pg"))
+
+
+async def live_joke() -> str | None:
+    from utils import utilfmt as U
+    return U.parse_joke(await _fun_json("https://official-joke-api.appspot.com/random_joke"))
+
+
+_fortune_cache: dict[tuple[int, str], str] = {}
+
+
+async def live_fortune(uid: int, day: str) -> str | None:
+    """One piece of advice per person per day (same all day, like the built-in cookie)."""
+    from utils import utilfmt as U
+    key = (uid, day)
+    if key in _fortune_cache:
+        return _fortune_cache[key]
+    t = U.parse_advice(await _fun_json(f"https://api.adviceslip.com/advice?t={uid}"))
+    if t:
+        if len(_fortune_cache) > 2000:
+            _fortune_cache.clear()
+        _fortune_cache[key] = t
+    return t

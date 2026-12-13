@@ -6,6 +6,7 @@ from aiogram import Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
+from services import webtools
 from utils import brand, content, deck, gifs
 from utils.fmt import esc, mention
 
@@ -169,17 +170,20 @@ async def ship(m: Message, command: CommandObject):
 
 @router.message(Command("truth"))
 async def truth(m: Message):
-    await m.reply(f"🫢 <b>Truth:</b> {deck.pick('truth', TRUTH, m.chat.id)}")
+    live = await webtools.live_truth()
+    await m.reply(f"🫢 <b>Truth:</b> {esc(live) if live else deck.pick('truth', TRUTH, m.chat.id)}")
 
 
 @router.message(Command("dare"))
 async def dare(m: Message):
-    await m.reply(f"😈 <b>Dare:</b> {deck.pick('dare', DARE, m.chat.id).format(bot=esc(brand.name()))}")
+    live = await webtools.live_dare()
+    await m.reply(f"😈 <b>Dare:</b> {esc(live) if live else deck.pick('dare', DARE, m.chat.id).format(bot=esc(brand.name()))}")
 
 
 @router.message(Command("joke"))
 async def joke(m: Message):
-    await m.reply(deck.pick('joke', JOKES, m.chat.id))
+    live = await webtools.live_joke()
+    await m.reply(esc(live) if live else deck.pick('joke', JOKES, m.chat.id))
 
 
 @router.message(Command("actions", "fun"))

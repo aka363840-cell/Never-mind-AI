@@ -688,7 +688,13 @@ async def horoscope_pick(cb: CallbackQuery):
 
 
 async def do_fortune(msg: Message, user: User, reply: bool = True) -> None:
-    await _say(msg, arcade.fortune(user.id), None, reply)
+    text = arcade.fortune(user.id)
+    day = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).date().isoformat()
+    live = await webtools.live_fortune(user.id, day)
+    if live:                                              # same cookie layout, the wise line comes from the web
+        import re as _re
+        text = _re.sub(r"<i>.*?</i>\n\n🍀", lambda _m: f"<i>{esc(live)}</i>\n\n🍀", text, count=1, flags=_re.S)
+    await _say(msg, text, None, reply)
 
 
 @router.message(Command("fortune", "cookie"))

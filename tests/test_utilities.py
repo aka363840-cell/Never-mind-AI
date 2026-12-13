@@ -73,3 +73,11 @@ def test_live_fun_parsers():
     ok = {"data": {"horoscope_data": "Today you will find a calm moment in a busy day, so use it well."}}
     assert F.parse_horoscope(ok).startswith("Today you will")
     assert F.parse_horoscope({"data": None}) is None and F.parse_horoscope(None) is None
+
+
+def test_live_truth_dare_joke_advice_parsers():
+    assert F.parse_truth_dare({"question": "What is your biggest fear?"}) == "What is your biggest fear?"
+    assert F.parse_truth_dare({}) is None
+    assert F.parse_joke({"setup": "Why did the chicken cross?", "punchline": "To get across."}) == "Why did the chicken cross?\n\nTo get across."
+    assert F.parse_joke({"setup": "x"}) is None
+    assert F.parse_advice({"slip": {"advice": "Smile more than you cry."}}) == "Smile more than you cry." and F.parse_advice(None) is None

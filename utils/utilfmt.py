@@ -115,3 +115,20 @@ def parse_riddle(d) -> tuple[str, str] | None:
 def parse_horoscope(d) -> str | None:
     t = _clean(((d or {}).get("data") or {}).get("horoscope_data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else "", 700)
     return t if len(t) >= 30 else None
+
+
+def parse_truth_dare(d) -> str | None:
+    t = _clean(d.get("question") if isinstance(d, dict) else "", 300)
+    return t if len(t) >= 10 else None
+
+
+def parse_joke(d) -> str | None:
+    if not isinstance(d, dict):
+        return None
+    s, p = _clean(d.get("setup"), 300), _clean(d.get("punchline"), 300)
+    return f"{s}\n\n{p}" if len(s) >= 8 and len(p) >= 2 else None
+
+
+def parse_advice(d) -> str | None:
+    t = _clean(((d or {}).get("slip") or {}).get("advice") if isinstance(d, dict) and isinstance(d.get("slip"), dict) else "", 300)
+    return t if len(t) >= 10 else None
