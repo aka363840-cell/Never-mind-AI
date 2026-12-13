@@ -1,4 +1,4 @@
-"""🧰 Tools: dictionary, currency, weather, wiki, reader, QR, shortener, TTS, fonts and stickers."""
+"""🧰 Tools: dictionary, currency, weather, wiki, reader, QR, shortener, TTS, air, sun, time, crypto, country, Pokémon, anime, books, recipes, earthquakes, fonts and stickers."""
 from __future__ import annotations
 
 import asyncio
@@ -237,6 +237,88 @@ async def tts_cmd(m: Message, command: CommandObject):
     except Exception:
         log.exception("tts send failed")
         await m.reply("❌ I made the audio but couldn't send it. Try again.")
+
+
+async def _free_info(m: Message, args: str, name: str, title: str, example: str, fetch, fmt, not_found: str):
+    q = (args or "").strip()
+    if not q:
+        return await m.reply(f"{title}\n<code>/{name} {html.escape(example)}</code>")
+    try:
+        data = await fetch(q)
+    except Exception:
+        log.exception("%s failed", name)
+        return await m.reply("⚠️ That service isn't reachable right now. Try again in a minute.")
+    text = fmt(data) if data else None
+    if not text:
+        return await m.reply(not_found)
+    await m.reply(text, disable_web_page_preview=True)
+
+
+@router.message(Command("air"))
+async def air_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "air", "🌬 <b>Air quality</b>", "<city>", webtools.air_quality, T.air_text,
+                     "❌ I couldn't find that city or its air-quality data.")
+
+
+@router.message(Command("sun"))
+async def sun_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "sun", "🌅 <b>Sunrise &amp; sunset</b>", "<city>", webtools.sun_times, T.sun_text,
+                     "❌ I couldn't find that city.")
+
+
+@router.message(Command("time"))
+async def time_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "time", "🕒 <b>World clock</b>", "<city>", webtools.world_clock, T.clock_text,
+                     "❌ I couldn't find that city.")
+
+
+@router.message(Command("crypto"))
+async def crypto_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "crypto", "🪙 <b>Crypto price</b>", "<coin>", webtools.crypto, T.crypto_text,
+                     "❌ I couldn't find that coin. Try a name or symbol like bitcoin / btc.")
+
+
+@router.message(Command("country"))
+async def country_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "country", "🌍 <b>Country info</b>", "<name>", webtools.country_info, T.country_text,
+                     "❌ I couldn't find that country.")
+
+
+@router.message(Command("pokemon"))
+async def pokemon_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "pokemon", "⚡ <b>Pokémon info</b>", "<name>", webtools.pokemon, T.pokemon_text,
+                     "❌ I couldn't find that Pokémon.")
+
+
+@router.message(Command("anime"))
+async def anime_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "anime", "🎬 <b>Anime info</b>", "<title>", webtools.anime, T.anime_text,
+                     "❌ I couldn't find that anime.")
+
+
+@router.message(Command("book"))
+async def book_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "book", "📚 <b>Book search</b>", "<title>", webtools.book, T.book_text,
+                     "❌ I couldn't find that book.")
+
+
+@router.message(Command("recipe"))
+async def recipe_cmd(m: Message, command: CommandObject):
+    await _free_info(m, command.args, "recipe", "🍽 <b>Recipe search</b>", "<dish>", webtools.recipe, T.recipe_text,
+                     "❌ I couldn't find that recipe.")
+
+
+@router.message(Command("earthquake"))
+async def earthquake_cmd(m: Message):
+    try:
+        data = await webtools.earthquakes()
+    except Exception:
+        log.exception("earthquake failed")
+        return await m.reply("⚠️ The earthquake feed isn't reachable right now. Try again in a minute.")
+    text = T.earthquake_text(data) if data else None
+    if not text:
+        return await m.reply("❌ I couldn't load the earthquake feed.")
+    await m.reply(text, disable_web_page_preview=True)
 
 
 # ------------------------------------------------------------------ /font

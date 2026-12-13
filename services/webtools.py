@@ -1,10 +1,12 @@
-"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read, /qr, /short and /tts."""
+"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read, /qr, /short, /tts, /air, /sun, /time, /crypto, /country, /pokemon, /anime, /book, /recipe and /earthquake."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+from datetime import datetime, timezone
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import aiohttp
 
@@ -36,6 +38,15 @@ async def _get_json_checked(url: str):
             if r.status != 200:
                 log.info("GET %s -> HTTP %s", url.split("?")[0], r.status)
                 raise RuntimeError(f"HTTP {r.status}")
+            return await r.json(content_type=None)
+
+
+async def _post_json(url: str, payload: dict):
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+        async with s.post(url, json=payload) as r:
+            if r.status != 200:
+                log.info("POST %s -> HTTP %s", url, r.status)
+                return None
             return await r.json(content_type=None)
 
 
@@ -120,13 +131,17 @@ _SHORT_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; URL shortener)", "Ac
 _TTS_HEADERS = {"User-Agent": "Mozilla/5.0 (Telegram bot; text to speech)", "Accept": "audio/mpeg,*/*"}
 
 
-async def weather(city: str):
-    """Open-Meteo geocoding + current weather. None = city not found / no current weather; network errors raise."""
+async def _geocode(city: str):
     g = await _get_json_checked(T.weather_geocode_url(city))
     results = g.get("results") if isinstance(g, dict) else None
-    if not results:
+    return results[0] if results else None
+
+
+async def weather(city: str):
+    """Open-Meteo geocoding + current weather. None = city not found / no current weather; network errors raise."""
+    r = await _geocode(city)
+    if not r:
         return None
-    r = results[0]
     lat, lon = r.get("latitude"), r.get("longitude")
     if lat is None or lon is None:
         return None
@@ -209,3 +224,325 @@ async def google_tts(text: str) -> bytes | None:
             out += data
             await asyncio.sleep(0.15)
     return bytes(out) if 0 < len(out) <= 10_000_000 else None
+
+
+# ------------------------------------------------------------------ free info tools
+async def air_quality(city: str):
+    """Open-Meteo air quality. None = city not found / no data; network errors raise."""
+    r = await _geocode(city)
+    if not r:
+        return None
+    try:
+        a = await _get_json_checked(T.air_url(r.get("latitude"), r.get("longitude")))
+    except Exception:
+        a = await _get_json_checked(T.air_url(r.get("latitude"), r.get("longitude")))
+    cur = a.get("current") if isinstance(a, dict) else None
+    if not isinstance(cur, dict):
+        return None
+    return {
+        "name": r.get("name") or (city or "").strip(),
+        "admin": r.get("admin1") or "",
+        "country": r.get("country") or "",
+        "current": cur,
+        "units": a.get("current_units") or {},
+        "time": cur.get("time"),
+    }
+
+
+async def sun_times(city: str):
+    """Open-Meteo daily sunrise/sunset. None = city not found / no data; network errors raise."""
+    r = await _geocode(city)
+    if not r:
+        return None
+    u = await _get_json_checked(T.sun_url(r.get("latitude"), r.get("longitude")))
+    daily = u.get("daily") if isinstance(u, dict) else None
+    if not isinstance(daily, dict) or not daily.get("sunrise"):
+        return None
+    return {
+        "name": r.get("name") or (city or "").strip(),
+        "admin": r.get("admin1") or "",
+        "country": r.get("country") or "",
+        "date": (daily.get("time") or [""])[0],
+        "sunrise": (daily.get("sunrise") or [None])[0],
+        "sunset": (daily.get("sunset") or [None])[0],
+    }
+
+
+def _offset_text(delta) -> str:
+    if delta is None:
+        return ""
+    secs = int(delta.total_seconds())
+    sign = "+" if secs >= 0 else "-"
+    secs = abs(secs)
+    return f"UTC{sign}{secs // 3600:02d}:{secs % 3600 // 60:02d}"
+
+
+async def world_clock(city: str):
+    """Geocode a city, then use its IANA timezone locally. No extra time API."""
+    r = await _geocode(city)
+    if not r:
+        return None
+    tz_name = r.get("timezone") or "UTC"
+    try:
+        tz = ZoneInfo(tz_name)
+    except Exception:
+        tz, tz_name = timezone.utc, "UTC"
+    now = datetime.now(tz)
+    return {
+        "name": r.get("name") or (city or "").strip(),
+        "admin": r.get("admin1") or "",
+        "country": r.get("country") or "",
+        "timezone": tz_name,
+        "local": now.strftime("%H:%M"),
+        "date": now.strftime("%a, %d %b %Y"),
+        "utc": datetime.now(timezone.utc).strftime("%H:%M"),
+        "offset": _offset_text(now.utcoffset()),
+    }
+
+
+async def crypto(coin: str):
+    """CoinGecko search + simple USD price. None = coin not found; network/HTTP errors raise."""
+    q = (coin or "").strip()
+    if not q:
+        return None
+    search = await _get_json_checked(T.crypto_search_url(q))
+    coins = search.get("coins") if isinstance(search, dict) else None
+    if not isinstance(coins, list) or not coins:
+        return None
+    low = q.lower()
+
+    def rank(c: dict):
+        symbol = str(c.get("symbol") or "").lower()
+        name = str(c.get("name") or "").lower()
+        return (symbol != low, name != low, c.get("market_cap_rank") is None,
+                c.get("market_cap_rank") or 10**9)
+
+    pick = sorted((c for c in coins if c.get("id")), key=rank)[0]
+    cid = pick["id"]
+    price = await _get_json_checked(T.crypto_price_url(cid))
+    row = price.get(cid) if isinstance(price, dict) else None
+    if not isinstance(row, dict) or not isinstance(row.get("usd"), (int, float)):
+        return None
+    return {
+        "id": cid,
+        "name": pick.get("name") or cid,
+        "symbol": pick.get("symbol") or "",
+        "price": row.get("usd"),
+        "change": row.get("usd_24h_change"),
+        "market_cap": row.get("usd_market_cap"),
+    }
+
+
+COUNTRY_ALIASES = {
+    "uk": "GBR", "united kingdom": "GBR", "britain": "GBR", "great britain": "GBR", "england": "GBR",
+    "usa": "USA", "us": "USA", "united states": "USA", "united states of america": "USA", "america": "USA",
+    "uae": "ARE", "united arab emirates": "ARE",
+    "south korea": "KOR", "korea": "KOR", "north korea": "PRK",
+    "russia": "RUS", "iran": "IRN", "syria": "SYR", "vietnam": "VNM", "venezuela": "VEN",
+    "bolivia": "BOL", "tanzania": "TZA", "moldova": "MDA", "laos": "LAO", "brunei": "BRN",
+    "czech republic": "CZE", "czechia": "CZE", "ivory coast": "CIV", "cote d'ivoire": "CIV",
+}
+_wb_countries: tuple[float, list] | None = None
+COUNTRY_DISPLAY = {
+    "KOR": "South Korea", "PRK": "North Korea", "RUS": "Russia", "IRN": "Iran", "SYR": "Syria",
+    "VNM": "Vietnam", "VEN": "Venezuela", "BOL": "Bolivia", "TZA": "Tanzania", "MDA": "Moldova",
+    "LAO": "Laos", "BRN": "Brunei", "CZE": "Czechia", "CIV": "Côte d'Ivoire", "GBR": "United Kingdom",
+    "USA": "United States", "ARE": "United Arab Emirates", "EGY": "Egypt", "TUR": "Türkiye",
+}
+
+
+async def _world_bank_countries() -> list:
+    global _wb_countries
+    if _wb_countries and time.time() - _wb_countries[0] < 86400:
+        return _wb_countries[1]
+    data = await _get_json_checked(T.country_list_url())
+    rows = data[1] if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list) else []
+    _wb_countries = (time.time(), rows)
+    return rows
+
+
+def _wb_pick(rows: list, name: str):
+    q = (name or "").strip().lower().replace("-", " ")
+    if not q:
+        return None
+    alias = COUNTRY_ALIASES.get(q)
+    if alias:
+        for r in rows:
+            if str(r.get("id") or "").upper() == alias:
+                return r
+    valid = [r for r in rows if r.get("capitalCity") and str((r.get("region") or {}).get("value") or "").strip() != "Aggregates"]
+    for r in valid:
+        keys = {str(r.get("name") or "").lower(), str(r.get("iso2Code") or "").lower(), str(r.get("id") or "").lower()}
+        if q in keys:
+            return r
+    for r in valid:
+        if q in str(r.get("name") or "").lower():
+            return r
+    return None
+
+
+def _wb_indicator(data):
+    if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list) and data[1]:
+        row = data[1][0]
+        return row.get("value"), row.get("date")
+    return None, None
+
+
+async def country_info(name: str):
+    """World Bank country metadata + latest population/area. None = country not found."""
+    rows = await _world_bank_countries()
+    r = _wb_pick(rows, name)
+    if not r:
+        return None
+    iso3 = str(r.get("id") or "")
+    pop, area = await asyncio.gather(
+        _get_json_checked(T.country_indicator_url(iso3, "SP.POP.TOTL")),
+        _get_json_checked(T.country_indicator_url(iso3, "AG.SRF.TOTL.K2")),
+        return_exceptions=True,
+    )
+    population, pop_year = _wb_indicator(None if isinstance(pop, Exception) else pop)
+    area_km2, area_year = _wb_indicator(None if isinstance(area, Exception) else area)
+    return {
+        "name": COUNTRY_DISPLAY.get(iso3) or r.get("name") or name,
+        "iso2": r.get("iso2Code") or "",
+        "iso3": iso3,
+        "capital": r.get("capitalCity") or "",
+        "region": str((r.get("region") or {}).get("value") or "").strip(),
+        "income": str((r.get("incomeLevel") or {}).get("value") or "").strip(),
+        "population": population,
+        "pop_year": pop_year,
+        "area": area_km2,
+        "area_year": area_year,
+    }
+
+
+async def pokemon(name: str):
+    """PokéAPI. None = Pokémon not found; network/HTTP errors raise."""
+    n = (name or "").strip().lower().replace(" ", "-")
+    if not n:
+        return None
+    d = await _get_json_checked(T.pokemon_url(n))
+    if not isinstance(d, dict):
+        return None
+    types = [str(t.get("type", {}).get("name") or "") for t in (d.get("types") or []) if isinstance(t, dict)]
+    abilities = [(str(a.get("ability", {}).get("name") or ""), bool(a.get("is_hidden")))
+                 for a in (d.get("abilities") or []) if isinstance(a, dict)]
+    stats = {str(s.get("stat", {}).get("name") or ""): s.get("base_stat")
+             for s in (d.get("stats") or []) if isinstance(s, dict)}
+    stats = {k: v for k, v in stats.items() if k and isinstance(v, (int, float))}
+    return {
+        "id": d.get("id"),
+        "name": d.get("name") or n,
+        "types": [t for t in types if t],
+        "height_m": (d.get("height") or 0) / 10,
+        "weight_kg": (d.get("weight") or 0) / 10,
+        "abilities": [(a, h) for a, h in abilities if a],
+        "stats": stats,
+        "total": sum(stats.values()),
+    }
+
+
+_ANILIST_QUERY = """
+query ($search: String) {
+  Media(search: $search, type: ANIME) {
+    title { romaji english }
+    description(asHtml: false)
+    episodes
+    status
+    averageScore
+    genres
+    siteUrl
+    coverImage { large }
+    startDate { year }
+  }
+}
+"""
+
+
+async def anime(query: str):
+    """AniList GraphQL (free, no key). None = anime not found / service refused."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    d = await _post_json(T.ANILIST_URL, {"query": _ANILIST_QUERY, "variables": {"search": q}})
+    media = ((d or {}).get("data") or {}).get("Media") if isinstance(d, dict) else None
+    if not isinstance(media, dict):
+        return None
+    titles = media.get("title") or {}
+    return {
+        "title": titles.get("english") or titles.get("romaji") or q,
+        "year": (media.get("startDate") or {}).get("year"),
+        "score": media.get("averageScore"),
+        "episodes": media.get("episodes"),
+        "status": media.get("status"),
+        "genres": media.get("genres") or [],
+        "description": media.get("description"),
+        "url": media.get("siteUrl"),
+    }
+
+
+async def book(query: str):
+    """Open Library search. None = no result; network/HTTP errors raise."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    d = await _get_json_checked(T.book_url(q))
+    docs = d.get("docs") if isinstance(d, dict) else None
+    if not isinstance(docs, list) or not docs:
+        return None
+    x = docs[0]
+    key = str(x.get("key") or "")
+    return {
+        "title": x.get("title") or q,
+        "authors": x.get("author_name") or [],
+        "year": x.get("first_publish_year"),
+        "pages": x.get("number_of_pages_median"),
+        "url": "https://openlibrary.org" + key if key.startswith("/") else (key or ""),
+    }
+
+
+async def recipe(query: str):
+    """TheMealDB free test key (1). None = no result; network/HTTP errors raise."""
+    q = (query or "").strip()
+    if not q:
+        return None
+    d = await _get_json_checked(T.recipe_url(q))
+    meals = d.get("meals") if isinstance(d, dict) else None
+    if not isinstance(meals, list) or not meals:
+        return None
+    m = meals[0]
+    ingredients = []
+    for i in range(1, 21):
+        ing = str(m.get(f"strIngredient{i}") or "").strip()
+        measure = str(m.get(f"strMeasure{i}") or "").strip()
+        if ing:
+            ingredients.append(" ".join((measure + " " + ing).split()))
+    meal_id = str(m.get("idMeal") or "")
+    return {
+        "name": m.get("strMeal") or q,
+        "category": m.get("strCategory") or "",
+        "area": m.get("strArea") or "",
+        "ingredients": ingredients,
+        "instructions": m.get("strInstructions") or "",
+        "url": f"https://www.themealdb.com/meal/{meal_id}" if meal_id else "",
+        "youtube": m.get("strYoutube") or "",
+    }
+
+
+async def earthquakes():
+    """USGS past-day feed, latest 5 by time. None = feed unavailable; network/HTTP errors raise."""
+    d = await _get_json_checked(T.earthquake_url())
+    features = d.get("features") if isinstance(d, dict) else None
+    if not isinstance(features, list):
+        return None
+    items = []
+    for f in features:
+        p = f.get("properties") or {}
+        ms = p.get("time") or 0
+        try:
+            stamp = datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%d %b %Y %H:%M UTC")
+        except (TypeError, ValueError, OSError):
+            stamp = ""
+        items.append({"mag": p.get("mag"), "place": p.get("place"), "time": stamp, "url": p.get("url"), "_ms": ms})
+    items.sort(key=lambda x: x.get("_ms") or 0, reverse=True)
+    return {"count": len(features), "quakes": items[:5]}

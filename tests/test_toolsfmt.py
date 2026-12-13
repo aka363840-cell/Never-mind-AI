@@ -89,3 +89,61 @@ def test_shortener_and_tts_helpers():
     assert T.is_mp3(b"\xff\xf3\x84\xc4") and T.is_mp3(b"ID3xxxx")
     assert not T.is_mp3(b"<html>") and not T.is_mp3(b"")
     assert [len(p) for p in T.chunks("a" * 450, 200)] == [200, 200, 50]
+
+
+def test_free_info_tool_urls():
+    assert T.air_url(19.07, 72.88).startswith("https://air-quality-api.open-meteo.com/")
+    assert "daily=sunrise,sunset" in T.sun_url(19.07, 72.88)
+    assert T.crypto_search_url("btc").endswith("query=btc")
+    assert "ids=bitcoin" in T.crypto_price_url("bitcoin")
+    assert T.country_list_url().startswith("https://api.worldbank.org/")
+    assert "SP.POP.TOTL" in T.country_indicator_url("IND", "SP.POP.TOTL")
+    assert T.pokemon_url("Mr Mime").endswith("/mr-mime")
+    assert T.book_url("atomic habits").endswith("q=atomic%20habits&limit=1")
+    assert T.recipe_url("pasta").endswith("s=pasta")
+    assert T.earthquake_url().endswith("all_day.geojson")
+
+
+def test_free_info_tool_formatters():
+    air = T.air_text({"name": "Mumbai", "admin": "Maharashtra", "country": "India",
+                      "current": {"us_aqi": 83, "european_aqi": 52, "pm2_5": 36.1, "pm10": 43.9},
+                      "units": {"pm2_5": "μg/m³", "pm10": "μg/m³"}, "time": "2026-12-13T23:30"})
+    assert "Mumbai" in air and "Moderate" in air and "PM2.5" in air
+
+    sun = T.sun_text({"name": "Mumbai", "country": "India", "date": "2026-12-13",
+                      "sunrise": "2026-12-13T07:02", "sunset": "2026-12-13T18:02"})
+    assert "07:02" in sun and "11h 00m" in sun
+
+    clock = T.clock_text({"name": "Mumbai", "country": "India", "timezone": "Asia/Kolkata",
+                          "local": "23:59", "date": "Sun, 13 Dec 2026", "utc": "18:29", "offset": "UTC+05:30"})
+    assert "23:59" in clock and "Asia/Kolkata" in clock
+
+    crypto = T.crypto_text({"id": "bitcoin", "name": "Bitcoin", "symbol": "BTC", "price": 48015,
+                            "change": 0.7, "market_cap": 966_270_000_000})
+    assert "Bitcoin" in crypto and "$48,015.00" in crypto and "+0.70%" in crypto
+
+    country = T.country_text({"name": "India", "iso2": "IN", "capital": "New Delhi", "region": "South Asia",
+                              "income": "Lower middle income", "population": 1_463_865_525, "pop_year": "2025",
+                              "area": 3_287_263, "area_year": "2024"})
+    assert "India" in country and "New Delhi" in country and "1,463,865,525" in country
+
+    poke = T.pokemon_text({"id": 25, "name": "pikachu", "types": ["electric"], "height_m": 0.4, "weight_kg": 6.0,
+                           "abilities": [("static", False), ("lightning-rod", True)],
+                           "stats": {"hp": 35, "attack": 55}, "total": 90})
+    assert "Pikachu" in poke and "#025" in poke and "Lightning Rod (hidden)" in poke
+
+    anime = T.anime_text({"title": "Naruto", "year": 2002, "score": 80, "episodes": 220, "status": "FINISHED",
+                          "genres": ["Action"], "description": "A ninja story.", "url": "https://anilist.co/anime/20"})
+    assert "Naruto" in anime and "220 episodes" in anime and "Finished" in anime
+
+    book = T.book_text({"title": "Atomic Habits", "authors": ["James Clear"], "year": 2016,
+                        "pages": 320, "url": "https://openlibrary.org/works/OL1W"})
+    assert "Atomic Habits" in book and "James Clear" in book and "320 pages" in book
+
+    recipe = T.recipe_text({"name": "Pasta", "category": "Italian", "area": "Italy",
+                            "ingredients": ["200 g pasta", "1 cup sauce"], "instructions": "Boil.\nServe.",
+                            "url": "https://www.themealdb.com/meal/1"})
+    assert "Pasta" in recipe and "Ingredients" in recipe and "Boil." in recipe
+
+    quake = T.earthquake_text({"count": 2, "quakes": [{"mag": 5.2, "place": "Somewhere", "time": "13 Dec 2026 18:00 UTC"}]})
+    assert "Somewhere" in quake and "M 5.2" in quake and "Total" in quake

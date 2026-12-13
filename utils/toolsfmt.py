@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import datetime
 from urllib.parse import quote, urlparse
 
 _CUR = re.compile(r"^[A-Za-z]{3}$")
@@ -100,6 +101,53 @@ def is_mp3(data: bytes) -> bool:
     return bool(data) and (data.startswith(b"ID3") or (len(data) > 1 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0))
 
 
+def air_url(lat, lon) -> str:
+    return (f"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lat}&longitude={lon}"
+            "&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,us_aqi,european_aqi&timezone=auto")
+
+
+def sun_url(lat, lon) -> str:
+    return (f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+            "&daily=sunrise,sunset&timezone=auto&forecast_days=1")
+
+
+def crypto_search_url(query: str) -> str:
+    return "https://api.coingecko.com/api/v3/search?query=" + quote((query or "").strip(), safe="")
+
+
+def crypto_price_url(coin_id: str) -> str:
+    return ("https://api.coingecko.com/api/v3/simple/price?ids=" + quote((coin_id or "").strip(), safe="")
+            + "&vs_currencies=usd&include_24hr_change=true&include_market_cap=true")
+
+
+def country_list_url() -> str:
+    return "https://api.worldbank.org/v2/country?format=json&per_page=400"
+
+
+def country_indicator_url(iso3: str, indicator: str) -> str:
+    return (f"https://api.worldbank.org/v2/country/{quote((iso3 or '').strip(), safe='')}"
+            f"/indicator/{quote((indicator or '').strip(), safe='')}?format=json&per_page=1&mrnev=1")
+
+
+def pokemon_url(name: str) -> str:
+    return "https://pokeapi.co/api/v2/pokemon/" + quote((name or "").strip().lower().replace(" ", "-"), safe="")
+
+
+ANILIST_URL = "https://graphql.anilist.co"
+
+
+def book_url(query: str) -> str:
+    return "https://openlibrary.org/search.json?q=" + quote((query or "").strip(), safe="") + "&limit=1"
+
+
+def recipe_url(query: str) -> str:
+    return "https://www.themealdb.com/api/json/v1/1/search.php?s=" + quote((query or "").strip(), safe="")
+
+
+def earthquake_url() -> str:
+    return "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
+
+
 def jina_url(url: str) -> str:
     # Keep URL syntax intact for Jina, but encode spaces / non-ASCII / unsafe characters.
     return "https://r.jina.ai/" + quote((url or "").strip(), safe=":/?#[]@!$&'()*+,;=%")
@@ -129,6 +177,299 @@ def weather_text(d: dict) -> str:
     w = f"{wind:g} km/h" if isinstance(wind, (int, float)) else "?"
     label = _WMO.get(code, "Current weather")
     return f"🌦 <b>{html.escape(place)}</b>\n<b>{t}</b> · {html.escape(label)}\n💨 Wind: <b>{w}</b>"
+
+
+def _place(name, admin="", country="") -> str:
+    parts = [str(name or "?")]
+    for x in (admin, country):
+        x = str(x or "")
+        if x and x not in parts:
+            parts.append(x)
+    return ", ".join(parts)
+
+
+def _num(v, digits: int = 1) -> str:
+    return f"{v:,.{digits}f}" if isinstance(v, (int, float)) else "?"
+
+
+def _aqi_label(v, eu: bool = False) -> str:
+    if not isinstance(v, (int, float)):
+        return ""
+    if eu:
+        for limit, label in ((20, "Good"), (40, "Fair"), (60, "Moderate"), (80, "Poor"), (100, "Very poor")):
+            if v <= limit:
+                return label
+        return "Extremely poor"
+    for limit, label in ((50, "Good"), (100, "Moderate"), (150, "Unhealthy for sensitive groups"),
+                         (200, "Unhealthy"), (300, "Very unhealthy")):
+        if v <= limit:
+            return label
+    return "Hazardous"
+
+
+def air_text(d: dict) -> str | None:
+    if not isinstance(d, dict):
+        return None
+    c, u = d.get("current") or {}, d.get("units") or {}
+    out = [f"🌬 <b>Air quality — {html.escape(_place(d.get('name'), d.get('admin'), d.get('country')))}</b>"]
+    if d.get("time"):
+        out.append(f"<i>{html.escape(str(d['time']).replace('T', ' '))}</i>")
+    us, eu = c.get("us_aqi"), c.get("european_aqi")
+    if isinstance(us, (int, float)):
+        out.append(f"US AQI: <b>{_num(us, 0)}</b> · {_aqi_label(us)}")
+    if isinstance(eu, (int, float)):
+        out.append(f"EU AQI: <b>{_num(eu, 0)}</b> · {_aqi_label(eu, eu=True)}")
+    for key, label in (("pm2_5", "PM2.5"), ("pm10", "PM10"), ("ozone", "Ozone"),
+                       ("nitrogen_dioxide", "NO₂"), ("sulphur_dioxide", "SO₂"), ("carbon_monoxide", "CO")):
+        v = c.get(key)
+        if isinstance(v, (int, float)):
+            out.append(f"{label}: {_num(v)} {html.escape(str(u.get(key, 'μg/m³')))}")
+    out.append("<i>Source: Open-Meteo</i>")
+    return "\n".join(out)[:4000]
+
+
+def _clock(s) -> str:
+    try:
+        return datetime.strptime(str(s), "%Y-%m-%dT%H:%M").strftime("%H:%M")
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _day_len(a, b) -> str:
+    try:
+        x, y = datetime.strptime(str(a), "%Y-%m-%dT%H:%M"), datetime.strptime(str(b), "%Y-%m-%dT%H:%M")
+        mins = int((y - x).total_seconds() // 60)
+        return f"{mins // 60}h {mins % 60:02d}m"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def sun_text(d: dict) -> str | None:
+    if not isinstance(d, dict):
+        return None
+    date = str(d.get("date") or "")
+    try:
+        date = datetime.strptime(date, "%Y-%m-%d").strftime("%d %b %Y")
+    except ValueError:
+        pass
+    rise, sett = d.get("sunrise"), d.get("sunset")
+    out = [f"🌅 <b>Sun — {html.escape(_place(d.get('name'), d.get('admin'), d.get('country')))}</b>",
+           f"📅 {html.escape(date)}",
+           f"Sunrise: <b>{_clock(rise)}</b>",
+           f"Sunset: <b>{_clock(sett)}</b>",
+           f"Day length: <b>{_day_len(rise, sett)}</b>",
+           "<i>Source: Open-Meteo</i>"]
+    return "\n".join(out)
+
+
+def clock_text(d: dict) -> str | None:
+    if not isinstance(d, dict):
+        return None
+    out = [f"🕒 <b>{html.escape(_place(d.get('name'), d.get('admin'), d.get('country')))}</b>",
+           f"Local time: <b>{html.escape(str(d.get('local') or '—'))}</b>",
+           f"Date: {html.escape(str(d.get('date') or '—'))}",
+           f"UTC: {html.escape(str(d.get('utc') or '—'))}",
+           f"Zone: <code>{html.escape(str(d.get('timezone') or '—'))}</code>"]
+    if d.get("offset"):
+        out.append(f"Offset: {html.escape(str(d['offset']))}")
+    out.append("<i>Source: Open-Meteo geocoding + IANA timezone</i>")
+    return "\n".join(out)
+
+
+def _money(v) -> str:
+    if not isinstance(v, (int, float)):
+        return "?"
+    if v >= 1:
+        return f"${v:,.2f}"
+    return f"${v:,.8f}".rstrip("0").rstrip(".")
+
+
+def _big(v) -> str:
+    if not isinstance(v, (int, float)):
+        return "?"
+    for size, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M")):
+        if abs(v) >= size:
+            return f"${v / size:,.2f}{suffix}"
+    return f"${v:,.0f}"
+
+
+def crypto_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("id"):
+        return None
+    out = [f"🪙 <b>{html.escape(str(d.get('name') or '?'))} ({html.escape(str(d.get('symbol') or '?'))})</b>",
+           f"Price: <b>{_money(d.get('price'))}</b>"]
+    ch = d.get("change")
+    if isinstance(ch, (int, float)):
+        out.append(f"24h: {'📈' if ch >= 0 else '📉'} <b>{ch:+.2f}%</b>")
+    if isinstance(d.get("market_cap"), (int, float)):
+        out.append(f"Market cap: {_big(d['market_cap'])}")
+    out.append(f"🔗 https://www.coingecko.com/en/coins/{quote(str(d['id']), safe='')}")
+    out.append("<i>Source: CoinGecko</i>")
+    return "\n".join(out)
+
+
+def _flag(iso2) -> str:
+    s = str(iso2 or "").upper()
+    return "".join(chr(ord(ch) + 127397) for ch in s) if len(s) == 2 and s.isalpha() else "🌍"
+
+
+def country_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("name"):
+        return None
+    out = [f"{_flag(d.get('iso2'))} <b>{html.escape(str(d['name']))}</b>"]
+    if d.get("capital"):
+        out.append(f"🏛 Capital: <b>{html.escape(str(d['capital']))}</b>")
+    if d.get("region"):
+        out.append(f"🌍 Region: {html.escape(str(d['region']))}")
+    if d.get("income"):
+        out.append(f"💰 Income: {html.escape(str(d['income']))}")
+    if isinstance(d.get("population"), (int, float)):
+        year = f" ({d['pop_year']})" if d.get("pop_year") else ""
+        out.append(f"👥 Population: <b>{_num(d['population'], 0)}</b>{year}")
+    if isinstance(d.get("area"), (int, float)):
+        year = f" ({d['area_year']})" if d.get("area_year") else ""
+        out.append(f"📐 Area: <b>{_num(d['area'], 0)} km²</b>{year}")
+    out.append("<i>Source: World Bank</i>")
+    return "\n".join(out)
+
+
+_STATS = {"hp": "HP", "attack": "Atk", "defense": "Def", "special-attack": "SpA", "special-defense": "SpD", "speed": "Spe"}
+
+
+def pokemon_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("name"):
+        return None
+    name = str(d["name"]).replace("-", " ").title()
+    out = [f"⚡ <b>{html.escape(name)}</b>  <code>#{int(d.get('id') or 0):03d}</code>"]
+    types = [str(t).title() for t in (d.get("types") or [])]
+    if types:
+        out.append("Type: " + html.escape(" / ".join(types)))
+    if d.get("height_m") is not None and d.get("weight_kg") is not None:
+        out.append(f"Height: <b>{d['height_m']:.1f} m</b> · Weight: <b>{d['weight_kg']:.1f} kg</b>")
+    ab = []
+    for a in (d.get("abilities") or []):
+        if isinstance(a, (tuple, list)):
+            nm, hidden = a[0], (a[1] if len(a) > 1 else False)
+        else:
+            nm, hidden = a.get("name"), a.get("hidden")
+        if nm:
+            ab.append(html.escape(str(nm).replace("-", " ").title()) + (" (hidden)" if hidden else ""))
+    if ab:
+        out.append("Abilities: " + ", ".join(ab))
+    stats = d.get("stats") or {}
+    bits = [f"{_STATS.get(k, k)} {int(v)}" for k, v in stats.items() if isinstance(v, (int, float))]
+    if bits:
+        out.append("Base stats: " + " · ".join(bits) + (f" · Total {int(d['total'])}" if isinstance(d.get("total"), (int, float)) else ""))
+    out.append("<i>Source: PokéAPI</i>")
+    return "\n".join(out)[:4000]
+
+
+def _clean_html(s) -> str:
+    s = re.sub(r"(?i)<br\s*/?>", "\n", str(s or ""))
+    s = re.sub(r"<[^>]+>", "", s)
+    return html.unescape(s).strip()
+
+
+_ANIME_STATUS = {"FINISHED": "Finished", "RELEASING": "Airing", "NOT_YET_RELEASED": "Upcoming",
+                 "CANCELLED": "Cancelled", "HIATUS": "Hiatus"}
+
+
+def anime_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("title"):
+        return None
+    title = d["title"]
+    year = f" ({d['year']})" if d.get("year") else ""
+    out = [f"🎬 <b>{html.escape(str(title))}</b>{year}"]
+    meta = []
+    if isinstance(d.get("score"), (int, float)):
+        meta.append(f"⭐ {int(d['score'])}/100")
+    if d.get("episodes"):
+        meta.append(f"📺 {int(d['episodes'])} episodes")
+    if d.get("status"):
+        meta.append("✅ " + _ANIME_STATUS.get(str(d["status"]), str(d["status"]).title()))
+    if meta:
+        out.append(" · ".join(meta))
+    if d.get("genres"):
+        out.append("Genres: " + html.escape(", ".join(str(g) for g in d["genres"])))
+    desc = _clean_html(d.get("description"))
+    if desc:
+        out.append("\n" + html.escape(desc[:700] + ("…" if len(desc) > 700 else "")))
+    if d.get("url"):
+        out.append(f"\n🔗 {html.escape(str(d['url']))}")
+    out.append("<i>Source: AniList</i>")
+    return "\n".join(out)[:4000]
+
+
+def book_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("title"):
+        return None
+    out = [f"📚 <b>{html.escape(str(d['title']))}</b>"]
+    if d.get("authors"):
+        out.append("Author: " + html.escape(", ".join(str(a) for a in d["authors"][:3])))
+    meta = []
+    if d.get("year"):
+        meta.append(f"First published: {d['year']}")
+    if d.get("pages"):
+        meta.append(f"{d['pages']} pages")
+    if meta:
+        out.append(" · ".join(meta))
+    if d.get("url"):
+        out.append(f"🔗 {html.escape(str(d['url']))}")
+    out.append("<i>Source: Open Library</i>")
+    return "\n".join(out)
+
+
+def recipe_text(d: dict) -> str | None:
+    if not isinstance(d, dict) or not d.get("name"):
+        return None
+    out = [f"🍽 <b>{html.escape(str(d['name']))}</b>"]
+    meta = [x for x in (d.get("category"), d.get("area")) if x]
+    if meta:
+        out.append(" · ".join(html.escape(str(x)) for x in meta))
+    ings = d.get("ingredients") or []
+    if ings:
+        out.append("\n<b>Ingredients</b>")
+        out.extend("• " + html.escape(str(x)) for x in ings[:15])
+        if len(ings) > 15:
+            out.append("• …")
+    steps = re.sub(r"\s*\r?\n\s*", "\n", str(d.get("instructions") or "")).strip()
+    if steps:
+        out.append("\n<b>Steps</b>\n" + html.escape(steps[:700] + ("…" if len(steps) > 700 else "")))
+    if d.get("url"):
+        out.append(f"\n🔗 {html.escape(str(d['url']))}")
+    out.append("<i>Source: TheMealDB</i>")
+    return "\n".join(out)[:4000]
+
+
+def _mag_emoji(m) -> str:
+    if not isinstance(m, (int, float)):
+        return "⚪"
+    if m >= 7:
+        return "🔴"
+    if m >= 5:
+        return "🟠"
+    if m >= 3:
+        return "🟡"
+    return "🟢"
+
+
+def earthquake_text(d: dict) -> str | None:
+    if not isinstance(d, dict):
+        return None
+    quakes = d.get("quakes") or []
+    out = ["🌍 <b>Latest earthquakes (past 24h)</b>", f"Total: <b>{d.get('count', len(quakes))}</b>"]
+    if not quakes:
+        out.append("\nNo earthquakes recorded in the past 24 hours.")
+        return "\n".join(out)
+    for i, q in enumerate(quakes[:5], 1):
+        mag = q.get("mag")
+        mag_s = f"{mag:.1f}" if isinstance(mag, (int, float)) else "?"
+        out.append(f"\n{i}. {_mag_emoji(mag)} <b>M {mag_s}</b> — {html.escape(str(q.get('place') or 'Unknown'))}")
+        if q.get("time"):
+            out.append(f"   {html.escape(str(q['time']))}")
+    out.append("\n🔗 https://earthquake.usgs.gov/earthquakes/map/")
+    out.append("<i>Source: USGS</i>")
+    return "\n".join(out)[:4000]
 
 
 def wiki_text(data: dict) -> str | None:
