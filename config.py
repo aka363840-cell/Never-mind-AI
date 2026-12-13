@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -55,10 +56,10 @@ class Settings:
 
 
 def _keys() -> tuple[str, ...]:
-    """GEMINI_API_KEYS (comma / space / newline separated) + the legacy GEMINI_API_KEY, deduplicated, max 6."""
+    """GEMINI_API_KEYS (comma / space / newline separated) + the legacy GEMINI_API_KEY, deduplicated, max AI_MAX_KEYS (default 30)."""
     raw = os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")
-    keys = [k for k in raw.replace("\n", ",").replace(" ", ",").split(",") if k.strip()]
-    return tuple(dict.fromkeys(keys))[:6]
+    keys = [k.strip("\"'") for k in re.split(r"[,;\s]+", raw) if k.strip("\"'")]
+    return tuple(dict.fromkeys(keys))[:max(1, int(os.getenv("AI_MAX_KEYS", "30") or 30))]
 
 
 @lru_cache(maxsize=1)
