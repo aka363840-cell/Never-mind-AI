@@ -38,7 +38,8 @@ _rr = 0                        # round-robin start, so the load is spread over a
 
 
 def env_keys() -> list[str]:
-    return [k.strip() for k in os.getenv("SOLVE_GROQ_API_KEY", "").replace("\n", ",").split(",") if k.strip()]
+    # commas, semicolons, spaces and line breaks all separate keys; stray quotes are ignored
+    return [k.strip("\"'") for k in re.split(r"[,;\s]+", os.getenv("SOLVE_GROQ_API_KEY", "")) if k.strip("\"'")]
 
 
 def all_keys() -> list[str]:

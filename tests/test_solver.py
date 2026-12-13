@@ -75,3 +75,8 @@ def test_comma_keys_rotate(monkeypatch, tmp_path):
         return 200, {"choices": [{"message": {"content": "Answer: 2"}}], "usage": {"total_tokens": 123}}
     monkeypatch.setattr(S, "_post", fake)
     assert asyncio.run(S.solve("1+1")).endswith("Answer: 2") and asyncio.run(S.solve("1+1")).endswith("Answer: 2")
+
+
+def test_key_separators(monkeypatch):
+    monkeypatch.setenv("SOLVE_GROQ_API_KEY", 'gsk_A1, "gsk_B2"\ngsk_C3;gsk_D4 gsk_E5,')
+    assert S.env_keys() == ["gsk_A1", "gsk_B2", "gsk_C3", "gsk_D4", "gsk_E5"]
