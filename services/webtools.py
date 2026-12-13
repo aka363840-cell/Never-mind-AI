@@ -608,14 +608,21 @@ async def live_horoscope(sign: str) -> str | None:
     return t
 
 
-async def live_truth() -> str | None:
+async def _truth_dare(kind: str) -> str | None:
     from utils import utilfmt as U
-    return U.parse_truth_dare(await _fun_json("https://api.truthordarebot.xyz/v1/truth?rating=pg"))
+    for _ in range(3):                                    # the strict filter rejects some: ask again (max 3 times)
+        t = U.parse_truth_dare(await _fun_json(f"https://api.truthordarebot.xyz/v1/{kind}?rating=pg"))
+        if t:
+            return t
+    return None
+
+
+async def live_truth() -> str | None:
+    return await _truth_dare("truth")
 
 
 async def live_dare() -> str | None:
-    from utils import utilfmt as U
-    return U.parse_truth_dare(await _fun_json("https://api.truthordarebot.xyz/v1/dare?rating=pg"))
+    return await _truth_dare("dare")
 
 
 async def live_joke() -> str | None:

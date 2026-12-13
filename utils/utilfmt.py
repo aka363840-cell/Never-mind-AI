@@ -121,7 +121,8 @@ def parse_riddle(d) -> tuple[str, str] | None:
 
 
 def parse_horoscope(d) -> str | None:
-    t = _clean(((d or {}).get("data") or {}).get("horoscope_data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else "", 700)
+    dd = d.get("data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else {}
+    t = _clean(dd.get("horoscope_data") or dd.get("horoscope"), 700)
     return _ok(t) if len(t) >= 30 else None
 
 

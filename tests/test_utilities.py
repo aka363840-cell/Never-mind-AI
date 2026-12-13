@@ -99,3 +99,12 @@ def test_truth_dare_extra_strict():
         assert F.parse_truth_dare({"question": bad}) is None, bad
     assert F.parse_truth_dare({"question": "Do your best impression of a famous singer."})
     assert F.parse_truth_dare({"question": "What is the silliest thing you did as a child?"})
+
+
+def test_horoscope_new_api_shape_and_riddle_flow_source():
+    d = {"data": {"date": "2026-12-13", "sign": "Leo", "horoscope": "Leos may find themselves drawn to new friends today and enjoy a warm evening."}}
+    assert F.parse_horoscope(d).startswith("Leos may")
+    import os
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "handlers", "arcade.py"), encoding="utf-8").read()
+    assert 'sent = await _say(msg, _riddle_text(idx), None, reply)' in src          # no button on the riddle itself
+    assert 'reply_markup=_AGAIN)         # ONE message' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src

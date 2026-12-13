@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import secrets
@@ -590,6 +591,22 @@ async def _live_riddle_idx() -> int | None:
     return len(arcade.RIDDLES) - 1
 
 
+_TASKS: set = set()
+RIDDLE_SECONDS = 30
+_AGAIN = kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]])
+
+
+async def _reveal_later(bot, chat_id: int, mid: int, idx: int) -> None:
+    """Nobody solved it in 30 s: post the answer as its own message (with the "Another riddle" button) and close the riddle."""
+    try:
+        await asyncio.sleep(RIDDLE_SECONDS)
+        if await kv.get(f"rdc:{chat_id}") != f"{idx}:{mid}" or await kv.take(f"rdc:{chat_id}") is None:
+            return                                                     # solved already, or a newer riddle replaced it
+        await bot.send_message(chat_id, f"⏰ <b>Time's up!</b> The answer is: <b>{esc(arcade.RIDDLES[idx][1])}</b>", reply_markup=_AGAIN, reply_to_message_id=mid)
+    except Exception:
+        log.debug("riddle reveal failed", exc_info=True)
+
+
 def _riddle_text(idx: int, done: str = "") -> str:
     return f"🧩 <b>Riddle</b>\n\n{esc(arcade.RIDDLES[idx][0])}\n\n" + (done or RIDDLE_HINT)
 
@@ -598,8 +615,11 @@ async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
     idx = await _live_riddle_idx()
     if idx is None:
         idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
-    sent = await _say(msg, _riddle_text(idx), kb([[B(text="🔁 Another", callback_data="ar:rd")]]), reply)
+    sent = await _say(msg, _riddle_text(idx), None, reply)                      # no button here: the answer message below carries "Another riddle"
     await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 600)       # the chat's open riddle (10 min): a plain message with the right answer solves it
+    t = asyncio.create_task(_reveal_later(sent.bot, sent.chat.id, sent.message_id, idx))
+    _TASKS.add(t)
+    t.add_done_callback(_TASKS.discard)
 
 
 @router.message(Command("riddle"))
@@ -622,9 +642,7 @@ async def riddle_run(m: Message) -> bool:
     if arcade.riddle_ok(m.text, a):
         if await kv.take(f"rdc:{m.chat.id}") is None:    # somebody else solved it a moment ago
             return False
-        await m.reply(f"✅ <b>Right!</b> {who} got it - {esc(a)}")
-        await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Answer:</b> {esc(a)}\n<i>Solved by {who}</i>"),
-                            kb([[B(text="🔁 Another riddle", callback_data="ar:rd")]]))
+        await m.reply(f"✅ <b>Right!</b> {who} got it - {esc(a)}", reply_markup=_AGAIN)         # ONE message: the answer, with the "Another riddle" button
         return True
     if direct:                                            # only a reply to the riddle is marked wrong; ordinary chat is never touched
         await m.reply("❌ <b>Wrong</b> - try again!")
