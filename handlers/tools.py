@@ -180,7 +180,7 @@ async def stext_cmd(m: Message, bot: Bot, command: CommandObject):
             log.warning("stext: sticker send failed, sending file", exc_info=True)
             await m.reply_document(BufferedInputFile(out, name))
             return
-    if (st.is_animated or st.is_video) and st.thumbnail:
+    if (st.is_animated or st.is_video) and st.thumbnail:      # renderer missing: draw on the still thumbnail
         try:
             buf = BytesIO()
             await bot.download(st.thumbnail.file_id, destination=buf)
@@ -210,9 +210,9 @@ async def translate_cmd(m: Message, command: CommandObject):
     await m.reply(f"🌐 <b>{html.escape(LANGS.get(detected.split('-')[0], detected))} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
-CAP, CAP_WINDOW = 5, 86400
-_slots = asyncio.Semaphore(2)
-_busy: set[int] = set()
+CAP, CAP_WINDOW = 5, 86400                   # downloads per user per day (command + auto-links together)
+_slots = asyncio.Semaphore(2)               # at most 2 downloads at the same time on the server
+_busy: set[int] = set()                     # users with a download running (one at a time each)
 _tasks: set = set()
 
 
@@ -221,7 +221,7 @@ async def _send_media(m: Message, site: str, url: str) -> None:
     try:
         wait = await m.reply("⏳ Downloading…")
     except Exception:
-        return
+        return                                              # the message is gone (e.g. a protection deleted it): nothing to answer
     folder = insta_svc.tmpdir()
     try:
         async with _slots:
@@ -276,7 +276,8 @@ async def dl_cmd(m: Message, command: CommandObject):
 
 
 class LinkMiddleware(BaseMiddleware):
-    """Outer middleware: a supported link pasted in a GROUP is downloaded without any command. Never blocks."""
+    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a GROUP is downloaded without any command.
+    Never blocks or changes the message; the download runs in the background."""
 
     async def __call__(self, handler, event, data):
         try:
@@ -291,8 +292,3 @@ class LinkMiddleware(BaseMiddleware):
         except Exception:
             log.exception("link middleware error")
         return await handler(event, data)
-
-
-# /weather /wiki /read /qr
-from handlers.util_cmds import router as _util_cmds_router
-router.include_router(_util_cmds_router)
