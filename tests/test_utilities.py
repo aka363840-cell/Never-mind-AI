@@ -37,10 +37,6 @@ def test_code128():
 def test_weather_and_news_text():
     assert "UV index - Mumbai" in F.uv_text("Mumbai", {"daily": {"uv_index_max": [6.1]}}) and "High" in F.uv_text("x", {"daily": {"uv_index_max": [6.1]}})
     assert F.uv_text("x", {}) is None
-    d = {"daily": {"time": ["2026-12-14"], "weather_code": [3], "temperature_2m_max": [31.2], "temperature_2m_min": [22.1],
-                   "precipitation_probability_max": [10], "precipitation_sum": [0.0], "wind_speed_10m_max": [14.5]}}
-    t = F.forecast_text("Mumbai", d)
-    assert "Mon 14 Dec" in t and "22° - 31°C" in t and "10%" in t
     rss = b"<rss><channel><item><title>A &amp; B</title><link>https://x.test/1</link></item><item><title>bad</title><link>javascript:1</link></item></channel></rss>"
     items = F.parse_rss(rss)
     assert items == [("A & B", "https://x.test/1")]

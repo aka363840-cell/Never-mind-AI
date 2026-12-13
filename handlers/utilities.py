@@ -1,4 +1,4 @@
-"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /uv /forecast (Open-Meteo) · /news (Google News RSS)."""
+"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /uv (Open-Meteo) · /news (Google News RSS)."""
 from __future__ import annotations
 
 import asyncio
@@ -156,7 +156,7 @@ async def barcode_cmd(m: Message, command: CommandObject):
     await m.reply_document(BufferedInputFile(png, "barcode.png"), caption=f"▮▯▮ Code 128 · <code>{html.escape(t)}</code>")
 
 
-# ------------------------------------------------------------------ /uv /forecast
+# ------------------------------------------------------------------ /uv
 async def _weather(m: Message, command: CommandObject, fields: str, days: int, make, usage: str):
     city = (command.args or "").strip()
     if not city or len(city) > 60:
@@ -178,12 +178,6 @@ async def _weather(m: Message, command: CommandObject, fields: str, days: int, m
 @router.message(Command("uv"))
 async def uv_cmd(m: Message, command: CommandObject):
     await _weather(m, command, "uv_index_max", 1, U.uv_text, "🕶 <code>/uv Mumbai</code> - today's UV index for a city.")
-
-
-@router.message(Command("forecast"))
-async def forecast_cmd(m: Message, command: CommandObject):
-    await _weather(m, command, "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max", 7,
-                   U.forecast_text, "🌦 <code>/forecast Mumbai</code> - 7-day weather for a city.")
 
 
 # ------------------------------------------------------------------ /news

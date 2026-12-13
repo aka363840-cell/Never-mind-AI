@@ -65,7 +65,6 @@ DESC_LIST: list[tuple[str, str]] = [
     ('resize', '🗜 Reply to a photo with /resize 1280: smaller picture (1280 = longest side in pixels)'),
     ('barcode', '▮▯▮ Barcode picture from text or a number - /barcode 12345'),
     ('uv', '🕶 Today\'s UV index and sun advice for a city - /uv Mumbai'),
-    ('forecast', '🌦 7-day weather forecast for a city - /forecast Mumbai'),
     ('news', '📰 Latest headlines with links for a topic - /news cricket'),
     ('weather', '🌦 Current weather for a city (temperature + wind) - /weather <city>'),
     ('wiki', '📚 Wikipedia summary - /wiki <topic>'),
@@ -490,7 +489,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["play", "startplay", "playforce", "queue", "pause", "resume", "skip", "previous", "shuffle", "loop", "stopplay", "seek", "radio", "effects", "lyrics", "autoplay"]),
-    ("🧰 Tools", ["meaning", "convert", "solve", "tr", "dl", "report", "font", "stext", "qcolor", "cal", "pdf", "resize", "barcode", "uv", "forecast", "news", "weather", "wiki", "read", "qr", "short", "tts", "air", "sun", "time", "crypto", "country", "pokemon", "anime", "book", "recipe", "earthquake"]),
+    ("🧰 Tools", ["meaning", "convert", "solve", "tr", "dl", "report", "font", "stext", "qcolor", "cal", "pdf", "resize", "barcode", "uv", "news", "weather", "wiki", "read", "qr", "short", "tts", "air", "sun", "time", "crypto", "country", "pokemon", "anime", "book", "recipe", "earthquake"]),
     ("🖼 Stickers", ["kang", "newpack", "mypacks", "unkang"]),
     ("💬 Filters", ["filter", "filters", "stop", "stopall"]),
 ]

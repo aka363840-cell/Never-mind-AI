@@ -548,7 +548,7 @@ async def earthquakes():
     return {"count": len(features), "quakes": items[:5]}
 
 
-# ---------------------------------------------------------------- /uv /forecast /news (Open-Meteo + Google News RSS: free, no key)
+# ---------------------------------------------------------------- /uv /news (Open-Meteo + Google News RSS: free, no key)
 async def geocode(city: str) -> dict | None:
     d = await _get_json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=" + quote(city.strip()[:60]))
     res = (d or {}).get("results") or []

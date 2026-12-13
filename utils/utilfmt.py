@@ -1,4 +1,4 @@
-"""Pure formatting for /uv /forecast /news (no network, no Telegram)."""
+"""Pure formatting for /uv /news (no network, no Telegram)."""
 from __future__ import annotations
 
 import html
@@ -6,12 +6,6 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from urllib.parse import urlparse
-
-_WMO = {0: "☀️ Clear", 1: "🌤 Mostly clear", 2: "⛅ Partly cloudy", 3: "☁️ Overcast", 45: "🌫 Fog", 48: "🌫 Fog", 51: "🌦 Light drizzle", 53: "🌦 Drizzle", 55: "🌧 Heavy drizzle",
-        56: "🌧 Freezing drizzle", 57: "🌧 Freezing drizzle", 61: "🌦 Light rain", 63: "🌧 Rain", 65: "🌧 Heavy rain", 66: "🌧 Freezing rain", 67: "🌧 Freezing rain",
-        71: "🌨 Light snow", 73: "🌨 Snow", 75: "❄️ Heavy snow", 77: "❄️ Snow grains", 80: "🌦 Showers", 81: "🌧 Showers", 82: "⛈ Violent showers",
-        85: "🌨 Snow showers", 86: "❄️ Snow showers", 95: "⛈ Thunderstorm", 96: "⛈ Thunderstorm + hail", 99: "⛈ Thunderstorm + hail"}
-
 
 def place_name(g: dict) -> str:
     return ", ".join(x for x in dict.fromkeys(str(g.get(k)) for k in ("name", "admin1", "country") if g.get(k)))
@@ -37,33 +31,6 @@ def uv_text(place: str, data: dict) -> str | None:
     v = float(vals[0])
     lvl, tip = uv_level(v)
     return f"🕶 <b>UV index - {html.escape(place)}</b>\nToday's peak: <b>{v:.1f}</b> {lvl}\n{tip}"
-
-
-def _day(s: str) -> str:
-    try:
-        return datetime.strptime(s, "%Y-%m-%d").strftime("%a %d %b")
-    except ValueError:
-        return s
-
-
-def _n(x, nd=0, unit=""):
-    return "-" if x is None else f"{x:.{nd}f}{unit}"
-
-
-def forecast_text(place: str, data: dict) -> str | None:
-    d = (data or {}).get("daily") or {}
-    days = d.get("time") or []
-    if not days:
-        return None
-    g = lambda k, i: (d.get(k) or [None] * len(days))[i]          # noqa: E731
-    out = [f"🌦 <b>7-day forecast - {html.escape(place)}</b>"]
-    for i, day in enumerate(days[:7]):
-        wc = g("weather_code", i)
-        out.append(f"\n<b>{_day(day)}</b> {_WMO.get(int(wc), '🌡') if wc is not None else ''}\n"
-                   f"🌡 {_n(g('temperature_2m_min', i))}° - {_n(g('temperature_2m_max', i))}°C · "
-                   f"🌧 {_n(g('precipitation_probability_max', i), 0, '%')} ({_n(g('precipitation_sum', i), 1, ' mm')}) · "
-                   f"💨 {_n(g('wind_speed_10m_max', i), 0, ' km/h')}")
-    return "\n".join(out)
 
 
 def parse_rss(xml_bytes: bytes, limit: int = 8) -> list[tuple[str, str]]:
