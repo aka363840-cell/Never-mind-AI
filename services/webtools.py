@@ -1,4 +1,6 @@
-"""Tiny web lookups for /meaning (dictionaryapi.dev) and /convert (open.er-api.com). Both free, no key."""
+"""Tiny web lookups for /meaning (dictionaryapi.dev) and /convert (open.er-api.com). Both free, no key.
+Also /weather /wiki /read /qr — public HTTP, no API keys, no AI.
+"""
 from __future__ import annotations
 
 import logging
@@ -66,7 +68,7 @@ async def define(word: str):
         entries = _wiktionary_to_entries(w, d)
         if entries:
             return entries
-    if errors >= 4:                                   # dictionaryapi.dev + all three Wiktionary spellings failed to connect
+    if errors >= 4:
         raise RuntimeError("no dictionary reachable")
     return None
 
@@ -78,21 +80,119 @@ async def rate(a: str, b: str) -> float | None:
         if not d or d.get("result") != "success":
             return None
         hit = _rates[a] = (time.time(), d.get("rates", {}))
-    return hit[1].get(b)
+    r = hit[1].get(b)
+    return float(r) if r is not None else None
 
 
-async def translate(text: str, to: str) -> tuple[str, str] | None:
-    """-> (translated text, detected source language code) via Google's free web endpoint; None when it fails."""
-    d = None
-    for host in ("translate.googleapis.com", "translate.google.com"):         # same free endpoint on two hosts: one of them is often blocked / rate limited from a server IP
+async def translate(text: str, target: str):
+    """LibreTranslate public instances (no key). Returns (translated, detected_lang) or None."""
+    payload = {"q": text[:4500], "source": "auto", "target": target, "format": "text"}
+    for base in (
+        "https://libretranslate.com",
+        "https://translate.argosopentech.com",
+        "https://libretranslate.de",
+    ):
         try:
-            d = await _get_json(f"https://{host}/translate_a/single?client=gtx&sl=auto&dt=t&tl=" + quote(to) + "&q=" + quote(text[:3000], safe=""))
+            async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+                async with s.post(base + "/translate", json=payload) as r:
+                    if r.status != 200:
+                        continue
+                    d = await r.json(content_type=None)
+                    if d and d.get("translatedText"):
+                        return d["translatedText"], d.get("detectedLanguage", {}).get("language") or "auto"
         except Exception as e:
-            log.info("translate via %s failed: %s", host, e)
-            d = None
-        if isinstance(d, list) and d and d[0]:
-            break
-    if not isinstance(d, list) or not d or not d[0]:
+            log.info("translate %s failed: %s", base, e)
+    return None
+
+
+# ------------------------------------------------------------------ free utilities (no API key, no AI)
+_READ_TIMEOUT = aiohttp.ClientTimeout(total=25)
+_UA = {"User-Agent": "EllaBot/1.0 (Telegram bot; public lookups)"}
+
+
+async def weather(city: str) -> dict | None:
+    """Open-Meteo geocode + current weather. Returns {name, country, temp, wind, unit, wind_unit, code} or None."""
+    q = (city or "").strip()
+    if not q or len(q) > 80:
         return None
-    out = "".join(seg[0] for seg in d[0] if seg and seg[0])
-    return (out, str(d[2]) if len(d) > 2 and d[2] else "auto") if out else None
+    geo = await _get_json(
+        "https://geocoding-api.open-meteo.com/v1/search?name="
+        + quote(q)
+        + "&count=1&language=en&format=json"
+    )
+    if not geo or not geo.get("results"):
+        return None
+    place = geo["results"][0]
+    lat, lon = place["latitude"], place["longitude"]
+    wx = await _get_json(
+        f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current_weather=true"
+    )
+    if not wx or "current_weather" not in wx:
+        return None
+    cur = wx["current_weather"]
+    units = wx.get("current_weather_units") or {}
+    return {
+        "name": place.get("name") or q,
+        "country": place.get("country") or "",
+        "temp": cur.get("temperature"),
+        "wind": cur.get("windspeed"),
+        "unit": units.get("temperature") or "°C",
+        "wind_unit": units.get("windspeed") or "km/h",
+        "code": cur.get("weathercode"),
+    }
+
+
+async def wiki_summary(topic: str) -> dict | None:
+    """Wikipedia REST summary. Returns {title, extract, url} or None."""
+    t = (topic or "").strip()
+    if not t or len(t) > 120:
+        return None
+    path = quote(t.replace(" ", "_"), safe="")
+    data = await _get_json(f"https://en.wikipedia.org/api/rest_v1/page/summary/{path}")
+    if not data or not data.get("extract"):
+        return None
+    return {
+        "title": data.get("title") or t,
+        "extract": data.get("extract") or "",
+        "url": (data.get("content_urls") or {}).get("desktop", {}).get("page")
+        or f"https://en.wikipedia.org/wiki/{path}",
+    }
+
+
+async def read_url(url: str) -> str | None:
+    """Clean article text via r.jina.ai. Returns text or None."""
+    u = (url or "").strip()
+    if not u or len(u) > 2000:
+        return None
+    if not u.startswith(("http://", "https://")):
+        u = "https://" + u
+    target = "https://r.jina.ai/" + u
+    try:
+        async with aiohttp.ClientSession(timeout=_READ_TIMEOUT, headers={**_UA, "Accept": "text/plain"}) as s:
+            async with s.get(target) as r:
+                if r.status != 200:
+                    log.info("jina read %s -> HTTP %s", u[:80], r.status)
+                    return None
+                text = await r.text()
+    except Exception as e:
+        log.info("jina read failed: %s", e)
+        return None
+    text = (text or "").strip()
+    return text or None
+
+
+async def qr_png(data: str) -> bytes | None:
+    """QR image bytes from api.qrserver.com."""
+    payload = (data or "").strip()
+    if not payload or len(payload) > 800:
+        return None
+    url = "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + quote(payload, safe="")
+    try:
+        async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_UA) as s:
+            async with s.get(url) as r:
+                if r.status != 200:
+                    return None
+                return await r.read()
+    except Exception as e:
+        log.info("qr fetch failed: %s", e)
+        return None
