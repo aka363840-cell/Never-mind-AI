@@ -201,3 +201,15 @@ async def news_cmd(m: Message, command: CommandObject):
         return await m.reply("⚠️ The news feed isn't reachable right now. Try again in a minute.")
     text = U.news_text(topic, U.parse_rss(raw or b""))
     await m.reply(text or f"🤷 No headlines found for <b>{html.escape(topic[:40])}</b>.", disable_web_page_preview=True)
+
+
+# ------------------------------------------------------------------ /livetest (owner)
+@router.message(Command("livetest"))
+async def livetest_cmd(m: Message):
+    """Owner-only: asks every live source (fact, riddle, truth, dare, joke, fortune, horoscope) and shows what worked and why not."""
+    from config import get_settings
+    if not m.from_user or m.from_user.id != get_settings().owner_id:
+        return
+    wait = await m.reply("🔎 Testing the live sources…")
+    rows = await webtools.probe_live()
+    await wait.edit_text("\n".join(f"{n}: {r}" for n, r in rows)[:3900], parse_mode=None)

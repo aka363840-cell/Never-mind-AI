@@ -643,3 +643,39 @@ async def live_fortune(uid: int, day: str) -> str | None:
             _fortune_cache.clear()
         _fortune_cache[key] = t
     return t
+
+
+async def probe_live() -> list[tuple[str, str]]:
+    """Owner test: every live source -> (name, '✅ sample' or '❌ why'). Used by /livetest."""
+    from utils import utilfmt as U
+    srcs = [
+        ("fact", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
+        ("riddle", "https://riddles-api.vercel.app/random", U.parse_riddle),
+        ("truth", "https://api.truthordarebot.xyz/v1/truth?rating=pg", U.parse_truth_dare),
+        ("dare", "https://api.truthordarebot.xyz/v1/dare?rating=pg", U.parse_truth_dare),
+        ("joke 1", "https://v2.jokeapi.dev/joke/Any?safe-mode&blacklistFlags=nsfw,religious,political,racist,sexist,explicit", U.parse_joke),
+        ("joke 2", "https://official-joke-api.appspot.com/random_joke", U.parse_joke),
+        ("fortune", "https://api.adviceslip.com/advice", U.parse_advice),
+        ("horoscope 1", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
+        ("horoscope 2", "https://ohmanda.com/api/horoscope/leo/", U.parse_horoscope_alt),
+    ]
+    out = []
+    for name, url, parse in srcs:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6), headers=_HEADERS) as s:
+                async with s.get(url) as r:
+                    if r.status != 200:
+                        out.append((name, f"❌ HTTP {r.status}"))
+                        continue
+                    raw = await r.text()
+            try:
+                import json as _j
+                data = _j.loads(raw)
+            except ValueError:
+                out.append((name, f"❌ not JSON: {raw[:60]!r}"))
+                continue
+            got = parse(data)
+            out.append((name, f"✅ {str(got)[:50]!r}" if got else f"❌ answer unusable (filtered or other shape): {raw[:90]!r}"))
+        except Exception as e:  # noqa: BLE001
+            out.append((name, f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    return out
