@@ -85,3 +85,41 @@ def test_openai_compatible_providers_keep_the_configured_model_order():
     p._pair_rest.clear(); state["qwen_ok"] = True; state["seen"].clear()
     asyncio.run(p.generate("s", []))
     assert state["seen"] == ["qwen/a"]                       # the first model answers again once its limit is over
+
+
+def _gen(p, script):
+    seen = []
+
+    async def post(model, body, key, t_end=None):
+        seen.append((model, key))
+        return script(model, key)
+    p._post = post
+    text = asyncio.run(p.generate("s", []))
+    return text, seen
+
+
+def _multi(keys=("k1", "k2", "k3"), models=("g-9-flash", "g-9-flash-lite")):
+    p = _provider(models)
+    p._keys = list(keys); p._rest = [0.0] * len(keys); p.key_count = len(keys); p._discover = False
+    return p
+
+
+def test_best_model_on_every_key_before_the_lite_model():
+    p = _multi()
+    quota = (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "x"}}, {})
+    # key k1's best is out, k2 and k3 are free: the answer must still come from the BEST model (on another key), not lite
+    _, seen = _gen(p, lambda m, k: quota if (m, k) == ("g-9-flash", "k1") else _ok())
+    assert all(m == "g-9-flash" for m, _ in seen), seen
+    assert p.last_model == "g-9-flash"
+
+
+def test_lite_only_when_the_best_is_out_on_all_keys_then_the_best_returns():
+    p = _multi()
+    quota = (429, {"error": {"status": "RESOURCE_EXHAUSTED", "message": "x"}}, {})
+    text, seen = _gen(p, lambda m, k: quota if m == "g-9-flash" else _ok())
+    assert p.last_model == "g-9-flash-lite" and [m for m, _ in seen].count("g-9-flash") == 3     # every key tried once on the best
+    _, again = _gen(p, lambda m, k: _ok())                  # parked: no wasted calls on the best, straight to lite
+    assert [m for m, _ in again] == ["g-9-flash-lite"]
+    p._quota_rest.clear()
+    _, back = _gen(p, lambda m, k: _ok())
+    assert [m for m, _ in back] == ["g-9-flash"] and p.last_model == "g-9-flash"

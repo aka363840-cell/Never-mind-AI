@@ -121,29 +121,53 @@ class GeminiProvider:
         order = self._order()
         if not order:                                   # every key is parked => don't even call Google
             raise AIQuotaExceeded(max(30, int(min(self._rest) - time.monotonic())))
-        quota: AIQuotaExceeded | None = None
-        last: Exception | None = None
-        for idx in order:
-            if time.monotonic() >= t_end:
-                last = last or AIUnavailable("time budget used up")
-                break
-            try:
-                text = await self._generate_one(body, self._keys[idx], t_end)
-            except AIQuotaExceeded as e:
-                self._rest[idx] = time.monotonic() + (1800 if e.retry_after >= 900 else max(e.retry_after, 60))
-                log.warning("Gemini key #%d/%d quota exhausted -> switching to the next key", idx + 1, len(self._keys))
-                quota = quota or e
-                continue
-            except AIError as e:
-                last = e
-                if getattr(e, "auth", False):            # invalid / blocked key: skip it for 10 min instead of retrying every message
+        state: dict = {"quota": None, "last": None, "tried": []}
+        text = await self._sweep(list(self._models), order, body, t_end, state)
+        if (text is None and state["quota"] is None and self._discover and not getattr(state["last"], "auth", False)
+                and t_end - time.monotonic() > 4):
+            extra = [m for m in await self._discovered(self._keys[order[0]]) if m not in state["tried"]]
+            if extra:
+                log.warning("Configured Gemini models failed; trying models found via models.list: %s", extra)
+                text = await self._sweep(extra, order, body, t_end, state)
+        if text is not None:
+            return text
+        if state["quota"] is not None:
+            raise state["quota"]
+        raise state["last"] or AIUnavailable("no key available")
+
+    async def _sweep(self, models: list[str], order: list[int], body: dict, t_end: float, state: dict) -> str | None:
+        """BEST model first on EVERY key (the keys take turns), only then the next model on every key, and so on.
+        A (key, model) that hit its limit is parked and skipped until its time is over (so the better model comes back by itself)."""
+        now = time.monotonic()
+        models = [m for m in models if self._model_rest.get(m, 0) <= now] or models
+        for model in models:
+            for idx in order:
+                now = time.monotonic()
+                if now >= t_end:
+                    state["last"] = state["last"] or AIUnavailable("time budget used up")
+                    return None
+                key = self._keys[idx]
+                if self._rest[idx] > now or self._quota_rest.get((key, model), 0) > now:
+                    continue
+                state["tried"].append(model)
+                text, err = await self._attempt(model, body, key, t_end)
+                if text is not None:
+                    self.last_model = model
+                    return text
+                state["last"] = err
+                if isinstance(err, AIQuotaExceeded):
+                    state["quota"] = state["quota"] or err
+                    self._quota_rest[(key, model)] = time.monotonic() + min(max(err.retry_after, 60), 1800)
+                    log.warning("Gemini key #%d/%d model %s quota used up -> next key", idx + 1, len(self._keys), model)
+                elif getattr(err, "auth", False):          # invalid / blocked key: skip it for 10 min
                     self._rest[idx] = time.monotonic() + 600
                     log.error("Gemini key #%d/%d rejected (invalid/blocked) -> parked 10 min", idx + 1, len(self._keys))
-                continue
-            return text
-        if quota is not None:
-            raise quota
-        raise last or AIUnavailable("no key available")
+                elif getattr(err, "missing", False):
+                    self._model_rest[model] = time.monotonic() + 6 * 3600
+                    break                                   # the model does not exist for us: no point on the other keys
+                elif self._model_rest.get(model, 0) > time.monotonic():
+                    break                                   # parked as too slow
+        return None
 
     def _order(self) -> list[int]:
         """Usable keys, round-robin starting after the one used last (spreads load + quota evenly)."""
