@@ -5,13 +5,10 @@ reasoning answer, so this module asks for up to SOLVE_MAX_TOKENS (default 6000) 
 Imports nothing from the game."""
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 
 log = logging.getLogger(__name__)
 URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -36,32 +33,8 @@ class SolveError(Exception):
     """A problem to show to the user as it is."""
 
 
-# ------------------------------------------------------------------ keys (SOLVE_GROQ_API_KEY, comma-separated) and usage stats
-# The per-key counters live in a small JSON file in the data volume, so they survive restarts.
-_path = Path(os.getenv("DATA_DIR", "/data")) / "solver_keys.json"
-_data: dict | None = None      # {"stats": {"<last 6 chars>": {...}}}
+# ------------------------------------------------------------------ keys: SOLVE_GROQ_API_KEY, comma-separated
 _rr = 0                        # round-robin start, so the load is spread over all keys
-
-
-def _load() -> dict:
-    global _data
-    if _data is None:
-        try:
-            _data = json.loads(_path.read_text("utf-8"))
-        except Exception:
-            _data = {}
-        _data.setdefault("stats", {})
-    return _data
-
-
-def _save() -> None:
-    try:
-        _path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(_load()), "utf-8")
-        tmp.replace(_path)
-    except OSError:
-        log.warning("could not save solver keys file %s", _path, exc_info=True)
 
 
 def env_keys() -> list[str]:
@@ -80,77 +53,25 @@ def tail(key: str) -> str:
     return "…" + key[-4:]
 
 
-def _day() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
-
-def _st(key: str) -> dict:
-    st = _load()["stats"].setdefault(key[-6:], {})
-    if st.get("day") != _day():
-        st.update(day=_day(), calls=0, ok=0, err=0, tokens=0)
-    for f in ("total_calls", "total_ok", "total_tokens"):
-        st.setdefault(f, 0)
-    return st
-
-
-def _record(key: str, ok: bool, tokens: int = 0, err: str = "", headers: dict | None = None) -> None:
-    st = _st(key)
-    st["calls"] += 1
-    st["total_calls"] += 1
-    if ok:
-        st["ok"] += 1
-        st["total_ok"] += 1
-        st["tokens"] += tokens
-        st["total_tokens"] += tokens
-    else:
-        st["err"] += 1
-        st["last_err"] = err[:120]
-    if headers:
-        st["limits"] = headers
-    st["last_used"] = int(time.time())
-    _save()
-
-
-def usage_text() -> str:
-    """Per-key usage for /aitest (UTC day), plus the totals since the key was first used."""
+async def self_test() -> str:
+    """One tiny request per solver key: does it work or not."""
     keys = all_keys()
     if not keys:
         return "🧮 /solve: no solver key set (SOLVE_GROQ_API_KEY)."
-    lines, tot_calls, tot_tok = [], 0, 0
-    for i, k in enumerate(keys, 1):
-        st = _st(k)
-        tot_calls += st["calls"]
-        tot_tok += st["tokens"]
-        lim = st.get("limits") or {}
-        left = f" · left today: {lim['rem_req']}/{lim['lim_req']} req" if lim.get("lim_req") else ""
-        err = f" · last error: {st['last_err']}" if st.get("last_err") else ""
-        lines.append(f"solver key {i} ({tail(k)}): {st['calls']} solves today ({st['ok']} ok, {st['err']} failed), {st['tokens']:,} tokens"
-                     f" · all time {st['total_calls']} solves, {st['total_tokens']:,} tokens{left}{err}")
-    return f"🧮 /solve: {len(keys)} key(s), {tot_calls} solves and {tot_tok:,} tokens used today (UTC)\n" + "\n".join(lines)
-
-
-async def self_test() -> str:
-    """One tiny request per solver key (also refreshes the 'left today' numbers). Does not count as a solve."""
-    keys = all_keys()
-    if not keys:
-        return usage_text()
     model = models()[-1] if models() else "openai/gpt-oss-20b"
     out = []
     for i, k in enumerate(keys, 1):
         try:
-            status, data, hdr = await _probe(k, model)
+            status, data, _ = await _probe(k, model)
         except Exception as e:  # noqa: BLE001
             out.append(f"solver key {i} ({tail(k)}): ❌ {type(e).__name__}")
             continue
         if status == 200:
-            if hdr:
-                _st(k)["limits"] = hdr
-                _save()
             out.append(f"solver key {i} ({tail(k)}): ✅ works (model: {model})")
         else:
             err = data.get("error") if isinstance(data, dict) else None
             out.append(f"solver key {i} ({tail(k)}): ❌ HTTP {status} {str((err or {}).get('message', '') if isinstance(err, dict) else err)[:80]}")
-    return "\n".join(out) + "\n\n" + usage_text()
+    return "\n".join(out)
 
 
 def configured() -> bool:
@@ -204,22 +125,10 @@ def _body(model: str, question: str) -> dict:
     return body
 
 
-_last_headers: dict = {}
-
-
-def _limits(h) -> dict:
-    try:
-        return {"lim_req": int(h.get("x-ratelimit-limit-requests", 0) or 0), "rem_req": int(h.get("x-ratelimit-remaining-requests", 0) or 0)}
-    except (ValueError, TypeError, AttributeError):
-        return {}
-
-
 async def _post(body: dict, key: str, timeout: float) -> tuple[int, dict]:
     import aiohttp
     async with aiohttp.ClientSession() as s:
         async with s.post(URL, json=body, headers={"Authorization": f"Bearer {key}"}, timeout=aiohttp.ClientTimeout(total=timeout)) as r:
-            _last_headers.clear()
-            _last_headers.update(_limits(r.headers))
             try:
                 return r.status, await r.json(content_type=None)
             except Exception:
@@ -237,7 +146,7 @@ async def _probe(key: str, model: str) -> tuple[int, dict, dict]:
                 data = await r.json(content_type=None)
             except Exception:
                 data = {}
-            return r.status, data, _limits(r.headers)
+            return r.status, data, {}
 
 
 async def solve(question: str) -> str:
@@ -257,7 +166,6 @@ async def solve(question: str) -> str:
             if left < 8:
                 break
             try:
-                _last_headers.clear()
                 status, data = await _post(_body(model, question), key, left)
             except Exception as e:                                          # network / timeout: next model
                 last = f"{type(e).__name__}"
@@ -270,18 +178,12 @@ async def solve(question: str) -> str:
                     text = ""
                 text = clean_math(text)
                 if text:
-                    try:
-                        tok = int((data.get("usage") or {}).get("total_tokens") or 0)
-                    except (ValueError, TypeError, AttributeError):
-                        tok = 0
-                    _record(key, True, tok, headers=dict(_last_headers))
                     return text
                 last = "empty"
                 continue
             err = data.get("error") if isinstance(data, dict) else None
             last = f"HTTP {status} {str((err or {}).get('message', '') if isinstance(err, dict) else err)[:120]}"
             log.warning("solve %s (%s): %s", model, tail(key), last)
-            _record(key, False, err=last, headers=dict(_last_headers))
             if status in (401, 403):
                 refused += 1
                 break                                                       # this key is bad: next key

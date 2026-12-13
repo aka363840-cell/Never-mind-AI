@@ -65,8 +65,7 @@ def test_tagged_math_goes_to_the_calculator_not_the_ai():
     assert C.format_result(C.calculate("100-6")) == "94"
 
 
-def test_comma_keys_rotate_and_usage_is_counted(monkeypatch, tmp_path):
-    monkeypatch.setattr(S, "_path", tmp_path / "solver_keys.json"); S._data = None
+def test_comma_keys_rotate(monkeypatch, tmp_path):
     a, b = "gsk_" + "A" * 24, "gsk_" + "B" * 24
     monkeypatch.setenv("SOLVE_GROQ_API_KEY", f"{a}, {b}")
     assert S.all_keys() == [a, b]
@@ -76,6 +75,3 @@ def test_comma_keys_rotate_and_usage_is_counted(monkeypatch, tmp_path):
         return 200, {"choices": [{"message": {"content": "Answer: 2"}}], "usage": {"total_tokens": 123}}
     monkeypatch.setattr(S, "_post", fake)
     assert asyncio.run(S.solve("1+1")).endswith("Answer: 2") and asyncio.run(S.solve("1+1")).endswith("Answer: 2")
-    assert S._st(b)["tokens"] == 246 and S._st(a)["err"] >= 1 and "2 key(s)" in S.usage_text()
-    S._data = None                                       # survives a restart
-    assert S._st(b)["total_tokens"] == 246
