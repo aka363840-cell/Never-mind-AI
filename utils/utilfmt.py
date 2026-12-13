@@ -125,9 +125,13 @@ def parse_horoscope(d) -> str | None:
     return _ok(t) if len(t) >= 30 else None
 
 
+_RISKY = re.compile(r"\b(gender|boy|girl|boyfriend|girlfriend|opposite sex|clothes|clothing|underwear|bra|panties|shirt off|strip\w*|undress\w*|kiss\w*|lick\w*|make ?out|twerk\w*|lap|body|bodies|breast\w*|butt|booty|hot|sexy|alcohol|beer|vodka|wine|shots?|smok\w*|cigarette\w*|vape\w*|weed|drug\w*|hook ?up|dating|date|ex|crush|virgin\w*|pregnan\w*|religion|politic\w*|suicid\w*|die|death)\b", re.I)
+
+
 def parse_truth_dare(d) -> str | None:
+    """Truth/dare for a group of all ages: the usual filter plus anything about gender, clothes, body, kissing, drinking, dating, religion..."""
     t = _clean(d.get("question") if isinstance(d, dict) else "", 300)
-    return _ok(t) if len(t) >= 10 else None
+    return _ok(t) if len(t) >= 10 and not _RISKY.search(t) else None
 
 
 def parse_joke(d) -> str | None:

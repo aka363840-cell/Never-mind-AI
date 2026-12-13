@@ -91,3 +91,11 @@ def test_live_text_filter_and_joke_shapes():
     assert F.parse_joke({"type": "twopart", "setup": "Why did the cow?", "delivery": "To get to the udder side."}) == "Why did the cow?\n\nTo get to the udder side."
     assert F.parse_joke({"error": True, "type": "single", "joke": "x" * 20}) is None
     assert F.parse_horoscope_alt({"horoscope": "You will have a calm and steady day with good news in the evening."})
+
+
+def test_truth_dare_extra_strict():
+    for bad in ("Wear a clothing item often associated with a different gender tomorrow", "Kiss the person on your left", "Show your last text to your crush",
+                "Take a shot of something strong"):
+        assert F.parse_truth_dare({"question": bad}) is None, bad
+    assert F.parse_truth_dare({"question": "Do your best impression of a famous singer."})
+    assert F.parse_truth_dare({"question": "What is the silliest thing you did as a child?"})
