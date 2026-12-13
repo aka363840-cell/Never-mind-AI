@@ -107,4 +107,4 @@ def test_horoscope_new_api_shape_and_riddle_flow_source():
     import os
     src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "handlers", "arcade.py"), encoding="utf-8").read()
     assert '_riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)' in src          # no button on the riddle itself, it counts down
-    assert 'reply_markup=_AGAIN)         # ONE answer message' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src
+    assert '<i>Solved by {who}</i>", reply_markup=_AGAIN)' in src and "_reveal_later" in src and "RIDDLE_SECONDS = 30" in src
