@@ -1,5 +1,6 @@
 """/q quote card (Pillow only) and the /kang video helper."""
 import asyncio
+import os
 import io
 import shutil
 
@@ -70,3 +71,16 @@ def test_fancy_names_keep_their_letters():
     assert st.clean("ꌗꀤ꒓") != ""                                         # rare scripts fall back to Unifont instead of vanishing
     assert q._tokens("Ren 🦋", [])[-1][0] == "e"
     q.render([{"uid": 1, "name": "𝓢𝓮𝓻𝓮𝓷 ✦ 🦋 अगस्त्य ♡", "text": "hi"}])
+
+
+def test_deleted_messages_are_detected_from_the_telegram_error():
+    import re as _re
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "handlers", "quote.py"), encoding="utf-8").read()
+    ns: dict = {}
+    start = src.index("_GONE = ("); end = src.index("async def _exists(")
+    exec(src[start:end], ns)
+    gone = ns["is_gone"]
+    assert gone("Telegram server says - Bad Request: message to react not found")
+    assert gone("Bad Request: MESSAGE_ID_INVALID")
+    assert not gone("Bad Request: REACTION_INVALID") and not gone("Forbidden: bot was kicked") and not gone("")
+    assert "_live_after(bot, m.chat.id, src.message_id, m.message_id, n - 1)" in src

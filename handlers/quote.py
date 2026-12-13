@@ -190,6 +190,44 @@ class QuoteBufferMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
+_GONE = ("message to react not found", "message_id_invalid", "message to edit not found", "message not found", "message to be replied not found")
+
+
+def is_gone(error_text: str) -> bool:
+    """True when a Telegram error says the message no longer exists (deleted)."""
+    t = (error_text or "").lower()
+    return any(g in t or g.replace("_", " ") in t for g in _GONE)
+
+
+async def _exists(bot: Bot, chat_id: int, mid: int) -> bool:
+    """Telegram never tells a bot about deleted messages, so ask: clearing OUR reaction on the message is invisible and harmless,
+    and fails with 'message not found' only when the message was deleted. Any other problem (reactions off, no rights) = assume it exists."""
+    try:
+        await bot.set_message_reaction(chat_id=chat_id, message_id=mid, reaction=[])
+        return True
+    except Exception as e:  # noqa: BLE001
+        return not is_gone(str(e))
+
+
+async def _live_after(bot: Bot, chat_id: int, src_id: int, skip_id: int, need: int) -> list[dict]:
+    """The next `need` messages after the quoted one that STILL exist; deleted ones are dropped from the memory too."""
+    buf = _buf.get(chat_id)
+    if not buf or need <= 0:
+        return []
+    out: list[dict] = []
+    for r in sorted((x for x in buf if x["id"] > src_id and x["id"] != skip_id), key=lambda x: x["id"])[: need + 25]:
+        if len(out) >= need:
+            break
+        if await _exists(bot, chat_id, r["id"]):
+            out.append(r)
+        else:
+            try:
+                buf.remove(r)
+            except ValueError:
+                pass
+    return out
+
+
 def _find(chat_id: int, mid: int) -> dict | None:
     for r in reversed(_buf.get(chat_id, ())):
         if r["id"] == mid:
@@ -321,8 +359,7 @@ async def quote_cmd(m: Message, command: CommandObject, bot: Bot):
         rec["reply"] = seen["reply"]                                   # Telegram does not send a message's own reply: use the one we saw
     recs = [rec]
     if n > 1 and m.chat.type in ("group", "supergroup"):
-        later = sorted((x for x in _buf.get(m.chat.id, ()) if x["id"] > src.message_id and x["id"] != m.message_id), key=lambda x: x["id"])
-        recs += later[: n - 1]
+        recs += await _live_after(bot, m.chat.id, src.message_id, m.message_id, n - 1)      # deleted messages are skipped
 
     ids = [e[3] for r in recs for e in r.get("ents") or () if e[0] == "custom_emoji" and e[3]]
     emoji = await _custom_emoji(bot, ids)
