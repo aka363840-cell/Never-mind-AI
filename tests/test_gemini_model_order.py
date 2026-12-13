@@ -65,3 +65,23 @@ def test_when_every_model_is_parked_they_are_still_tried():
     p = _provider()
     p._model_rest = {m: time.monotonic() + 999 for m in p._models}
     assert _call(p, lambda m: _ok()) == ["gemini-9-flash"]
+
+
+def test_openai_compatible_providers_keep_the_configured_model_order():
+    _provider()                                              # makes sure the aiohttp stub is in place
+    from ai.base import AIQuotaExceeded
+    from ai.openai_compat import OpenAICompatProvider
+    p = OpenAICompatProvider("groq", "http://x", ["k1"], ["qwen/a", "openai/b"], 100, 5, 30)
+    state = {"qwen_ok": False, "seen": []}
+
+    async def call(model, idx, msgs, temperature, json_mode, t_end):
+        state["seen"].append(model)
+        if model == "qwen/a" and not state["qwen_ok"]:
+            raise AIQuotaExceeded(60)
+        return "hi"
+    p._call = call
+    asyncio.run(p.generate("s", []))
+    assert state["seen"] == ["qwen/a", "openai/b"] and p._models == ["qwen/a", "openai/b"]      # not reordered
+    p._pair_rest.clear(); state["qwen_ok"] = True; state["seen"].clear()
+    asyncio.run(p.generate("s", []))
+    assert state["seen"] == ["qwen/a"]                       # the first model answers again once its limit is over

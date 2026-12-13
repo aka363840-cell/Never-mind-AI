@@ -103,10 +103,7 @@ class OpenAICompatProvider:
                         log.warning("%s model %s not usable (%s) -> parked 10 min", self.name, model, e)
                         break                                  # no point trying this model with the other keys
                     continue
-                if self._models[0] != model and model in self._models:   # remember the first working model
-                    self._models.remove(model)
-                    self._models.insert(0, model)
-                return text
+                return text                                    # the configured order stays: a model that hit its limit is only parked (above), never demoted for good
         if quota is not None:
             raise quota
         if tried == 0:
