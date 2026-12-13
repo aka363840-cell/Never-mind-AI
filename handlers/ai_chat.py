@@ -469,6 +469,8 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
             await m.reply("💬 AI chat works only in <b>groups</b>. Add me to your group, then tag me, reply to me or say my name!\n"
                           "All game commands work here too. 🦋")
         return
+    if await kv.get(f"rdc:{m.chat.id}") is not None:    # a riddle is counting down in this chat: the AI stays quiet until the answer is shown
+        return
     if name_written(m):                             # only when the user actually writes her name (not reply/@mention)
         await react_random(m)
     if not text:

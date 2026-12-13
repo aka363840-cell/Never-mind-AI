@@ -629,7 +629,7 @@ async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
     if idx is None:
         idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
     sent = await _say(msg, _riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)      # no button here: the answer comes as its own message below, with "Another riddle"
-    await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", 600)       # the chat's open riddle (10 min): a plain message with the right answer solves it
+    await kv.put(f"rdc:{sent.chat.id}", f"{idx}:{sent.message_id}", RIDDLE_SECONDS + 15)       # the chat's open riddle (only while the timer runs): a plain message with the right answer solves it
     t = asyncio.create_task(_reveal_later(sent.bot, sent.chat.id, sent.message_id, idx))
     _TASKS.add(t)
     t.add_done_callback(_TASKS.discard)
@@ -658,9 +658,7 @@ async def riddle_run(m: Message) -> bool:
         await safe_edit_msg(m.bot, m.chat.id, mid, _riddle_text(idx, f"✅ <b>Solved by {who}</b>"))           # the timer stops
         await m.reply(f"✅ <b>Right!</b> {who} got it - {esc(a)}", reply_markup=_AGAIN)         # ONE answer message with the "Another riddle" button
         return True
-    if direct:                                            # only a reply to the riddle is marked wrong; ordinary chat is never touched
-        await m.reply("❌ <b>Wrong</b> - try again!")
-    return False                                          # still normal chat for everybody else
+    return False                                          # a wrong answer gets no reply: the answer is shown when the timer ends                                          # still normal chat for everybody else
 
 
 async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
