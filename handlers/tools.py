@@ -1,4 +1,4 @@
-"""🧰 Tools: /meaning <word> · /convert <amount> <from> <to> · /font <text> · /stext <text>."""
+"""🧰 Tools: dictionary, currency, weather, wiki, reader, QR, fonts and stickers."""
 from __future__ import annotations
 
 import asyncio
@@ -94,6 +94,95 @@ async def convert_cmd(m: Message, command: CommandObject):
     if r is None:
         return await m.reply(f"❌ I don't know the currency <b>{a}</b> or <b>{b}</b>. Use 3-letter codes like USD, INR, EUR.")
     await m.reply(T.convert_text(amount, a, b, r))
+
+
+# ------------------------------------------------------------------ zero-key web tools
+@router.message(Command("weather", "forecast"))
+async def weather_cmd(m: Message, command: CommandObject):
+    city = (command.args or "").strip()
+    if not city:
+        return await m.reply("🌦 <b>Weather</b>\nSend a city name:\n<code>/weather Mumbai</code>")
+    if len(city) > 100:
+        return await m.reply("❌ That city name is too long. Try a shorter one.")
+    try:
+        d = await webtools.weather(city)
+    except Exception:
+        log.exception("weather lookup failed")
+        return await m.reply("⚠️ The weather service isn't reachable right now. Try again in a minute.")
+    if not d:
+        return await m.reply(f"🤷 I couldn't find <b>{html.escape(city[:100])}</b>. Check the spelling or try a nearby city.")
+    await m.reply(T.weather_text(d), disable_web_page_preview=True)
+
+
+@router.message(Command("wiki", "wikipedia"))
+async def wiki_cmd(m: Message, command: CommandObject):
+    topic = (command.args or "").strip()
+    if not topic:
+        return await m.reply("📚 <b>Wikipedia</b>\nSend a topic:\n<code>/wiki Albert Einstein</code>")
+    if len(topic) > 200:
+        return await m.reply("❌ That topic is too long. Try a shorter one.")
+    try:
+        d = await webtools.wiki(topic)
+    except Exception:
+        log.exception("wiki lookup failed")
+        return await m.reply("⚠️ Wikipedia isn't reachable right now. Try again in a minute.")
+    text = T.wiki_text(d) if d else None
+    if not text:
+        return await m.reply(f"🤷 I couldn't find a Wikipedia page for <b>{html.escape(topic[:200])}</b>. Check the spelling or try another name.")
+    await m.reply(text, disable_web_page_preview=True)
+
+
+@router.message(Command("read", "reader"))
+async def read_cmd(m: Message, command: CommandObject):
+    url = (command.args or "").strip()
+    if not url:
+        return await m.reply("📄 <b>Read a page</b>\nSend a full link:\n<code>/read https://example.com/article</code>")
+    if not T.valid_http_url(url):
+        return await m.reply("❌ Send a full http:// or https:// link (up to 2000 characters).")
+    try:
+        wait = await m.reply("⏳ Reading that page…")
+    except Exception:
+        return
+    try:
+        full = await webtools.read(url)
+    except Exception:
+        log.exception("read failed")
+        full = None
+    if not full:
+        try:
+            await wait.edit_text("❌ I couldn't read that page. It may be private, blocked, or the reader is busy right now.")
+        except Exception:
+            pass
+        return
+    limit = 40000
+    truncated = len(full) > limit
+    parts = T.chunks(full[:limit], 4000)
+    try:
+        await wait.delete()
+    except Exception:
+        pass
+    for i, part in enumerate(parts, 1):
+        prefix = f"Part {i}/{len(parts)}\n\n" if len(parts) > 1 else ""
+        await m.reply(prefix + part, parse_mode=None, disable_web_page_preview=True)
+    if truncated:
+        await m.reply("… (truncated at 40,000 characters)")
+
+
+@router.message(Command("qr", "qrcode"))
+async def qr_cmd(m: Message, command: CommandObject):
+    text = (command.args or "").strip()
+    if not text:
+        return await m.reply("🔳 <b>QR code</b>\nSend the text or link:\n<code>/qr https://example.com</code>")
+    if len(text) > 1200:
+        return await m.reply("❌ That text is too long for a QR code. Keep it under 1200 characters.")
+    try:
+        png = await webtools.qr_png(text)
+    except Exception:
+        log.exception("qr generation failed")
+        return await m.reply("⚠️ The QR service isn't reachable right now. Try again in a minute.")
+    if not png:
+        return await m.reply("❌ I couldn't make that QR code. Try a shorter text.")
+    await m.reply_photo(BufferedInputFile(png, "qr.png"), caption="🔳 QR code")
 
 
 # ------------------------------------------------------------------ /font

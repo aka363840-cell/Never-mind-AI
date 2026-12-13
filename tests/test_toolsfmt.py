@@ -42,3 +42,40 @@ def test_wiktionary_answer_is_formatted_like_the_dictionary_one():
     t = T.meaning_text("run", e)
     assert "To move fast &amp; far" in t and "verb" in t and "I run daily" in t
     assert webtools._wiktionary_to_entries("x", {"title": "Not found."}) is None
+
+
+def test_zero_key_tool_urls_are_encoded():
+    assert T.weather_geocode_url("New York").endswith("name=New%20York&count=1")
+    assert T.weather_url(19.07, 72.87).endswith("latitude=19.07&longitude=72.87&current_weather=true")
+    assert T.wiki_url("Ada Lovelace").endswith("/Ada_Lovelace")
+    assert T.wiki_url("C++").endswith("/C%2B%2B")
+    assert T.qr_url("a b&c").endswith("data=a%20b%26c")
+    assert T.jina_url("https://example.com/a b") == "https://r.jina.ai/https://example.com/a%20b"
+
+
+def test_weather_text_has_temperature_and_wind():
+    t = T.weather_text({"name": "Mumbai", "admin": "Maharashtra", "country": "India", "temperature": 28.4, "windspeed": 12.3, "weathercode": 2})
+    assert "Mumbai" in t and "28.4" in t and "12.3" in t and "Partly cloudy" in t and "Wind" in t
+
+
+def test_wiki_text_has_extract_and_source_link():
+    t = T.wiki_text({"title": "Ada Lovelace", "extract": "Mathematician.", "content_urls": {"desktop": {"page": "https://en.wikipedia.org/wiki/Ada_Lovelace"}}})
+    assert "Ada Lovelace" in t and "Mathematician." in t and "wikipedia.org" in t
+    assert T.wiki_text({"title": "x"}) is None and T.wiki_text(None) is None
+
+
+def test_read_text_cleanup_and_chunks():
+    assert T.clean_reader_text("Title: X\nURL Source: y\n\nMarkdown Content:\nHello") == "Hello"
+    text = "a" * 9000
+    parts = T.chunks(text, 4000)
+    assert [len(p) for p in parts] == [4000, 4000, 1000]
+    assert "".join(parts) == text
+    assert T.chunks("", 4000) == []
+
+
+def test_valid_http_url():
+    assert T.valid_http_url("https://example.com/a?b=1")
+    assert T.valid_http_url("http://example.com")
+    assert not T.valid_http_url("example.com")
+    assert not T.valid_http_url("ftp://example.com")
+    assert not T.valid_http_url("https://example.com/a b")

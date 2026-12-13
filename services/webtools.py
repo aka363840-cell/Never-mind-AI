@@ -1,4 +1,4 @@
-"""Tiny web lookups for /meaning (dictionaryapi.dev) and /convert (open.er-api.com). Both free, no key."""
+"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read and /qr."""
 from __future__ import annotations
 
 import logging
@@ -6,6 +6,8 @@ import time
 from urllib.parse import quote
 
 import aiohttp
+
+from utils import toolsfmt as T
 
 log = logging.getLogger(__name__)
 _TIMEOUT = aiohttp.ClientTimeout(total=10)
@@ -21,6 +23,18 @@ async def _get_json(url: str):
             if r.status != 200:
                 log.info("GET %s -> HTTP %s", url.split("?")[0], r.status)
                 return None
+            return await r.json(content_type=None)
+
+
+async def _get_json_checked(url: str):
+    """Like _get_json, but 404 -> None (not found) and any other HTTP error raises (service problem)."""
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+        async with s.get(url) as r:
+            if r.status == 404:
+                return None
+            if r.status != 200:
+                log.info("GET %s -> HTTP %s", url.split("?")[0], r.status)
+                raise RuntimeError(f"HTTP {r.status}")
             return await r.json(content_type=None)
 
 
@@ -96,3 +110,65 @@ async def translate(text: str, to: str) -> tuple[str, str] | None:
         return None
     out = "".join(seg[0] for seg in d[0] if seg and seg[0])
     return (out, str(d[2]) if len(d) > 2 and d[2] else "auto") if out else None
+
+
+# ------------------------------------------------------------------ zero-key utilities
+_READ_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; article reader)", "Accept": "text/plain"}
+_IMAGE_HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; QR generator)"}
+
+
+async def weather(city: str):
+    """Open-Meteo geocoding + current weather. None = city not found / no current weather; network errors raise."""
+    g = await _get_json_checked(T.weather_geocode_url(city))
+    results = g.get("results") if isinstance(g, dict) else None
+    if not results:
+        return None
+    r = results[0]
+    lat, lon = r.get("latitude"), r.get("longitude")
+    if lat is None or lon is None:
+        return None
+    w = await _get_json_checked(T.weather_url(lat, lon))
+    cw = w.get("current_weather") if isinstance(w, dict) else None
+    if not isinstance(cw, dict):
+        return None
+    return {
+        "name": r.get("name") or (city or "").strip(),
+        "admin": r.get("admin1") or "",
+        "country": r.get("country") or "",
+        "temperature": cw.get("temperature"),
+        "windspeed": cw.get("windspeed"),
+        "weathercode": cw.get("weathercode"),
+        "time": cw.get("time"),
+    }
+
+
+async def wiki(topic: str):
+    """Wikipedia REST summary JSON. None = not found / unreachable response; network errors raise."""
+    return await _get_json_checked(T.wiki_url(topic))
+
+
+async def read(url: str) -> str | None:
+    """Clean article text through r.jina.ai. None = reader refused / returned nothing."""
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), headers=_READ_HEADERS) as s:
+        async with s.get(T.jina_url(url)) as r:
+            if r.status != 200:
+                log.info("reader -> HTTP %s", r.status)
+                return None
+            text = await r.text()
+    return T.clean_reader_text(text) or None
+
+
+async def qr_png(text: str) -> bytes | None:
+    """300x300 QR PNG from api.qrserver.com. None = service error / invalid image."""
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_IMAGE_HEADERS) as s:
+        async with s.get(T.qr_url(text)) as r:
+            if r.status != 200:
+                log.info("QR -> HTTP %s", r.status)
+                return None
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            data = await r.read()
+    if not data or len(data) > 5_000_000 or (ctype and not ctype.startswith("image/")):
+        return None
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    return data

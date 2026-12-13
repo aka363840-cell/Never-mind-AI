@@ -600,6 +600,11 @@ def group_tools() -> tuple[str, InlineKeyboardMarkup]:
             "/report <i>[reason]</i> — reply to a message to report it to the admins · or reply with <code>@admin</code>\n"
             "/font <i>text</i> — turn plain text into stylish fonts\n"
             "/stext <i>text [black|white] [top|middle|bottom]</i> — reply to a sticker to write text on it (default: black, top)\n"
+            "🧰 <b>Free web tools</b> (no API key)\n"
+            "/weather <i>city</i> — current temperature &amp; wind speed\n"
+            "/wiki <i>topic</i> — Wikipedia summary\n"
+            "/read <i>url</i> — clean article text (split into parts if long)\n"
+            "/qr <i>text or link</i> — QR code image\n"
             "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n\n"
             "🛡 Admins: moderation commands are under the <b>Moderation</b> button.\n🕹 Games: the <b>Games</b> button · /games"), kb([[B(text="👋 Welcome & Leave on/off", callback_data="wl:page")], back()])
 
