@@ -82,9 +82,15 @@ async def solve_cmd(m: Message, command: CommandObject):
 
 @router.message(Command("convert", "currency"))
 async def convert_cmd(m: Message, command: CommandObject):
+    from utils import units
+    u = units.parse(command.args or "")
+    if u and units.find_unit(u[1]) and units.find_unit(u[2]):          # units first: /convert 10 km mi, /convert 100 f c
+        r = units.text(*u)
+        return await m.reply(r or "❌ Those two units measure different things (for example km and kg).")
     p = T.parse_convert(command.args or "")
     if not p:
-        return await m.reply("💱 <b>Currency converter</b>\n<code>/convert 1 USD INR</code>\nOutput: <i>1.0 USD = 83.2 INR</i>")
+        return await m.reply("💱 <b>Converter</b> - money and units\n<code>/convert 1 USD INR</code>\n<code>/convert 10 km mi</code> · <code>/convert 100 f c</code> · <code>/convert 5 kg lb</code>\n"
+                             "Units: length, weight, volume, area, speed, data (KB/MB/GB), time, temperature.")
     amount, a, b = p
     try:
         r = await webtools.rate(a, b)

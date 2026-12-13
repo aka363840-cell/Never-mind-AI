@@ -546,3 +546,21 @@ async def earthquakes():
         items.append({"mag": p.get("mag"), "place": p.get("place"), "time": stamp, "url": p.get("url"), "_ms": ms})
     items.sort(key=lambda x: x.get("_ms") or 0, reverse=True)
     return {"count": len(features), "quakes": items[:5]}
+
+
+# ---------------------------------------------------------------- /uv /forecast /news (Open-Meteo + Google News RSS: free, no key)
+async def geocode(city: str) -> dict | None:
+    d = await _get_json("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=" + quote(city.strip()[:60]))
+    res = (d or {}).get("results") or []
+    return res[0] if res else None
+
+
+async def weather_daily(lat: float, lon: float, fields: str, days: int) -> dict | None:
+    return await _get_json(f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily={fields}&timezone=auto&forecast_days={days}")
+
+
+async def news_rss(topic: str) -> bytes | None:
+    url = "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + quote(topic.strip()[:80])
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (EllaBot)"}) as s:
+        async with s.get(url) as r:
+            return await r.content.read(2_000_001) if r.status == 200 else None

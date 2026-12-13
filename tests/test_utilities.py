@@ -1,0 +1,64 @@
+"""/convert units, Code 128 barcode, /uv /forecast /news formatting, /pdf /resize helpers (no network)."""
+import io
+import sys
+import types
+
+from PIL import Image
+
+from utils import barcode128 as B, units as U, utilfmt as F
+
+
+def test_units():
+    assert U.text(*U.parse("10 km to mi")) == "📏 <b>10 km = 6.2137 mi</b>"
+    assert "37.7778 °C" in U.text(*U.parse("100 f c"))
+    assert "86 °F" in U.text(*U.parse("30 c to f"))
+    assert "1,024 MB" in U.text(*U.parse("1 gb mb"))
+    assert "43,560 ft²" in U.text(*U.parse("1 acre sqft"))
+    assert U.text(10, "km", "kg") is None                  # different kinds
+    assert U.find_unit("usd") is None and U.find_unit("inr") is None     # money stays with the currency converter
+    assert U.parse("1 usd inr") == (1.0, "usd", "inr")
+
+
+def test_code128():
+    P = B.PATTERNS
+    assert len(P) == 107 and len(set(P)) == 107 and all(sum(map(int, p)) == 11 for p in P[:106])
+    assert B.encode("PJJ123C")[-2] == 879 % 103
+    assert B.encode("12345")[:5] == [105, 12, 34, 100, 21]
+    for bad in ("", "é", "x" * 61):
+        try:
+            B.encode(bad)
+            assert False
+        except ValueError:
+            pass
+    im = Image.open(io.BytesIO(B.render("HELLO123")))
+    assert im.format == "PNG" and im.size[0] > 200
+
+
+def test_weather_and_news_text():
+    assert "UV index - Mumbai" in F.uv_text("Mumbai", {"daily": {"uv_index_max": [6.1]}}) and "High" in F.uv_text("x", {"daily": {"uv_index_max": [6.1]}})
+    assert F.uv_text("x", {}) is None
+    d = {"daily": {"time": ["2026-12-14"], "weather_code": [3], "temperature_2m_max": [31.2], "temperature_2m_min": [22.1],
+                   "precipitation_probability_max": [10], "precipitation_sum": [0.0], "wind_speed_10m_max": [14.5]}}
+    t = F.forecast_text("Mumbai", d)
+    assert "Mon 14 Dec" in t and "22° - 31°C" in t and "10%" in t
+    rss = b"<rss><channel><item><title>A &amp; B</title><link>https://x.test/1</link></item><item><title>bad</title><link>javascript:1</link></item></channel></rss>"
+    items = F.parse_rss(rss)
+    assert items == [("A & B", "https://x.test/1")]
+    assert "A &amp; B" in F.news_text("cricket", items)
+    assert F.parse_rss(b"not xml") == [] and F.news_text("x", []) is None
+
+
+def test_pdf_and_resize_helpers():
+    for name in ("aiogram", "aiogram.filters", "aiogram.types", "services", "services.webtools", "services.kv"):
+        pass
+    try:
+        from handlers import utilities as H
+    except Exception:                                    # aiogram is not installed in the sandbox
+        import pytest
+        pytest.skip("aiogram missing")
+    buf = io.BytesIO()
+    Image.new("RGBA", (300, 200), (255, 0, 0, 128)).save(buf, "PNG")
+    pdf = H._to_pdf([buf.getvalue(), buf.getvalue()])
+    assert pdf.startswith(b"%PDF") and pdf.count(b"/Type /Page") >= 2
+    out, old, new = H._shrink(buf.getvalue(), 100)
+    assert old == (300, 200) and new == (100, 67) and out[:2] == b"\xff\xd8"

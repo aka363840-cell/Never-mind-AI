@@ -1,0 +1,94 @@
+"""Pure formatting for /uv /forecast /news (no network, no Telegram)."""
+from __future__ import annotations
+
+import html
+import re
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from urllib.parse import urlparse
+
+_WMO = {0: "☀️ Clear", 1: "🌤 Mostly clear", 2: "⛅ Partly cloudy", 3: "☁️ Overcast", 45: "🌫 Fog", 48: "🌫 Fog", 51: "🌦 Light drizzle", 53: "🌦 Drizzle", 55: "🌧 Heavy drizzle",
+        56: "🌧 Freezing drizzle", 57: "🌧 Freezing drizzle", 61: "🌦 Light rain", 63: "🌧 Rain", 65: "🌧 Heavy rain", 66: "🌧 Freezing rain", 67: "🌧 Freezing rain",
+        71: "🌨 Light snow", 73: "🌨 Snow", 75: "❄️ Heavy snow", 77: "❄️ Snow grains", 80: "🌦 Showers", 81: "🌧 Showers", 82: "⛈ Violent showers",
+        85: "🌨 Snow showers", 86: "❄️ Snow showers", 95: "⛈ Thunderstorm", 96: "⛈ Thunderstorm + hail", 99: "⛈ Thunderstorm + hail"}
+
+
+def place_name(g: dict) -> str:
+    return ", ".join(x for x in dict.fromkeys(str(g.get(k)) for k in ("name", "admin1", "country") if g.get(k)))
+
+
+def uv_level(v: float) -> tuple[str, str]:
+    if v < 3:
+        return "🟢 Low", "No protection needed."
+    if v < 6:
+        return "🟡 Moderate", "Sunscreen and a cap if you stay out long."
+    if v < 8:
+        return "🟠 High", "Sunscreen SPF 30+, sunglasses, shade at noon."
+    if v < 11:
+        return "🔴 Very high", "Avoid the sun 11am-3pm, SPF 50+, cover up."
+    return "🟣 Extreme", "Stay indoors at midday. Unprotected skin burns in minutes."
+
+
+def uv_text(place: str, data: dict) -> str | None:
+    d = (data or {}).get("daily") or {}
+    vals = d.get("uv_index_max") or []
+    if not vals or vals[0] is None:
+        return None
+    v = float(vals[0])
+    lvl, tip = uv_level(v)
+    return f"🕶 <b>UV index - {html.escape(place)}</b>\nToday's peak: <b>{v:.1f}</b> {lvl}\n{tip}"
+
+
+def _day(s: str) -> str:
+    try:
+        return datetime.strptime(s, "%Y-%m-%d").strftime("%a %d %b")
+    except ValueError:
+        return s
+
+
+def _n(x, nd=0, unit=""):
+    return "-" if x is None else f"{x:.{nd}f}{unit}"
+
+
+def forecast_text(place: str, data: dict) -> str | None:
+    d = (data or {}).get("daily") or {}
+    days = d.get("time") or []
+    if not days:
+        return None
+    g = lambda k, i: (d.get(k) or [None] * len(days))[i]          # noqa: E731
+    out = [f"🌦 <b>7-day forecast - {html.escape(place)}</b>"]
+    for i, day in enumerate(days[:7]):
+        wc = g("weather_code", i)
+        out.append(f"\n<b>{_day(day)}</b> {_WMO.get(int(wc), '🌡') if wc is not None else ''}\n"
+                   f"🌡 {_n(g('temperature_2m_min', i))}° - {_n(g('temperature_2m_max', i))}°C · "
+                   f"🌧 {_n(g('precipitation_probability_max', i), 0, '%')} ({_n(g('precipitation_sum', i), 1, ' mm')}) · "
+                   f"💨 {_n(g('wind_speed_10m_max', i), 0, ' km/h')}")
+    return "\n".join(out)
+
+
+def parse_rss(xml_bytes: bytes, limit: int = 8) -> list[tuple[str, str]]:
+    """RSS 2.0 -> [(title, link)] (http/https links only)."""
+    if len(xml_bytes) > 2_000_000:
+        return []
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError:
+        return []
+    out = []
+    for it in root.iter("item"):
+        t = re.sub(r"\s+", " ", (it.findtext("title") or "")).strip()
+        l = (it.findtext("link") or "").strip()
+        if t and urlparse(l).scheme in ("http", "https"):
+            out.append((t, l))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def news_text(topic: str, items: list[tuple[str, str]]) -> str | None:
+    if not items:
+        return None
+    lines = [f"📰 <b>News - {html.escape(topic[:40])}</b>\n"]
+    for t, l in items:
+        lines.append(f"• <a href=\"{html.escape(l, quote=True)}\">{html.escape(t[:160])}</a>")
+    return "\n".join(lines)
