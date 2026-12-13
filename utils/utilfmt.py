@@ -99,9 +99,17 @@ def _clean(s, limit: int) -> str:
     return re.sub(r"\s+", " ", html.unescape(str(s or ""))).strip()[:limit]
 
 
+_BAD = re.compile(r"\b(fuck\w*|shit\w*|bastard\w*|bitch\w*|asshole\w*|dick\w*|cock\w*|pussy|slut\w*|whore\w*|cunt\w*|nude|naked|sex\w*|porn\w*|rape\w*|nigg\w*|fag\w*|damn\w*|crap|piss\w*|drunk|kill yourself)\b", re.I)
+
+
+def _ok(t: str) -> str | None:
+    """Live text from the web goes into group chats: drop anything rude or adult (the bot then uses its own lines)."""
+    return None if not t or _BAD.search(t) else t
+
+
 def parse_fact(d) -> str | None:
     t = _clean(d.get("text") if isinstance(d, dict) else "", 400)
-    return t if len(t) >= 15 else None
+    return _ok(t) if len(t) >= 15 else None
 
 
 def parse_riddle(d) -> tuple[str, str] | None:
@@ -109,26 +117,34 @@ def parse_riddle(d) -> tuple[str, str] | None:
     if not isinstance(d, dict):
         return None
     q, a = _clean(d.get("riddle"), 400), _clean(d.get("answer"), 80)
-    return (q, a) if len(q) >= 15 and 0 < len(a) <= 40 and "?" in q + "?" else None
+    return (q, a) if len(q) >= 15 and 0 < len(a) <= 40 and _ok(q) and _ok(a) else None
 
 
 def parse_horoscope(d) -> str | None:
     t = _clean(((d or {}).get("data") or {}).get("horoscope_data") if isinstance(d, dict) and isinstance(d.get("data"), dict) else "", 700)
-    return t if len(t) >= 30 else None
+    return _ok(t) if len(t) >= 30 else None
 
 
 def parse_truth_dare(d) -> str | None:
     t = _clean(d.get("question") if isinstance(d, dict) else "", 300)
-    return t if len(t) >= 10 else None
+    return _ok(t) if len(t) >= 10 else None
 
 
 def parse_joke(d) -> str | None:
     if not isinstance(d, dict):
         return None
-    s, p = _clean(d.get("setup"), 300), _clean(d.get("punchline"), 300)
-    return f"{s}\n\n{p}" if len(s) >= 8 and len(p) >= 2 else None
+    if d.get("error") or d.get("type") == "single":
+        t = _clean(d.get("joke"), 500)
+        return _ok(t) if len(t) >= 10 and not d.get("error") else None
+    s, p = _clean(d.get("setup") or d.get("setup"), 300), _clean(d.get("punchline") or d.get("delivery"), 300)
+    return _ok(f"{s}\n\n{p}") if len(s) >= 8 and len(p) >= 2 else None
 
 
 def parse_advice(d) -> str | None:
     t = _clean(((d or {}).get("slip") or {}).get("advice") if isinstance(d, dict) and isinstance(d.get("slip"), dict) else "", 300)
-    return t if len(t) >= 10 else None
+    return _ok(t) if len(t) >= 10 else None
+
+
+def parse_horoscope_alt(d) -> str | None:
+    t = _clean(d.get("horoscope") if isinstance(d, dict) else "", 700)
+    return _ok(t) if len(t) >= 30 else None

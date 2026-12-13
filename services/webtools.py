@@ -599,6 +599,8 @@ async def live_horoscope(sign: str) -> str | None:
     if key in _horo_cache:
         return _horo_cache[key]
     t = U.parse_horoscope(await _fun_json(f"https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign={quote(sign.capitalize())}"))
+    if not t:                                          # second source (same idea, different host)
+        t = U.parse_horoscope_alt(await _fun_json(f"https://ohmanda.com/api/horoscope/{quote(sign.lower())}/"))
     if t:
         if len(_horo_cache) > 60:
             _horo_cache.clear()
@@ -618,7 +620,12 @@ async def live_dare() -> str | None:
 
 async def live_joke() -> str | None:
     from utils import utilfmt as U
-    return U.parse_joke(await _fun_json("https://official-joke-api.appspot.com/random_joke"))
+    for url in ("https://v2.jokeapi.dev/joke/Any?safe-mode&blacklistFlags=nsfw,religious,political,racist,sexist,explicit",
+                "https://official-joke-api.appspot.com/random_joke"):
+        j = U.parse_joke(await _fun_json(url))
+        if j:
+            return j
+    return None
 
 
 _fortune_cache: dict[tuple[int, str], str] = {}

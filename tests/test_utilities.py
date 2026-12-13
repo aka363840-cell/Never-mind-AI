@@ -81,3 +81,13 @@ def test_live_truth_dare_joke_advice_parsers():
     assert F.parse_joke({"setup": "Why did the chicken cross?", "punchline": "To get across."}) == "Why did the chicken cross?\n\nTo get across."
     assert F.parse_joke({"setup": "x"}) is None
     assert F.parse_advice({"slip": {"advice": "Smile more than you cry."}}) == "Smile more than you cry." and F.parse_advice(None) is None
+
+
+def test_live_text_filter_and_joke_shapes():
+    assert F.parse_advice({"slip": {"advice": "Don't let the bastards grind you down."}}) is None
+    assert F.parse_advice({"slip": {"advice": "Drink more water every day."}}) == "Drink more water every day."
+    assert F.parse_fact({"text": "A very long fact about sex and other things."}) is None
+    assert F.parse_joke({"type": "single", "joke": "I told my wife she drew her eyebrows too high."}).startswith("I told")
+    assert F.parse_joke({"type": "twopart", "setup": "Why did the cow?", "delivery": "To get to the udder side."}) == "Why did the cow?\n\nTo get to the udder side."
+    assert F.parse_joke({"error": True, "type": "single", "joke": "x" * 20}) is None
+    assert F.parse_horoscope_alt({"horoscope": "You will have a calm and steady day with good news in the evening."})
