@@ -161,7 +161,7 @@ def parse_horoscope(d) -> str | None:
 
 
 def parse_truth_dare(d) -> str | None:
-    """Truth or dare text from the web (the API's own rating=pg is the only limit)."""
+    """Truth or dare text from the web, as it comes (no rating limit, no word filter)."""
     t = _clean(d.get("question") if isinstance(d, dict) else "", 300)
     return _ok(t) if len(t) >= 10 else None
 

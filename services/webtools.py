@@ -659,7 +659,7 @@ async def live_horoscope(sign: str) -> str | None:
 async def _truth_dare(kind: str) -> str | None:
     from utils import utilfmt as U
     for _ in range(3):                                    # the strict filter rejects some: ask again (max 3 times)
-        t = U.parse_truth_dare(await _fun_json(f"https://api.truthordarebot.xyz/v1/{kind}?rating=pg"))
+        t = U.parse_truth_dare(await _fun_json(f"https://api.truthordarebot.xyz/v1/{kind}"))
         if t:
             return t
     return None
@@ -675,7 +675,7 @@ async def live_dare() -> str | None:
 
 async def live_joke() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://v2.jokeapi.dev/joke/Any?safe-mode&blacklistFlags=nsfw,religious,political,racist,sexist,explicit",
+    for url in ("https://v2.jokeapi.dev/joke/Any",
                 "https://official-joke-api.appspot.com/random_joke"):
         j = U.parse_joke(await _fun_json(url))
         if j:
@@ -706,9 +706,9 @@ async def probe_live() -> list[tuple[str, str]]:
     srcs = [
         ("fact", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
         ("riddle", "https://riddles-api.vercel.app/random", U.parse_riddle),
-        ("truth", "https://api.truthordarebot.xyz/v1/truth?rating=pg", U.parse_truth_dare),
-        ("dare", "https://api.truthordarebot.xyz/v1/dare?rating=pg", U.parse_truth_dare),
-        ("joke 1", "https://v2.jokeapi.dev/joke/Any?safe-mode&blacklistFlags=nsfw,religious,political,racist,sexist,explicit", U.parse_joke),
+        ("truth", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
+        ("dare", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
+        ("joke 1", "https://v2.jokeapi.dev/joke/Any", U.parse_joke),
         ("joke 2", "https://official-joke-api.appspot.com/random_joke", U.parse_joke),
         ("fortune", "https://api.adviceslip.com/advice", U.parse_advice),
         ("horoscope 1", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
