@@ -361,41 +361,16 @@ async def earthquake_cmd(m: Message):
 
 
 # ------------------------------------------------------------------ /font
-def _font_table(upper: int, lower: int | None = None, digits: int | None = None) -> dict[str, str]:
-    table = {chr(65 + i): chr(upper + i) for i in range(26)}
-    table.update({chr(97 + i): chr((upper if lower is None else lower) + i) for i in range(26)})
-    if digits is not None:
-        table.update({str(i): chr(digits + i) for i in range(10)})
-    return table
-
-
-_SMALL_CAPS = dict(zip("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"))
-_SMALL_CAPS.update({k.upper(): v for k, v in list(_SMALL_CAPS.items())})
-FONT_STYLES: list[tuple[str, dict[str, str]]] = [
-    ("Bold", _font_table(0x1D400, 0x1D41A, 0x1D7CE)),
-    ("Bold italic", _font_table(0x1D468, 0x1D482)),
-    ("Sans", _font_table(0x1D5A0, 0x1D5BA)),
-    ("Sans bold", _font_table(0x1D5D4, 0x1D5EE)),
-    ("Sans italic", _font_table(0x1D608, 0x1D622)),
-    ("Sans bold italic", _font_table(0x1D63C, 0x1D656)),
-    ("Monospace", _font_table(0x1D670, 0x1D68A, 0x1D7F6)),
-    ("Circled", _font_table(0x24B6, 0x24D0)),
-    ("Squared", _font_table(0x1F130)),
-    ("Negative circled", _font_table(0x1F150)),
-    ("Parenthesized", _font_table(0x1F110, 0x249C)),
-    ("Fullwidth", _font_table(0xFF21, 0xFF41, 0xFF10)),
-    ("Small caps", _SMALL_CAPS),
-]
-
-
-@router.message(Command("font"))
+@router.message(Command("font", "fonts"))
 async def font_cmd(m: Message, command: CommandObject):
-    text = (command.args or "").strip()[:120]
+    from utils import fonts
+    src = m.reply_to_message
+    text = (command.args or (src.text or src.caption or "" if src else "")).strip()[:60]
     if not text:
-        await m.reply("🔤 <b>Fonts</b>\nUsage: <code>/font your text</code>", parse_mode="HTML")
+        await m.reply(f"🔤 <b>Fonts</b> - {len(fonts.STYLES)} styles\nUsage: <code>/font your text</code> (or reply to a message with /font)", parse_mode="HTML")
         return
-    out = "\n\n".join(f"{name}:\n{''.join(table.get(ch, ch) for ch in text)}" for name, table in FONT_STYLES)
-    await m.reply("🔤 Fonts\n\n" + out, parse_mode=None)
+    for part in fonts.render_all(text):
+        await m.reply(part, parse_mode=None)
 
 
 # ------------------------------------------------------------------ /stext
