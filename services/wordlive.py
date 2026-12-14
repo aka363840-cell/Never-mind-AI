@@ -84,8 +84,41 @@ async def learn(word: str) -> bool:
     """Online check; a real word is remembered for all word games."""
     if not await exists(word):
         return False
-    LW.LEARNED.add(word.strip().lower())
+    w = word.strip().lower()
+    if w not in LW.LEARNED:
+        LW.LEARNED.add(w)
+        await _save(w)
     return True
+
+
+MAX_SAVED = 60000
+
+
+async def _save(w: str) -> None:
+    """Remember the word in the database (best effort: a failure only means it is looked up again after a restart)."""
+    if len(LW.LEARNED) > MAX_SAVED:
+        return
+    try:
+        from database.models import LearnedWord
+        from database.session import db
+        async with db.tx() as s:
+            if await s.get(LearnedWord, w) is None:
+                s.add(LearnedWord(word=w))
+    except Exception:
+        log.debug("could not save learned word", exc_info=True)
+
+
+async def load_saved() -> None:
+    try:
+        from sqlalchemy import select
+        from database.models import LearnedWord
+        from database.session import db
+        async with db.tx() as s:
+            rows = (await s.execute(select(LearnedWord.word))).scalars().all()
+        LW.LEARNED.update(rows)
+        log.info("learned words loaded: %d", len(rows))
+    except Exception:
+        log.exception("could not load learned words (continuing)")
 
 
 def long_from(data, n: int, known) -> list[str]:
@@ -115,6 +148,7 @@ async def refresh() -> None:
 
 
 async def refresh_loop() -> None:
+    await load_saved()
     while True:
         try:
             await refresh()

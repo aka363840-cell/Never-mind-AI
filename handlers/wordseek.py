@@ -178,10 +178,7 @@ async def _known_word(text: str) -> bool:
     if W.is_valid(text):
         return True
     from services import wordlive
-    if await wordlive.exists(text):
-        W.LEARNED.add(text.strip().lower())
-        return True
-    return False
+    return await wordlive.learn(text)                       # a real word is remembered (database too) for all word games
 
 
 class WordSeekMiddleware(BaseMiddleware):

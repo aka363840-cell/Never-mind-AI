@@ -80,3 +80,21 @@ def test_pools_prefer_live_words_and_fall_back():
 def test_long_pool_filter():
     data = [{"word": "elephant", "tags": ["f:3"]}, {"word": "zzzzzzzz", "tags": ["f:3"]}, {"word": "birthday", "tags": ["f:0.1"]}]
     assert L.long_from(data, 8, {"elephant", "birthday"}) == ["elephant"]
+
+
+def test_learn_remembers_and_saves_once():
+    import asyncio
+    from game import livewords as LW
+    saved = []
+
+    async def fake_exists(w):
+        return w.lower() == "realword"
+
+    async def fake_save(w):
+        saved.append(w)
+    L.exists, L._save = fake_exists, fake_save
+    LW.LEARNED.discard("realword")
+    assert asyncio.run(L.learn("RealWord")) is True and "realword" in LW.LEARNED and saved == ["realword"]
+    assert asyncio.run(L.learn("realword")) is True and saved == ["realword"]          # already known: no second save
+    assert asyncio.run(L.learn("nope")) is False and "nope" not in LW.LEARNED
+    LW.LEARNED.discard("realword")

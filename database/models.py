@@ -816,6 +816,13 @@ class AcademyNotifyLog(Base):
     __table_args__ = (UniqueConstraint("kind", "key", "target_id", name="uq_academy_notify"),)
 
 
+class LearnedWord(Base):
+    """Real words the online dictionary check confirmed (WordSeek, Word Chain, Jumble, Wordly). Loaded at start, so the word lists keep growing."""
+    __tablename__ = "learned_words"
+    word: Mapped[str] = mapped_column(String(20), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
 class AcademyInbox(Base):
     """Owner request 2026-12-11: the Academy sends no DMs. What used to arrive as a private message (reminders, recaps, report cards,
     exam results, duel/crush/club notices) waits here until the player sends /inbox to the bot in private. Read rows are deleted."""
