@@ -184,6 +184,10 @@ async def wordly_again(cb: CallbackQuery, bot: Bot):
 async def _wordly_guess(m: Message, g: svc.WordlyGame) -> bool:
     """True = the message was a word of this rack (accepted or already taken) and must not reach other handlers."""
     w = m.text.strip().lower()
+    if w not in g.words and svc.now() <= g.ends_at and WL.can_make(w, g.rack):      # a real word our list lacks (checked online) counts too
+        from services import wordlive
+        if await wordlive.learn(w):
+            g.words = g.words | {w}
     if w not in g.words or svc.now() > g.ends_at:
         return False
     async with g.lock:

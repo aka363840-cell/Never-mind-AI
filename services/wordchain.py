@@ -368,6 +368,10 @@ async def submit(g: Game, uid: int, text: str, send: Send, react: React | None =
         word = text.strip().lower()
         lv = W.level_for(g.round, g.spec)
         err = W.check(word, g.letter, lv.min_len, g.used, g.banned, g.required)
+        if err and "dictionary" in err:                     # every other rule is fine, only our list lacks it: check online before refusing
+            from services import wordlive
+            if await wordlive.learn(word):
+                err = W.check(word, g.letter, lv.min_len, g.used, g.banned, g.required)
         if err:
             return Move(True, "❌ " + err)
         g.used.add(word)

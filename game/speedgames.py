@@ -17,7 +17,15 @@ from collections import Counter, deque
 from dataclasses import dataclass
 
 from game.rules import R
-from utils.content.speedgames import CRASH_WORDS
+from game.livewords import LONG
+from game.wordseek import LIVE_ANSWERS
+from utils.content.speedgames import CRASH_WORDS as _BUILTIN_CRASH_WORDS
+
+
+def _crash_words() -> tuple[str, ...]:
+    """Fresh everyday words from the web when we have enough of them, otherwise the built-in list."""
+    live = tuple(w for n in range(5, 15) for w in (LONG.get(n) or LIVE_ANSWERS.get(n, ())))
+    return live if len(live) >= 300 else tuple(_BUILTIN_CRASH_WORDS)
 from utils.fmt import parse_amount
 
 MIN_PLAYERS = 2
@@ -183,7 +191,7 @@ def make_challenge(round_no: int, rng: random.Random | None = None, avoid: set[s
     kinds, (lo, hi) = _TIERS.get(round_no) or (_ANY, (9, 14))
     for _ in range(30):                                          # a kind that has no answer for the word (e.g. no repeated letter) is simply re-rolled
         kind = rng.choice(kinds)
-        pool = [w for w in CRASH_WORDS if lo <= len(w) <= hi and w not in avoid] or [w for w in CRASH_WORDS if w not in avoid] or list(CRASH_WORDS)
+        pool = [w for w in _crash_words() if lo <= len(w) <= hi and w not in avoid] or [w for w in _crash_words() if w not in avoid] or list(_crash_words())
         word = rng.choice(pool)
         letter = ""
         if kind in ("letter", "position"):
@@ -202,5 +210,5 @@ def parse_number(text: str | None) -> int | None:
 
 
 def pick_word(rng: random.Random | None = None, avoid: str = "") -> str:
-    pool = [w for w in CRASH_WORDS if w != avoid]
+    pool = [w for w in _crash_words() if w != avoid]
     return (rng or random).choice(pool)

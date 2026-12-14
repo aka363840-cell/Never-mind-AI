@@ -10,7 +10,7 @@ import re
 
 import aiohttp
 
-from game import wordseek as W
+from game import livewords as LW, wordseek as W
 from game.wordseek_data import VALID
 
 log = logging.getLogger(__name__)
@@ -82,7 +82,32 @@ def pool_from(data, n: int) -> list[str]:
     return out
 
 
+async def learn(word: str) -> bool:
+    """Online check; a real word is remembered for all word games."""
+    if not await exists(word):
+        return False
+    LW.LEARNED.add(word.strip().lower())
+    return True
+
+
+def long_from(data, n: int, known) -> list[str]:
+    out = []
+    for it in data if isinstance(data, list) else ():
+        w = str(it.get("word", "")).lower() if isinstance(it, dict) else ""
+        if len(w) == n and w.isalpha() and w in known and freq(it.get("tags")) >= 0.5:
+            out.append(w)
+    return out
+
+
 async def refresh() -> None:
+    from game import wordchain as WCH
+    known = WCH.words()                                # the 112k-word list: keeps names and junk out of the long pools
+    for n in range(7, 15):
+        st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000")
+        words = long_from(data, n, known) if st == 200 else []
+        if len(words) >= 60:
+            LW.LONG[n] = tuple(words)
+            log.info("live words %d letters: %d", n, len(words))
     for n in (4, 5, 6):
         st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000")
         words = pool_from(data, n) if st == 200 else []

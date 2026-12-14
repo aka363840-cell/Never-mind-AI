@@ -55,3 +55,28 @@ def test_exists_uses_dictionary_then_datamuse_and_does_not_cache_network_errors(
     assert asyncio.run(run([(0, None), (0, None)], "hello")) is False
     assert "hello" not in L._cache                                                       # network down: not remembered
     assert asyncio.run(run([], "ab1")) is False                                          # not a word shape: no request at all
+
+
+def test_word_chain_accepts_a_learned_word_and_shared_state():
+    from game import livewords as LW, wordchain as WC
+    assert WC.LEARNED is LW.LEARNED and W.LEARNED is LW.LEARNED
+    w = "zzqxyw"
+    assert WC.check(w, "z", 3, set()) is not None and "dictionary" in WC.check(w, "z", 3, set())
+    LW.LEARNED.add(w)
+    assert WC.check(w, "z", 3, set()) is None and WC.is_word(w)
+    LW.LEARNED.discard(w)
+
+
+def test_pools_prefer_live_words_and_fall_back():
+    from game import livewords as LW, speedgames as SG, worddrop as WD
+    LW.LONG.clear(); W.LIVE_ANSWERS.clear()
+    assert SG._crash_words() and WD.pick_word() in WD.WORDS
+    LW.LONG[9] = tuple(f"liveword{i}"[:9].ljust(9, "x") + "" for i in range(400))
+    assert SG._crash_words()[0].startswith("liveword") and WD.pick_word().startswith("liveword")
+    LW.LONG.clear()
+    assert WD.pick_word() in WD.WORDS
+
+
+def test_long_pool_filter():
+    data = [{"word": "elephant", "tags": ["f:3"]}, {"word": "zzzzzzzz", "tags": ["f:3"]}, {"word": "birthday", "tags": ["f:0.1"]}]
+    assert L.long_from(data, 8, {"elephant", "birthday"}) == ["elephant"]

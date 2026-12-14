@@ -842,6 +842,8 @@ async def probe_live() -> list[tuple[str, str]]:
         ("horoscope 3", "html", "https://www.ganeshaspeaks.com/horoscopes/daily-horoscope/leo/", U.parse_horoscope_ganesha),
         ("compliment 1", "json", "https://compliments-api.vercel.app/random", U.parse_compliment),
         ("compliment 2", "json", "https://compliments-api.vercel.app/", U.parse_compliment),
+        ("words 1 (dictionary)", "json", "https://api.dictionaryapi.dev/api/v2/entries/en/hello", lambda d: "hello" if isinstance(d, list) and d else None),
+        ("words 2 (datamuse)", "json", "https://api.datamuse.com/words?sp=?????&md=f&max=1000", lambda d: f"{len(d)} words" if isinstance(d, list) and len(d) > 100 else None),
         ("roast 1", "json", f"https://evilinsult.com/generate_insult.php?lang=en&type=json&t={time.time_ns()}", U.parse_roast),
         ("roast 2", "text", "https://insult.mattbas.org/api/insult", U.parse_roast_text),
     ]

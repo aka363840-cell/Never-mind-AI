@@ -767,6 +767,11 @@ class JumbleMiddleware(BaseMiddleware):
             if isinstance(event, Message) and event.text and event.from_user and not event.from_user.is_bot:
                 g = svc.GAMES.get(event.chat.id)
                 if g is not None and g.phase == "play" and g.open and D.is_guess(event.text, D.DIFFS.get(g.rdiff, D.diff(g.diff)).lengths):
+                    t = event.text.strip().lower()
+                    if t not in g.answers and sorted(t) == sorted(g.word):         # a real word made of the same letters counts, even if our list lacks it
+                        from services import wordlive
+                        if await wordlive.learn(t):
+                            g.answers = g.answers | {t}
                     if await _guess(event, g):
                         return None
                     await _near_miss(event, g)

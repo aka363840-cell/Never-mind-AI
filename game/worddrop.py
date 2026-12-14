@@ -9,6 +9,8 @@ from __future__ import annotations
 import random
 import re
 
+from game.livewords import LONG
+from game.wordseek import LIVE_ANSWERS
 from game.wordseek_data import ANSWERS
 
 MIN_LEN, MAX_LEN = 5, 9
@@ -122,7 +124,9 @@ def matches(secret: str, text: str) -> bool:
 
 def pick_word(avoid: set[str] | None = None, rng: random.Random | None = None) -> str:
     """A random pool word, never one in `avoid` (falls back to the whole pool if every word is avoided)."""
-    pool = WORDS if not avoid else [w for w in WORDS if w not in avoid] or list(WORDS)
+    live = tuple(w for n in range(MIN_LEN, MAX_LEN + 1) for w in (LONG.get(n) or LIVE_ANSWERS.get(n, ())))      # fresh everyday words from the web
+    base = live if len(live) >= 200 else WORDS                                                                   # (empty -> the built-in list)
+    pool = base if not avoid else [w for w in base if w not in avoid] or list(base)
     return (rng or random).choice(pool)
 
 

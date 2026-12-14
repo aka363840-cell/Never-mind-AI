@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from game.livewords import LEARNED
+
 LOBBY_S = 60                  # the lobby closes by itself after this long ...
 LOBBY_EXTEND_S = 30           # ... /extend adds this much by default
 LOBBY_MAX_S = 300             # ... but a lobby never lives longer than this in total
@@ -131,7 +133,8 @@ def is_candidate(text: str) -> bool:
 
 
 def is_word(word: str) -> bool:
-    return word.lower() in words()
+    w = word.lower()
+    return w in words() or w in LEARNED
 
 
 def _ok(w: str, banned: frozenset[str] | set[str], required: str) -> bool:
@@ -168,7 +171,7 @@ def check(word: str, letter: str, min_len: int, used: set[str], banned: frozense
         return f"Too short - at least <b>{min_len}</b> letters at this level."
     if w in used:
         return f"<code>{w.upper()}</code> was already used in this game."
-    if w not in words():
+    if w not in words() and w not in LEARNED:
         return f"<code>{w.upper()}</code> isn't in my dictionary."
     return None
 

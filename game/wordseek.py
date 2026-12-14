@@ -26,7 +26,7 @@ def max_guesses(length: int) -> int:
 
 
 LIVE_ANSWERS: dict[int, tuple[str, ...]] = {}       # refreshed daily from the web (services/wordlive.py); empty -> the built-in ANSWERS
-LEARNED: set[str] = set()                           # real words the online check confirmed (so the next guess of them is instant)
+from game.livewords import LEARNED                  # real words the online check confirmed (shared by all word games)
 
 
 def is_valid(word: str) -> bool:
