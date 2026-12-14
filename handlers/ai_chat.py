@@ -33,7 +33,7 @@ from utils import brand, deck
 from utils.identity import DEVELOPER_ID, classify, dev_reply, leaks_provider, maybe_identity
 from utils.fmt import esc, num
 from utils.targets import resolve_target
-from utils import cal as cal_u
+from utils import cal as cal_u, mathq
 from utils.addressed import addressed, name_written
 from utils.fmt import dur
 from utils.telegram import react_random, safe_answer, split_text
@@ -462,6 +462,36 @@ async def _owner_command(m: Message, ai: ChatService, text: str) -> bool:
     return True
 
 
+async def _solve_for_chat(m: Message, q: str) -> None:
+    """A maths question the calculator cannot do (integrals, trigonometry, equations...): the /solve solver (Groq), same cooldown and daily limit."""
+    from services import solver
+    if not solver.configured():
+        await m.reply("🧮 I can't solve that one yet - the owner has to switch on <code>/solve</code> (<code>SOLVE_GROQ_API_KEY</code>).")
+        return
+    uid = m.from_user.id if m.from_user else 0
+    if not await kv.set_nx(f"solve:{uid}", 15):
+        await m.reply("⏳ One problem at a time - wait a few seconds and send it again.")
+        return
+    cap = int(os.getenv("SOLVE_DAILY", "20") or 20)
+    if cap and await kv.incr_window(f"solvecap:{uid}", 86400) > cap:
+        await m.reply(f"⏳ You used your {cap} solves for today. Come back tomorrow.")
+        return
+    wait = await m.reply("🧮 Solving step by step… this can take up to a minute.")
+    try:
+        text = await solver.solve(q)
+        body = esc(text)[:3900]
+        out = f"🧮 <b>Solution</b>\n\n{body}"
+    except solver.SolveError as e:
+        out = esc(str(e)) if not str(e).startswith(("🧮", "⏳", "⚠️")) else str(e)
+    except Exception:
+        log.exception("chat solve failed")
+        out = "⚠️ Something went wrong while solving. Try again in a minute."
+    try:
+        await wait.edit_text(out)
+    except Exception:
+        await m.reply(out)
+
+
 async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
                 image: bytes | None = None, mime: str = "image/webp", sticker: bool = False, voice: bool = False) -> None:
     if m.chat.type == "private":                    # AI chat is for groups only
@@ -477,13 +507,18 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         await m.reply("Yes? 🦋")
         return
     if image is None and not sticker and not voice:
-        t = text.strip()                             # "@bot 10-2" / "ella 100-6" / a reply to me with "10+2": the calculator answers, never the AI
-        if cal_u.looks_like_math(t) and not cal_u.looks_like_math((m.text or "").strip()):   # (a bare math line was already answered by MathMiddleware)
+        t = text.strip()                             # maths: the free calculator first, then the /solve solver. Never the chat AI.
+        if cal_u.looks_like_math(t):
+            if cal_u.looks_like_math((m.text or "").strip()):
+                return                               # a bare math line (also a reply to me) was already answered by MathMiddleware: no second answer
             try:
                 await m.reply(f"🧮 <b>{esc(cal_u.format_result(cal_u.calculate(t)))}</b>")
                 return
             except Exception:
                 pass
+        if mathq.is_math_question(t):
+            await _solve_for_chat(m, mathq.strip_tag(t))
+            return
     kind = None if sticker else classify(text)
     if kind:                                         # "who made you / developer / give me your code" -> fixed answer, tags the developer
         await m.reply(dev_reply(kind, await _dev_tag(bot)))

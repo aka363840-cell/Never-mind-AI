@@ -131,3 +131,13 @@ def test_paging_store_and_news_page_header():
         assert await paging.load("test", "missing") is None
     asyncio.run(run())
     assert "(2/3)" in F.news_text("x", [("Title", "https://example.com")], 1, 3)
+
+def test_math_question_detector():
+    from utils import mathq as M
+    yes = ["@bot integrate sin(x)^2 dx", "solve 2x+3=7", "find the derivative of x^3 + 2x", "ella sin(2x) = cos(x) find all x", "@bot x^2-5x+6=0", "limit of sin x / x as x->0"]
+    no = ["how are you", "i will solve my problem tomorrow", "kya haal hai", "@bot tell me a joke", "I sin every day", "what is your name 123"]
+    for t in yes:
+        assert M.is_math_question(t), t
+    for t in no:
+        assert not M.is_math_question(t), t
+    assert M.strip_tag("@ItzElla_AI_Bot solve x+1=2") == "solve x+1=2"
