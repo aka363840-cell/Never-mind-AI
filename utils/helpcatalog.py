@@ -59,7 +59,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('newpack', '🖼 Start a new sticker pack with the next /kang - /newpack <title>'),
     ('mypacks', '🖼 Your sticker packs (open / add)'),
     ('unkang', '🗑 Reply to one of your stickers: remove it from your pack'),
-    ('dl', '📥 Download a public video or photo from Instagram, YouTube, Facebook, Pinterest, TikTok or X - /dl <link>, or just paste the link in a group (5 per person per day)'),
+    ('dl', '📥 Download a public video or photo from Instagram, YouTube, Facebook, Pinterest, TikTok or X - /dl <link>, or just paste the link in a group'),
     ('convert', '💱 Converter for money and units - /convert 1 USD INR · /convert 10 km mi · /convert 100 f c · /convert 5 kg lb'),
     ('pdf', '📄 Reply to a photo (or an album) with /pdf: get it as one PDF'),
     ('resize', '🗜 Reply to a photo with /resize 1280: smaller picture (1280 = longest side in pixels)'),

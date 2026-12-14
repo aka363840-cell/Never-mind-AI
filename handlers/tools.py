@@ -474,7 +474,7 @@ async def translate_cmd(m: Message, command: CommandObject):
     await m.reply(f"🌐 <b>{html.escape(LANGS.get(detected.split('-')[0], detected))} → {LANGS[lang]}</b>\n\n{html.escape(text)}")
 
 
-CAP, CAP_WINDOW = 5, 86400                   # downloads per user per day (command + auto-links together)
+CAP, CAP_WINDOW = int(os.getenv("DL_DAILY", "0") or 0), 86400      # downloads per user per day; 0 = no limit (set DL_DAILY=N to bring a limit back)
 _slots = asyncio.Semaphore(2)               # at most 2 downloads at the same time on the server
 _busy: set[int] = set()                     # users with a download running (one at a time each)
 _tasks: set = set()
@@ -517,8 +517,8 @@ async def _start_download(m: Message, site: str, url: str, announce_cap: bool) -
         if announce_cap:
             await m.reply("⏳ Your previous download is still running - wait for it to finish.")
         return
-    n = await kv.incr_window(f"dl:{uid}", CAP_WINDOW)
-    if n > CAP:
+    n = await kv.incr_window(f"dl:{uid}", CAP_WINDOW) if CAP else 0
+    if CAP and n > CAP:
         if announce_cap or n == CAP + 1:
             await m.reply(f"🚦 Limit reached: {CAP} downloads per day for each person. Try again tomorrow.")
         return

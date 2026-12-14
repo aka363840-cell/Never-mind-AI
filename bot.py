@@ -86,7 +86,7 @@ def build_dispatcher(ai=None) -> Dispatcher:
     dp.message.outer_middleware(wordseek_h.WordSeekMiddleware())      # plain 5-letter messages = guesses while a game runs
     dp.message.outer_middleware(rosefilters_h.FilterMiddleware())      # keyword reply filters (/filter)
     dp.message.outer_middleware(arcade_h.ChatGamesMiddleware())       # riddle answers + reply-reputation typed as normal messages
-    dp.message.outer_middleware(tools_h.LinkMiddleware())             # pasted Instagram/YouTube/Facebook/Pinterest/TikTok/X links are downloaded (groups only, 5/day per user)
+    dp.message.outer_middleware(tools_h.LinkMiddleware())             # pasted Instagram/YouTube/Facebook/Pinterest/TikTok/X links are downloaded (groups only, no daily limit)
     dp.message.outer_middleware(cal_h.MathMiddleware())               # pure math lines in groups (2+2) get answered
     dp.message.outer_middleware(utilities_h.AlbumMiddleware())        # remembers album photos for /pdf
     dp.message.outer_middleware(quote_h.QuoteBufferMiddleware())      # last messages per group, for /q N
