@@ -267,7 +267,8 @@ async def main() -> None:
     except Exception:
         log.exception("Mini App link API could not start (continuing)")
     brand.update(await bot.get_me())                              # live display name, used everywhere
-    tasks = [asyncio.create_task(brand_loop(bot)), asyncio.create_task(maintenance_loop(bot)), asyncio.create_task(events.events_loop(bot)),
+    from services import wordlive as _wordlive
+    tasks = [asyncio.create_task(_wordlive.refresh_loop()), asyncio.create_task(brand_loop(bot)), asyncio.create_task(maintenance_loop(bot)), asyncio.create_task(events.events_loop(bot)),
              asyncio.create_task(announce.levelup_loop(bot)),
              asyncio.create_task(realm_loop(bot)), asyncio.create_task(housekeeping_loop()),
              asyncio.create_task(romance_loop(bot)), asyncio.create_task(academy_loop(bot)), asyncio.create_task(_seasons.season_loop(bot)), asyncio.create_task(_birthdays.birthday_loop(bot))]

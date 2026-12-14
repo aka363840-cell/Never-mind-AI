@@ -158,6 +158,17 @@ async def _guess(m: Message, st: ws.State) -> bool:
         return True
 
 
+async def _known_word(text: str) -> bool:
+    """Our own list first; a word it does not know is checked online before it is rejected (so no real word is turned away)."""
+    if W.is_valid(text):
+        return True
+    from services import wordlive
+    if await wordlive.exists(text):
+        W.LEARNED.add(text.strip().lower())
+        return True
+    return False
+
+
 class WordSeekMiddleware(BaseMiddleware):
     """Plain 5-letter messages are guesses while a game runs in that chat. Everything else passes through untouched."""
 
@@ -165,7 +176,7 @@ class WordSeekMiddleware(BaseMiddleware):
         try:
             if isinstance(event, Message) and event.text and event.from_user and not event.from_user.is_bot and W.is_candidate(event.text):
                 st = await ws.get(event.chat.id)
-                if st is not None and len(event.text.strip()) == len(st.word) and W.is_valid(event.text) and await _guess(event, st):
+                if st is not None and len(event.text.strip()) == len(st.word) and await _known_word(event.text) and await _guess(event, st):
                     return None
         except Exception:
             log.exception("wordseek guess failed")

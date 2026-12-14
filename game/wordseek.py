@@ -25,9 +25,13 @@ def max_guesses(length: int) -> int:
     return LIMITS.get(length, 30)
 
 
+LIVE_ANSWERS: dict[int, tuple[str, ...]] = {}       # refreshed daily from the web (services/wordlive.py); empty -> the built-in ANSWERS
+LEARNED: set[str] = set()                           # real words the online check confirmed (so the next guess of them is instant)
+
+
 def is_valid(word: str) -> bool:
     w = word.lower()
-    return w in VALID.get(len(w), ())
+    return w in VALID.get(len(w), ()) or w in LEARNED
 
 
 def feedback(secret: str, guess: str) -> list[str]:
@@ -63,6 +67,6 @@ def absent_letters(secret: str, guesses: list[str]) -> list[str]:
 
 
 def pick_word(length: int = DEFAULT_LEN, avoid: set[str] | None = None, rng: random.Random | None = None) -> str:
-    words = ANSWERS[length]
+    words = LIVE_ANSWERS.get(length) or ANSWERS[length]
     pool = [w for w in words if not avoid or w not in avoid] or list(words)
     return (rng or random).choice(pool)
