@@ -543,12 +543,12 @@ def _wy_kb(gid: str) -> InlineKeyboardMarkup:
 _LIVE_WYR = 0                                           # how many live WYR entries were added (capped so memory stays small)
 
 
-async def _live_wyr_idx() -> int | None:
+async def _live_wyr_idx(chat_id: int = 0) -> int | None:
     """A fresh poll from the web, appended to arcade.WYR so the usual vote buttons work; None -> use the built-in ones."""
     global _LIVE_WYR
     if _LIVE_WYR >= 300:
         return None
-    w = await webtools.live_wyr()
+    w = await deck.fresh('wyr', chat_id, webtools.live_wyr)
     if not w:
         return None
     for i in range(len(arcade.WYR) - 1, max(len(arcade.WYR) - 1 - _LIVE_WYR, -1), -1):
@@ -560,7 +560,7 @@ async def _live_wyr_idx() -> int | None:
 
 
 async def do_wyr(msg: Message, user: User, reply: bool = True) -> None:
-    idx = await _live_wyr_idx()
+    idx = await _live_wyr_idx(deck.chat_of(msg))
     if idx is None:
         idx = deck.draw("wyr", len(arcade.WYR), deck.chat_of(msg))      # shuffle-bag: no repeats until all were shown
     gid = _gid()
@@ -596,12 +596,12 @@ RIDDLE_HINT = "<i>Just type your answer in the chat - I'll tell you if it's righ
 _LIVE_RIDDLES = 0                                       # how many live riddles were added to arcade.RIDDLES (capped, so memory stays small)
 
 
-async def _live_riddle_idx() -> int | None:
+async def _live_riddle_idx(chat_id: int = 0) -> int | None:
     """A fresh riddle from the web, appended to the riddle list so the usual answer check works; None -> use the built-in ones."""
     global _LIVE_RIDDLES
     if _LIVE_RIDDLES >= 300:
         return None
-    r = await webtools.live_riddle()
+    r = await deck.fresh('riddle', chat_id, webtools.live_riddle)
     if not r:
         return None
     for i in range(len(arcade.RIDDLES) - 1, max(len(arcade.RIDDLES) - 1 - _LIVE_RIDDLES, -1), -1):      # same riddle again: reuse it
@@ -646,7 +646,7 @@ def _riddle_text(idx: int, done: str = "") -> str:
 
 
 async def do_riddle(msg: Message, user: User, reply: bool = True) -> None:
-    idx = await _live_riddle_idx()
+    idx = await _live_riddle_idx(deck.chat_of(msg))
     if idx is None:
         idx = deck.draw("riddle", len(arcade.RIDDLES), deck.chat_of(msg))
     sent = await _say(msg, _riddle_text(idx, _timer_line(RIDDLE_SECONDS)), None, reply)      # no button here: the answer comes as its own message below, with "Another riddle"
@@ -674,7 +674,7 @@ async def safe_edit_msg(bot, chat_id: int, mid: int, text: str, markup: InlineKe
 
 
 async def do_fact(msg: Message, user: User, reply: bool = True) -> None:
-    fact = await webtools.live_fact() or deck.pick('fact', arcade.FACTS, deck.chat_of(msg))
+    fact = await deck.fresh('fact', deck.chat_of(msg), webtools.live_fact) or deck.pick('fact', arcade.FACTS, deck.chat_of(msg))
     await _say(msg, f"💡 <b>Did you know?</b>\n\n{esc(fact)}",
                kb([[B(text="🔁 Another fact", callback_data="ar:fc")]]), reply)
 

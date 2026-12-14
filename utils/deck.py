@@ -4,7 +4,7 @@ In-memory only -- after a restart the bags simply start fresh (nothing important
 from __future__ import annotations
 
 import random
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from typing import Sequence, TypeVar
 
 T = TypeVar("T")
@@ -38,3 +38,33 @@ def draw(kind: str, n: int, chat_id: int = 0) -> int:
 
 def pick(kind: str, items: Sequence[T], chat_id: int = 0) -> T:
     return items[draw(kind, len(items), chat_id)]
+
+
+# ---------------------------------------------------------------- live lines: never show the same one again soon
+_RECENT_KEEP = 60
+_recent: "OrderedDict[tuple[str, int], deque[str]]" = OrderedDict()
+
+
+def seen(kind: str, chat_id: int, text: str) -> bool:
+    """True if this line was shown in this chat lately; otherwise it is remembered (last 60 per kind and chat) and False is returned."""
+    key = " ".join(str(text).lower().split())[:200]
+    dq = _recent.pop((kind, chat_id), None) or deque(maxlen=_RECENT_KEEP)
+    _recent[(kind, chat_id)] = dq
+    if len(_recent) > _MAX_BAGS:
+        _recent.popitem(last=False)
+    if key in dq:
+        return True
+    dq.append(key)
+    return False
+
+
+async def fresh(kind: str, chat_id: int, fetch, tries: int = 4):
+    """A live line that is new for this chat: fetch again (up to `tries`) while the same one comes back.
+    None when nothing was fetched or it only repeated - the caller then uses its built-in lines (which never repeat until all were shown)."""
+    for _ in range(tries):
+        r = await fetch()
+        if not r:
+            return None
+        if not seen(kind, chat_id, r if isinstance(r, str) else r[0]):
+            return r
+    return None

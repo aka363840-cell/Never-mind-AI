@@ -175,3 +175,26 @@ def test_math_question_detector():
     for t in no:
         assert not M.is_math_question(t), t
     assert M.strip_tag("@ItzElla_AI_Bot solve x+1=2") == "solve x+1=2"
+
+
+def test_live_lines_do_not_repeat_in_a_chat():
+    import asyncio
+    from utils import deck
+    deck._recent.clear()
+    seq = iter(["Same joke", "same  JOKE", "Other joke"])
+
+    async def fetch():
+        return next(seq)
+    assert asyncio.run(deck.fresh("joke", 1, fetch)) == "Same joke"
+    assert asyncio.run(deck.fresh("joke", 1, fetch)) == "Other joke"            # the repeat (any case/spacing) was skipped
+    only = iter(["Same joke"] * 10)
+
+    async def stuck():
+        return next(only)
+    assert asyncio.run(deck.fresh("joke", 1, stuck)) is None                    # nothing new: caller uses its built-in lines
+    assert asyncio.run(deck.fresh("joke", 2, lambda: _async("Same joke"))) == "Same joke"    # another chat has its own memory
+    assert asyncio.run(deck.fresh("joke", 3, lambda: _async(None))) is None
+
+
+async def _async(v):
+    return v

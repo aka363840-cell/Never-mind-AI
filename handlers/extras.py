@@ -69,12 +69,12 @@ QUESTIONS += content.QUESTIONS_MORE          # appended: old question buttons ke
 _LIVE_QUESTIONS = 0                          # how many live questions were added (capped so memory stays small)
 
 
-async def _live_trivia_idx() -> int | None:
+async def _live_trivia_idx(chat_id: int = 0) -> int | None:
     """A fresh question from the web, appended to QUESTIONS so the usual answer check works; None -> use the built-in ones."""
     global _LIVE_QUESTIONS
     if _LIVE_QUESTIONS >= 300:
         return None
-    q = await webtools.live_trivia()
+    q = await deck.fresh('trivia', chat_id, webtools.live_trivia)
     if not q:
         return None
     for i in range(len(QUESTIONS) - 1, max(len(QUESTIONS) - 1 - _LIVE_QUESTIONS, -1), -1):
@@ -101,7 +101,7 @@ async def mine(m: Message, db_user: User):
 @router.message(Command("trivia", "quiz"))
 async def trivia(m: Message, db_user: User):
     await extras.trivia_start(db_user.id)
-    qid = await _live_trivia_idx()
+    qid = await _live_trivia_idx(m.chat.id)
     if qid is None:
         qid = deck.draw("trivia", len(QUESTIONS), m.chat.id)
     q, opts, _ = QUESTIONS[qid]

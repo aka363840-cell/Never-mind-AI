@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import time
 from datetime import datetime, timezone
 from urllib.parse import quote
@@ -670,12 +671,19 @@ _HORO_NUM = {"aries": 1, "taurus": 2, "gemini": 3, "cancer": 4, "leo": 5, "virgo
              "libra": 7, "scorpio": 8, "sagittarius": 9, "capricorn": 10, "aquarius": 11, "pisces": 12}
 
 
+def _shuffled(urls) -> list:
+    """The sources in a random order, so one API does not provide every line (the others still back it up)."""
+    urls = list(urls)
+    random.shuffle(urls)
+    return urls
+
+
 async def live_fact() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en",
+    for url in _shuffled(("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en",
                 "https://catfact.ninja/fact",
                 "https://dog-api.kinduff.com/api/facts",
-                "https://en.wikipedia.org/api/rest_v1/page/random/summary"):
+                "https://en.wikipedia.org/api/rest_v1/page/random/summary")):
         t = U.parse_fact(await _fun_json(url))
         if t:
             return t
@@ -684,10 +692,10 @@ async def live_fact() -> str | None:
 
 async def live_riddle() -> tuple[str, str] | None:
     from utils import utilfmt as U
-    for url in ("https://riddles-api.vercel.app/random",
+    for url in _shuffled(("https://riddles-api.vercel.app/random",
                 "https://riddles-api-eight.vercel.app/logic",
                 "https://riddles-api-eight.vercel.app/funny",
-                "https://riddles-api-eight.vercel.app/mystery"):
+                "https://riddles-api-eight.vercel.app/mystery")):
         for _ in range(2):
             r = U.parse_riddle(await _fun_json(url))
             if r:
@@ -741,10 +749,10 @@ async def live_dare() -> str | None:
 
 async def live_joke() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://v2.jokeapi.dev/joke/Any",
+    for url in _shuffled(("https://v2.jokeapi.dev/joke/Any",
                 "https://icanhazdadjoke.com/",
                 "https://api.chucknorris.io/jokes/random",
-                "https://geek-jokes.sameerkumar.website/api?format=json"):
+                "https://geek-jokes.sameerkumar.website/api?format=json")):
         j = U.parse_joke(await _fun_json(url))
         if j:
             return j
@@ -753,8 +761,8 @@ async def live_joke() -> str | None:
 
 async def live_compliment() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://compliments-api.vercel.app/random",
-                "https://compliments-api.vercel.app/"):
+    for url in _shuffled(("https://compliments-api.vercel.app/random",
+                "https://compliments-api.vercel.app/")):
         t = U.parse_compliment(await _fun_json(url))
         if t:
             return t
@@ -782,8 +790,8 @@ async def live_trivia() -> tuple[str, list[str], int] | None:
 
 async def live_wyr() -> tuple[str, str] | None:
     from utils import utilfmt as U
-    for url in ("https://api.truthordarebot.xyz/v1/wyr",
-                "https://api.truthordarebot.xyz/api/wyr"):
+    for url in _shuffled(("https://api.truthordarebot.xyz/v1/wyr",
+                "https://api.truthordarebot.xyz/api/wyr")):
         w = U.parse_wyr(await _fun_json(url))
         if w:
             return w

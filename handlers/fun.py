@@ -172,21 +172,21 @@ async def ship(m: Message, command: CommandObject):
 
 @router.message(Command("truth"))
 async def truth(m: Message):
-    live = await webtools.live_truth()
+    live = await deck.fresh('truth', m.chat.id, webtools.live_truth)
     sent = await m.reply(f"🫢 <b>Truth:</b> {esc(live) if live else deck.pick('truth', TRUTH, m.chat.id)}")
     delete_after(sent)
 
 
 @router.message(Command("dare"))
 async def dare(m: Message):
-    live = await webtools.live_dare()
+    live = await deck.fresh('dare', m.chat.id, webtools.live_dare)
     sent = await m.reply(f"😈 <b>Dare:</b> {esc(live) if live else deck.pick('dare', DARE, m.chat.id).format(bot=esc(brand.name()))}")
     delete_after(sent)
 
 
 @router.message(Command("joke"))
 async def joke(m: Message):
-    live = await webtools.live_joke()
+    live = await deck.fresh('joke', m.chat.id, webtools.live_joke)
     sent = await m.reply(esc(live) if live else deck.pick('joke', JOKES, m.chat.id))
     delete_after(sent)
 
@@ -221,14 +221,14 @@ def _victim(m: Message, command: CommandObject):
 @router.message(Command("compliment"))
 async def compliment(m: Message, command: CommandObject):
     who, _ = _victim(m, command)
-    live = await webtools.live_compliment()
+    live = await deck.fresh('compliment', m.chat.id, webtools.live_compliment)
     await m.reply(f"💖 {who}: {esc(live) if live else deck.pick('compliment', COMPLIMENTS, m.chat.id)}")
 
 
 @router.message(Command("roast"))
 async def roast(m: Message, command: CommandObject):
     who, _ = _victim(m, command)
-    live = await webtools.live_roast()
+    live = await deck.fresh('roast', m.chat.id, webtools.live_roast)
     sent = await m.reply(f"🔥 {who}: {esc(live) if live else deck.pick('roast', ROASTS, m.chat.id)}")
     delete_after(sent)
 
