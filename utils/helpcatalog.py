@@ -273,7 +273,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('roast', '🔥 Playfully roast someone'),
     ('iq', "🧠 Today's (fun) IQ"),
     ('lucky', "🍀 Today's luck"),
-    ('rate', '⭐ Rate anything out of 10'),
+    ('rate', '⭐ Rate anything out of 10 (changes daily)'),
     ('howgay', '🌈 Fun "how ..." percentage commands'),
     ('gifts', '🎁 List gifts for your partner'),
     ('disown', '💔 Remove a child from your family'),

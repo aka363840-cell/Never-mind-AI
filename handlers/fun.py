@@ -1,5 +1,6 @@
 """Social / party commands. No wallets or game state involved."""
 import hashlib
+import math
 import random
 
 from aiogram import Router
@@ -232,6 +233,19 @@ def _daily_seed(uid: int, salt: str) -> int:
     return int(hashlib.sha256(f"{uid}:{salt}:{today_ist()}".encode()).hexdigest()[:8], 16)
 
 
+def _daily_num(key, salt: str, mod: int) -> int:
+    """Deterministic 0..mod-1 that changes every IST day; the coprime step makes yesterday's value impossible."""
+    if mod <= 1:
+        return 0
+    from services.arcade import today_ist
+    day = today_ist()
+    base = int(hashlib.sha256(f"{key}:{salt}:base".encode()).hexdigest()[:8], 16) % mod
+    step = int(hashlib.sha256(f"{key}:{salt}:step".encode()).hexdigest()[:8], 16) % (mod - 1) + 1
+    while math.gcd(step, mod) != 1:
+        step = step % (mod - 1) + 1
+    return (base + day.toordinal() * step) % mod
+
+
 HOW = {
     "howgay": ("gay", "🌈"),
     "howcute": ("cute", "🥰"),
@@ -267,7 +281,7 @@ def _make_how(name: str, label: str, emoji: str):
     @router.message(Command(name))
     async def handler(m: Message, command: CommandObject):
         who, uid = await _how_target_async(m, command)
-        pct = _daily_seed(uid, name) % 101
+        pct = _daily_num(uid, name, 101)
         await m.reply(f"{emoji} {who} is <b>{pct}% {label}</b> today.")
     return handler
 
@@ -295,7 +309,8 @@ async def rate(m: Message, command: CommandObject):
         await m.reply("⭐ Use: /rate &lt;anything&gt; (or reply to someone)")
         return
     label = esc(what[:60]) if what else _victim(m, command)[0]
-    pct = int(hashlib.sha256((what or str(m.reply_to_message.from_user.id)).lower().encode()).hexdigest()[:6], 16) % 11
+    key = f"text:{what.lower()}" if what else f"user:{m.reply_to_message.from_user.id}"
+    pct = _daily_num(key, "rate", 11)
     await m.reply(f"⭐ I rate {label}: <b>{pct}/10</b> " + "★" * pct + "☆" * (10 - pct))
 
 

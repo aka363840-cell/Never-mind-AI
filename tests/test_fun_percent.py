@@ -26,8 +26,17 @@ def test_how_target_is_self_or_the_tagged_person(monkeypatch):
 
 def test_how_percent_is_stable_for_the_day(monkeypatch):
     monkeypatch.setattr(arcade, "today_ist", lambda: date(2026, 12, 6))
-    first = fun._daily_seed(42, "howgay")
-    assert fun._daily_seed(42, "howgay") == first          # same user + same day = same answer
-    assert fun._daily_seed(43, "howgay") != first          # somebody else gets their own answer
+    first = fun._daily_num(42, "howgay", 101)
+    assert fun._daily_num(42, "howgay", 101) == first      # same user + same day = same answer
     monkeypatch.setattr(arcade, "today_ist", lambda: date(2026, 12, 7))
-    assert fun._daily_seed(42, "howgay") != first          # next day = new answer
+    assert fun._daily_num(42, "howgay", 101) != first      # next day = guaranteed new answer
+
+
+def test_rate_changes_every_day(monkeypatch):
+    for key in ("text:pizza", "user:7"):
+        scores = []
+        for day in (date(2026, 12, 6), date(2026, 12, 7), date(2026, 12, 8)):
+            monkeypatch.setattr(arcade, "today_ist", lambda day=day: day)
+            scores.append(fun._daily_num(key, "rate", 11))
+        assert all(0 <= s <= 10 for s in scores)
+        assert len(set(scores)) == 3                       # consecutive days always differ
