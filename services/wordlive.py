@@ -14,17 +14,18 @@ from game import livewords as LW, wordseek as W
 from game.wordseek_data import VALID
 
 log = logging.getLogger(__name__)
-_TIMEOUT = aiohttp.ClientTimeout(total=4)
+_TIMEOUT = aiohttp.ClientTimeout(total=1.5)         # short: a word lookup must never hold a game up
 _HEADERS = {"User-Agent": "EllaBot/1.0 (Telegram bot; word games)", "Accept": "application/json"}
 _cache: dict[str, bool] = {}
 _sem = asyncio.Semaphore(3)
 MIN_POOL = 300
+_SLOW = aiohttp.ClientTimeout(total=20)                # the daily pool refresh is in the background, it may take its time
 
 
-async def _fetch(url: str) -> tuple[int, object]:
+async def _fetch(url: str, timeout: aiohttp.ClientTimeout | None = None) -> tuple[int, object]:
     """(status, json or None); status 0 = network problem."""
     try:
-        async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+        async with aiohttp.ClientSession(timeout=timeout or _TIMEOUT, headers=_HEADERS) as s:
             async with s.get(url) as r:
                 if r.status != 200:
                     return r.status, None
@@ -57,13 +58,10 @@ async def exists(word: str) -> bool:
     if w in _cache:
         return _cache[w]
     async with _sem:
-        st, _ = await _fetch(f"https://api.dictionaryapi.dev/api/v2/entries/en/{w}")
-        ok = st == 200
-        sure = st in (200, 404)
-        if not ok:
-            st2, data = await _fetch(f"https://api.datamuse.com/words?sp={w}&md=f&max=1")
-            ok = st2 == 200 and datamuse_hit(w, data)
-            sure = sure and st2 == 200
+        (st, _), (st2, data) = await asyncio.gather(_fetch(f"https://api.dictionaryapi.dev/api/v2/entries/en/{w}"),
+                                                     _fetch(f"https://api.datamuse.com/words?sp={w}&md=f&max=1"))     # both at once: at most ~1.5 s in all
+        ok = st == 200 or (st2 == 200 and datamuse_hit(w, data))
+        sure = st in (200, 404) and st2 == 200
     if ok or sure:
         if len(_cache) > 5000:
             _cache.clear()
@@ -103,13 +101,13 @@ async def refresh() -> None:
     from game import wordchain as WCH
     known = WCH.words()                                # the 112k-word list: keeps names and junk out of the long pools
     for n in range(7, 15):
-        st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000")
+        st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000", _SLOW)
         words = long_from(data, n, known) if st == 200 else []
         if len(words) >= 60:
             LW.LONG[n] = tuple(words)
             log.info("live words %d letters: %d", n, len(words))
     for n in (4, 5, 6):
-        st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000")
+        st, data = await _fetch(f"https://api.datamuse.com/words?sp={'?' * n}&md=f&max=1000", _SLOW)
         words = pool_from(data, n) if st == 200 else []
         if len(words) >= MIN_POOL:
             W.LIVE_ANSWERS[n] = tuple(words)

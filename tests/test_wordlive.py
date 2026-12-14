@@ -48,7 +48,7 @@ def test_exists_uses_dictionary_then_datamuse_and_does_not_cache_network_errors(
         L._cache.clear()
         return await L.exists(word)
 
-    assert asyncio.run(run([(200, [{}])], "valid")) is True                               # dictionary says yes
+    assert asyncio.run(run([(200, [{}]), (200, [])], "valid")) is True                               # dictionary says yes
     assert asyncio.run(run([(404, None), (200, [{"word": "tweet"}])], "tweet")) is True   # datamuse rescue
     assert asyncio.run(run([(404, None), (200, [{"word": "other"}])], "qwert")) is False
     assert L._cache.get("qwert") is False                                                # both answered: a real "no" is remembered

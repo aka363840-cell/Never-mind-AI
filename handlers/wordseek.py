@@ -3,6 +3,7 @@
 /new (5 letters) · /new4 · /new5 · /new6 pick the word length."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Awaitable, Callable
 
@@ -158,6 +159,20 @@ async def _guess(m: Message, st: ws.State) -> bool:
         return True
 
 
+_LATE: set = set()
+
+
+async def _late_guess(event: Message) -> None:
+    """The word was not in our list: if the online check says it is real, it counts as a guess (a moment later, nobody waits for it)."""
+    try:
+        if await _known_word(event.text):
+            st = await ws.get(event.chat.id)
+            if st is not None and len(event.text.strip()) == len(st.word):
+                await _guess(event, st)
+    except Exception:
+        log.exception("late wordseek guess failed")
+
+
 async def _known_word(text: str) -> bool:
     """Our own list first; a word it does not know is checked online before it is rejected (so no real word is turned away)."""
     if W.is_valid(text):
@@ -176,8 +191,14 @@ class WordSeekMiddleware(BaseMiddleware):
         try:
             if isinstance(event, Message) and event.text and event.from_user and not event.from_user.is_bot and W.is_candidate(event.text):
                 st = await ws.get(event.chat.id)
-                if st is not None and len(event.text.strip()) == len(st.word) and await _known_word(event.text) and await _guess(event, st):
-                    return None
+                if st is not None and len(event.text.strip()) == len(st.word):
+                    if W.is_valid(event.text):
+                        if await _guess(event, st):
+                            return None
+                    else:                                    # not in our list: look it up in the background, the chat goes on without waiting
+                        t = asyncio.create_task(_late_guess(event))
+                        _LATE.add(t)
+                        t.add_done_callback(_LATE.discard)
         except Exception:
             log.exception("wordseek guess failed")
         return await handler(event, data)
