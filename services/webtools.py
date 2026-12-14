@@ -672,12 +672,27 @@ _HORO_NUM = {"aries": 1, "taurus": 2, "gemini": 3, "cancer": 4, "leo": 5, "virgo
 
 async def live_fact() -> str | None:
     from utils import utilfmt as U
-    return U.parse_fact(await _fun_json("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en"))
+    for url in ("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en",
+                "https://catfact.ninja/fact",
+                "https://dog-api.kinduff.com/api/facts",
+                "https://en.wikipedia.org/api/rest_v1/page/random/summary"):
+        t = U.parse_fact(await _fun_json(url))
+        if t:
+            return t
+    return None
 
 
 async def live_riddle() -> tuple[str, str] | None:
     from utils import utilfmt as U
-    return U.parse_riddle(await _fun_json("https://riddles-api.vercel.app/random"))
+    for url in ("https://riddles-api.vercel.app/random",
+                "https://riddles-api-eight.vercel.app/logic",
+                "https://riddles-api-eight.vercel.app/funny",
+                "https://riddles-api-eight.vercel.app/mystery"):
+        for _ in range(2):
+            r = U.parse_riddle(await _fun_json(url))
+            if r:
+                return r
+    return None
 
 
 async def live_horoscope(sign: str) -> str | None:
@@ -695,6 +710,9 @@ async def live_horoscope(sign: str) -> str | None:
         if num:
             t = U.parse_horoscope_html(await _fun_text(
                 f"https://www.horoscope.com/us/horoscopes/general/horoscope-general-daily-today.aspx?sign={num}"))
+    if not t:                                          # fourth source: another HTML page, no key
+        t = U.parse_horoscope_ganesha(await _fun_text(
+            f"https://www.ganeshaspeaks.com/horoscopes/daily-horoscope/{quote(sign.lower())}/"))
     if t:
         if len(_horo_cache) > 60:
             _horo_cache.clear()
@@ -704,10 +722,12 @@ async def live_horoscope(sign: str) -> str | None:
 
 async def _truth_dare(kind: str) -> str | None:
     from utils import utilfmt as U
-    for _ in range(3):                                    # the strict filter rejects some: ask again (max 3 times)
-        t = U.parse_truth_dare(await _fun_json(f"https://api.truthordarebot.xyz/v1/{kind}"))
-        if t:
-            return t
+    for url in (f"https://api.truthordarebot.xyz/v1/{kind}",
+                f"https://api.truthordarebot.xyz/api/{kind}"):
+        for _ in range(2):                                # ask again if a shape is rejected
+            t = U.parse_truth_dare(await _fun_json(url))
+            if t:
+                return t
     return None
 
 
@@ -722,7 +742,9 @@ async def live_dare() -> str | None:
 async def live_joke() -> str | None:
     from utils import utilfmt as U
     for url in ("https://v2.jokeapi.dev/joke/Any",
-                "https://icanhazdadjoke.com/"):
+                "https://icanhazdadjoke.com/",
+                "https://api.chucknorris.io/jokes/random",
+                "https://geek-jokes.sameerkumar.website/api?format=json"):
         j = U.parse_joke(await _fun_json(url))
         if j:
             return j
@@ -731,7 +753,12 @@ async def live_joke() -> str | None:
 
 async def live_compliment() -> str | None:
     from utils import utilfmt as U
-    return U.parse_compliment(await _fun_json("https://compliments-api.vercel.app/random"))
+    for url in ("https://compliments-api.vercel.app/random",
+                "https://compliments-api.vercel.app/"):
+        t = U.parse_compliment(await _fun_json(url))
+        if t:
+            return t
+    return None
 
 
 async def live_roast() -> str | None:
@@ -752,6 +779,10 @@ async def live_fortune(uid: int, day: str) -> str | None:
     if key in _fortune_cache:
         return _fortune_cache[key]
     t = U.parse_advice(await _fun_json(f"https://api.adviceslip.com/advice?t={uid}"))
+    if not t:
+        t = U.parse_quote(await _fun_json("https://api.quotable.kurokeita.dev/api/quotes/random"))
+    if not t:
+        t = U.parse_quote(await _fun_json("https://api.kanye.rest"))
     if t:
         if len(_fortune_cache) > 2000:
             _fortune_cache.clear()
@@ -763,16 +794,29 @@ async def probe_live() -> list[tuple[str, str]]:
     """Owner test: every live source -> (name, '✅ sample' or '❌ why'). Used by /livetest."""
     from utils import utilfmt as U
     srcs = [
-        ("fact", "json", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
-        ("riddle", "json", "https://riddles-api.vercel.app/random", U.parse_riddle),
-        ("truth", "json", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
-        ("dare", "json", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
+        ("fact 1", "json", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
+        ("fact 2", "json", "https://catfact.ninja/fact", U.parse_fact),
+        ("fact 3", "json", "https://dog-api.kinduff.com/api/facts", U.parse_fact),
+        ("fact 4", "json", "https://en.wikipedia.org/api/rest_v1/page/random/summary", U.parse_fact),
+        ("riddle 1", "json", "https://riddles-api.vercel.app/random", U.parse_riddle),
+        ("riddle 2", "json", "https://riddles-api-eight.vercel.app/logic", U.parse_riddle),
+        ("riddle 3", "json", "https://riddles-api-eight.vercel.app/mystery", U.parse_riddle),
+        ("truth 1", "json", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
+        ("truth 2", "json", "https://api.truthordarebot.xyz/api/truth", U.parse_truth_dare),
+        ("dare 1", "json", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
+        ("dare 2", "json", "https://api.truthordarebot.xyz/api/dare", U.parse_truth_dare),
         ("joke 1", "json", "https://v2.jokeapi.dev/joke/Any", U.parse_joke),
         ("joke 2", "json", "https://icanhazdadjoke.com/", U.parse_joke),
-        ("fortune", "json", "https://api.adviceslip.com/advice", U.parse_advice),
+        ("joke 3", "json", "https://api.chucknorris.io/jokes/random", U.parse_joke),
+        ("joke 4", "json", "https://geek-jokes.sameerkumar.website/api?format=json", U.parse_joke),
+        ("fortune 1", "json", "https://api.adviceslip.com/advice", U.parse_advice),
+        ("fortune 2", "json", "https://api.quotable.kurokeita.dev/api/quotes/random", U.parse_quote),
+        ("fortune 3", "json", "https://api.kanye.rest", U.parse_quote),
         ("horoscope 1", "json", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
         ("horoscope 2", "html", "https://www.horoscope.com/us/horoscopes/general/horoscope-general-daily-today.aspx?sign=5", U.parse_horoscope_html),
-        ("compliment", "json", "https://compliments-api.vercel.app/random", U.parse_compliment),
+        ("horoscope 3", "html", "https://www.ganeshaspeaks.com/horoscopes/daily-horoscope/leo/", U.parse_horoscope_ganesha),
+        ("compliment 1", "json", "https://compliments-api.vercel.app/random", U.parse_compliment),
+        ("compliment 2", "json", "https://compliments-api.vercel.app/", U.parse_compliment),
         ("roast 1", "json", "https://evilinsult.com/generate_insult.php?lang=en&type=json", U.parse_roast),
         ("roast 2", "text", "https://insult.mattbas.org/api/insult", U.parse_roast_text),
     ]

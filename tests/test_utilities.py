@@ -62,9 +62,13 @@ def test_pdf_and_resize_helpers():
 
 def test_live_fun_parsers():
     assert F.parse_fact({"text": "Honey never spoils &amp; lasts."}) == "Honey never spoils & lasts."
+    assert F.parse_fact({"fact": "Cats have five toes on their front paws."}).startswith("Cats have")
+    assert F.parse_fact({"facts": ["Dogs have three eyelids."]}).startswith("Dogs have")
+    assert F.parse_fact({"extract": "A short random encyclopedia summary."}).startswith("A short")
     assert F.parse_fact({}) is None and F.parse_fact(None) is None and F.parse_fact({"text": "hi"}) is None
     assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "A piano"}) == ("What has keys but cannot open locks?", "A piano")
-    assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "x" * 250}) is None
+    assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "x" * 250}) == ("What has keys but cannot open locks?", "x" * 250)
+    assert F.parse_riddle({"riddle": "What has keys but cannot open locks?", "answer": "x" * 550}) is None
     assert F.parse_riddle([]) is None
     ok = {"data": {"horoscope_data": "Today you will find a calm moment in a busy day, so use it well."}}
     assert F.parse_horoscope(ok).startswith("Today you will")
@@ -81,6 +85,7 @@ def test_live_truth_dare_joke_advice_parsers():
 
 def test_live_compliment_roast_and_dad_joke_parsers():
     assert F.parse_compliment({"compliment": "Your laugh makes the whole room brighter."}).startswith("Your laugh")
+    assert F.parse_compliment([{"compliment": "You make hard days feel lighter."}]).startswith("You make")
     assert F.parse_compliment({"affirmation": "You are a capable human"}).startswith("You are")
     assert F.parse_compliment({}) is None
     assert F.parse_roast({"insult": "You are as slow as a sleepy snail."}).startswith("You are")
@@ -88,10 +93,17 @@ def test_live_compliment_roast_and_dad_joke_parsers():
     assert F.parse_roast_text("You are as messy as a toddler's art table.").startswith("You are")
     assert F.parse_roast_text("short") is None
     assert F.parse_joke({"id": "abc", "joke": "I only know 25 letters of the alphabet.", "status": 200}).startswith("I only")
+    assert F.parse_joke({"value": "Chuck Norris counted to infinity, twice."}).startswith("Chuck")
+    assert F.parse_quote({"quote": {"content": "If you're going through hell, keep going."}}).startswith("If you're")
+    assert F.parse_quote({"quote": "Style is genderless"}).startswith("Style")
+    assert F.parse_quote({}) is None
     assert F.parse_horoscope_alt({"horoscope": "NEW"}) is None
     html = '<div class="main-horoscope"><p><strong>Dec 14, 2026</strong> - Today brings a calm and steady mood, so use it well.</p></div>'
     assert F.parse_horoscope_html(html).startswith("Dec 14")
     assert F.parse_horoscope_html("<html>no horoscope here</html>") is None
+    ganesha = '<div><p><p>You may feel busy today, so protect your energy and rest well.</p><p>Keep a calm mind.</p></p></div>'
+    assert F.parse_horoscope_ganesha(ganesha).startswith("You may")
+    assert F.parse_horoscope_ganesha("<html>no horoscope here</html>") is None
 
 
 def test_live_text_has_no_word_filter_and_joke_shapes():
