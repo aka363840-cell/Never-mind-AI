@@ -45,7 +45,6 @@ async def _render(name: str, user: User, page: int = 0, home: bool = False):
         return await PAGES[name](user.id)
     if name == "combat": return views.combat_help()
     if name == "shop": return views.shop_home()
-    if name == "clan": return views.clan_help()
     if name == "pet": return views.pet_help()
     if name == "realm": return views.realm_help()
     if name == "casino": return views.casino_help()
@@ -68,7 +67,7 @@ async def _render(name: str, user: User, page: int = 0, home: bool = False):
 # (no longer shown as buttons - owner request) every start page got "📖 All commands" buttons that open the matching /help categories, so no command is out of reach
 PAGE_HELP = {
     "profile": ("Basics",), "balance": ("Economy", "Property"), "powers": ("Shop",), "shop": ("Shop",),
-    "missions": ("Progress",), "combat": ("Combat",), "clan": ("Clans",), "pet": ("Adventure",), "realm": ("Adventure",),
+    "missions": ("Progress",), "combat": ("Combat",), "pet": ("Adventure",), "realm": ("Adventure",),
     "casino": ("Casino",), "fun": ("Social", "Games", "Tools"), "music": ("Music",), "family": ("Love",), "academy": ("Academy",), "ai": ("AI Chat",),
     "arcade": ("Games",),
 }
@@ -273,14 +272,13 @@ async def profile_cmd(m: Message, db_user: User):
 async def _send_card(m: Message, uid: int):
     import asyncio
     from game.rules import ACHIEVEMENTS, PET_SPECIES
-    from services import clans, economy, progress
+    from services import economy, progress
     from database.models import Pet
     from utils import profilecard
     async with db.tx() as s:
         u = await s.get(User, uid)
         w = await economy.wallet_of(s, uid)
         pet = await s.get(Pet, uid)
-        cl = await clans._member(s, uid)
     n_ach = len(await progress.achievements_of(uid))
     try:
         streak = await economy.streak_of(uid)
@@ -290,7 +288,7 @@ async def _send_card(m: Message, uid: int):
         profilecard.render, name=u.first_name or "Player", level=u.level, xp=u.xp, xp_need=u.level * R.xp_per_level,
         diamonds=w.balance + w.bank, kills=u.kills, deaths=u.deaths, wins=u.wins, title=u.title or "",
         pet=f"{PET_SPECIES[pet.species][0]} {pet.name} Lv{pet.level}" if pet else "",
-        clan=cl[1].name if cl else "", badges=n_ach, badges_total=len(ACHIEVEMENTS), streak=streak)
+        clan="", badges=n_ach, badges_total=len(ACHIEVEMENTS), streak=streak)
     await m.answer_photo(BufferedInputFile(png, "profile.png"), caption="🪪 Your profile card — share it anywhere!")
 
 

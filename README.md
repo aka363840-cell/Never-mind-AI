@@ -149,7 +149,7 @@ Tuning: dungeon numbers are constants at the top of `services/realm.py` (`GOLD_S
 * Fixed: `/gift <item>` (partner gift) was shadowed by the fun action `/gift`.
 
 ## New in this version
-Clans (`/clan`) · pets & `/hunt` · random group events (💎 drops, 🐲 boss raids) · level-up bonus DMs · owner `/stats` `/backup` + daily SQLite backups · English-only AI · shorter cooldowns · daily 🔥 streak bonus · `/spin` `/slots` `/flip` · fun commands (`/hug /slap /pat /ship /roll /8ball /truth /dare /joke`) · `/ask` · answers to her name in groups · per-role `/` command menus.
+pets & `/hunt` · random group events (💎 drops, 🐲 boss raids) · level-up bonus DMs · owner `/stats` `/backup` + daily SQLite backups · English-only AI · shorter cooldowns · daily 🔥 streak bonus · `/spin` `/slots` `/flip` · fun commands (`/hug /slap /pat /ship /roll /8ball /truth /dare /joke`) · `/ask` · answers to her name in groups · per-role `/` command menus.
 
 ## Commands
 Economy `/bal /daily /weekly /work /crime /rob <amount> /pay /deposit /withdraw` · Combat `/kill /duel /revive /protect /revenge /bounty /activate`
@@ -157,7 +157,7 @@ Shop `/shop /powers /inventory /buy /sell /equip /upgrade /use` · `/top /missio
 
 `/top` — in a DM: one leaderboard at a time with 💎 ⚔️ ⭐ 🏆 tab buttons and ◀️ ▶️ pages. In a group: **all four leaderboards** (richest, kills, level, wins) in one message, 10 players per board per page, with ◀️ ▶️ to reach everybody. Pages are shared — whoever taps an arrow turns the page for the whole chat.
 
-**Arrow pages** (◀️ ▶️, anyone can turn them) are also used by: `/toprep` (10 per page), `/clan top` (10 per page), `/clan info` member list (15 per page), `/bounty` Most Wanted (10 per page), `/inventory`, and the `/family` text tree (it stays on one message unless it would get too long, then it continues on page 2 …). Shared helper: `utils/paging.py` — to page another list, add a `(rows, total)` query and a `xx:{page}` callback.
+**Arrow pages** (◀️ ▶️, anyone can turn them) are also used by: `/toprep` (10 per page), `/bounty` Most Wanted (10 per page), `/inventory`, and the `/family` text tree (it stays on one message unless it would get too long, then it continues on page 2 …). Shared helper: `utils/paging.py` — to page another list, add a `(rows, total)` query and a `xx:{page}` callback.
 Admin (owner; `ADMIN_IDS` get moderation only) `/admin /give /take /setbalance /ban /unban /mute /unmute /userinfo /broadcast /maintenance /logs`
 Balance changes, bans, broadcast and maintenance need a **confirm tap** (one-time, 90 s, same admin) and are written to `admin_logs`.
 Targets: reply, `@username`, or numeric ID. The full inline menu lives in the private chat.

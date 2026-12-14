@@ -14,7 +14,7 @@ def _pages():
     raise AssertionError("MENU_PAGES missing")
 
 
-NAV_PAGES = {"profile", "balance", "powers", "missions", "combat", "shop", "clan", "pet", "realm", "casino", "fun", "music", "tools", "ai", "about",
+NAV_PAGES = {"profile", "balance", "powers", "missions", "combat", "shop", "pet", "realm", "casino", "fun", "music", "tools", "ai", "about",
              "help", "family", "settings", "arcade", "academy", "modhelp"}
 
 

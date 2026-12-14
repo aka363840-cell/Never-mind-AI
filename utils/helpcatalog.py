@@ -28,7 +28,7 @@ STAFF = frozenset({
 MENU = (
     "start", "help", "rules", "profile", "bal", "daily", "weekly", "work", "crime", "rob", "pay", "deposit", "withdraw",
     "kill", "revenge", "revive", "duel", "protect", "bounty", "shop", "inventory", "hunt", "dungeon", "pet",
-    "clan", "top", "missions", "arcade", "spin", "slots", "marry", "family", "houses", "collect", "cd",
+    "top", "missions", "arcade", "spin", "slots", "marry", "family", "houses", "collect", "cd",
     "fish", "academy", "achievements", "voices", "v",
 )
 # AI chat only works in groups, so /ask (and /settings) are listed in the group menu only
@@ -178,7 +178,6 @@ DESC_LIST: list[tuple[str, str]] = [
     ('use', '🧪 Use an item'),
     ('hunt', '🏹 Hunt for loot, eggs & XP'),
     ('pet', '🐾 Your pet (adopt/feed/name)'),
-    ('clan', '🏰 Clans (create/join/bank)'),
     ('spin', '🎡 Free lucky wheel'),
     ('slots', '🎰 Play slots (bet)'),
     ('flip', '🪙 Heads or tails (bet diamonds)'),
@@ -326,7 +325,6 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'bal': ('balance',),
     'cd': ('timers', 'cooldowns', 'cooldown'),
     'choose': ('pick',),
-    'clan': ('clans',),
     'clear': ('reset',),
     'collect': ('rent',),
     'marriage': ('partner',),
@@ -470,7 +468,6 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🛍 Market", ["market", "mlist", "mbuy", "mcancel"]),
     ("⚔️ Combat & PvP", ["kill", "revenge", "revive", "duel", "protect", "bounty"]),
     ("🗺 Adventure & Pets", ["hunt", "dungeon", "expedition", "heist", "fish", "mine", "pet"]),
-    ("🏰 Clans", ["clan"]),
     ("🎰 Casino & Luck", ["spin", "slots", "flip", "scratch"]),
     ("🕹 Games", ["arcade", "app", "numdrop", "g", "ttt", "rps", "hangman", "tap", "jointap", "taptop", "crash", "joincrash", "crashtop", "trivia", "wyr", "riddle", "roll", "8ball", "choose",
               "wordly", "hack3", "hack4", "hack5", "hack6", "joinhack", "hackdaily", "hstats", "hlb", "jumble", "jlb", "jstats", "jskip",

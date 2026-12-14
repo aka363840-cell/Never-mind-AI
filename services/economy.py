@@ -76,7 +76,6 @@ async def balance(uid: int) -> Wallet:
 # ---------------------------------------------------------------- rewards
 async def claim_daily(uid: int) -> tuple[int, int, int, int]:
     """Returns (total reward, streak days, streak bonus, clan bonus). The atomic cooldown claim blocks double-claims."""
-    from services import clans
     from database.models import AppState
     async with db.tx() as s:
         rem = await cooldowns.claim(s, uid, "daily", R.daily_cooldown_s)
@@ -94,7 +93,7 @@ async def claim_daily(uid: int) -> tuple[int, int, int, int]:
                 pass
         await users.set_state(s, key, f"{streak}|{now.timestamp()}")
         bonus = min(streak - 1, R.streak_max_days) * R.streak_bonus
-        clan_bonus = await clans.daily_bonus(s, uid)
+        clan_bonus = 0                                  # clans are switched off
         total = R.daily_reward + bonus + clan_bonus
         await apply(s, uid, wallet=total, kind="daily", ref=f"daily:{uid}:{now:%Y%m%d%H%M%S}")
         await progress.emit(s, uid, "daily_claim")

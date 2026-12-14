@@ -224,7 +224,7 @@ async def added_to_group(ev: ChatMemberUpdated, bot: Bot):
     brand.update(me)
     text = (f"╭━━━━━━━━━━━━━━━━╮\n      ◈ <b>{esc(brand.fancy(brand.name()))}</b> {brand.EMOJI}\n╰━━━━━━━━━━━━━━━━╯\n\n"
             f"👋 Hello <b>{esc(ev.chat.title or 'everyone')}</b>! Thanks for adding me.\n\n"
-            "💎 Economy &amp; shop · ⚔️ duels · 🗝 dungeons · 🐾 pets · 🏰 clans\n"
+            "💎 Economy &amp; shop · ⚔️ duels · 🗝 dungeons · 🐾 pets\n"
             "💍 marriage &amp; 👨‍👩‍👧‍👦 family trees · 🎭 fun actions with GIFs\n"
             f"🤖 Say <b>{esc(brand.name())}</b> or reply to me to chat\n\n"
             "🎁 Everyone: send /daily to start!\n"

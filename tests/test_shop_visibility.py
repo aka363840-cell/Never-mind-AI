@@ -68,18 +68,17 @@ def test_one_item_per_slot_and_next_step_text():
     run(go())
 
 
-def test_profile_shows_protection_potion_clan_and_property():
+def test_profile_shows_protection_potion_and_property():
     async def go():
         from handlers import views
-        from services import clans, combat, life, shop
+        from services import combat, life, shop
         await _setup()
         await shop.buy(1, "health_potion"); await shop.use_item(1, "health_potion")
         await combat.protect(1, 2)
         await life.buy_house(1, "tent")
-        await clans.create(1, "Test Clan")
         text, _ = await views.profile(1)
         assert "Protected for" in text and "Health Potion active" in text
-        assert "Test Clan" in text and "rent 40" in text
+        assert "rent 40" in text
     run(go())
 
 

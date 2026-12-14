@@ -9,7 +9,7 @@ from database.models import Pet, Property, User
 from database.session import db
 from game.rules import ACHIEVEMENTS, CATEGORIES, PET_SPECIES, POWERS, R
 from keyboards.menus import back, kb
-from services import arcade, clans, combat, cooldowns, economy, extras, family, leaderboard, life, progress, shop
+from services import arcade, combat, cooldowns, economy, extras, family, leaderboard, life, progress, shop
 from game.engine import stance_help
 from utils import brand, paging
 from utils.fmt import dur, esc, mention, num
@@ -234,14 +234,12 @@ def _rule_home() -> str:
     houses = "\n".join(f"{e} {n}: {num(p)} 💎 → {num(r)} 💎/day" for e, n, p, r in life.HOUSES.values())
     return (f"🏠 <b>Houses and rent</b>\n{DIV}\n{houses}\n\n"
             f"• /houses to buy or sell, /collect for your rent (once every {dur(life.RENT_CD_S)}).\n• Selling a house returns part of its price.\n\n"
-            f"🏰 <b>Clans</b>: creating costs {num(R.clan_create_cost)} 💎, up to {R.clan_max_members} members. Every {num(R.clan_level_step)} 💎 in the clan bank raises its level; "
-            f"each level adds +{R.clan_daily_bonus} 💎 to every member's /daily.\n\n"
             f"🐾 <b>Pets</b>: adopt for {num(R.pet_adopt_cost)} 💎, feed for {R.pet_feed_cost} 💎 (+{R.pet_feed_xp} XP, every {dur(R.pet_feed_cooldown_s)}), max level {R.pet_max_level}. /hunt every {dur(R.hunt_cooldown_s)}.")
 
 
 RULE_TOPICS = [("kill", "⚔️ Kill & Revenge", _rule_kill), ("rob", "🕵️ Rob", _rule_rob), ("protect", "🛡 Protection & Death", _rule_protect),
                ("duel", "🤺 Duels", _rule_duel), ("bounty", "🎯 Bounties", _rule_bounty), ("money", "💰 Earning & Bank", _rule_money),
-               ("casino", "🎰 Casino", _rule_casino), ("gear", "🛒 Gear & Powers", _rule_gear), ("home", "🏠 Houses, Clans, Pets", _rule_home)]
+               ("casino", "🎰 Casino", _rule_casino), ("gear", "🛒 Gear & Powers", _rule_gear), ("home", "🏠 Houses & Pets", _rule_home)]
 
 
 def rules(topic: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
@@ -280,7 +278,6 @@ async def profile(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         dead = await combat.is_dead(s, uid)
         prot_left = await combat.protection_left(s, uid)
         potion_left = await cooldowns.remaining(s, uid, "buff_potion")
-        clan_row = await clans._member(s, uid)
         owned_houses = [k for k in (await s.execute(select(Property.key).where(Property.user_id == uid))).scalars()
                         if k in life.HOUSES]
     n_ach = len(await progress.achievements_of(uid))
@@ -302,8 +299,6 @@ async def profile(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         status.append(f"🛡 Protected for <b>{dur(prot_left)}</b>")
     if potion_left:
         status.append(f"🧪 Health Potion active (dungeon): +{R.potion_hp} HP for <b>{dur(potion_left)}</b>")
-    if clan_row:
-        status.append(f"🏰 Clan: <b>{esc(clan_row[1].name)}</b>")
     if owned_houses:
         rent = sum(life.HOUSES[k][3] for k in owned_houses)
         status.append(f"🏠 Property: {' '.join(life.HOUSES[k][0] for k in owned_houses)} · rent {num(rent)} 💎/day (/collect)")
@@ -545,11 +540,6 @@ async def rankings(kind: str, page: int, uid: int) -> tuple[str, InlineKeyboardM
     if page > 0: nav.append(B(text="◀️", callback_data=f"lb:{kind}:{page - 1}"))
     if (page + 1) * leaderboard.PAGE < total: nav.append(B(text="▶️", callback_data=f"lb:{kind}:{page + 1}"))
     return "\n".join(lines), kb([tabs] + ([nav] if nav else []) + [back()])
-
-
-def clan_help() -> tuple[str, InlineKeyboardMarkup]:
-    return (f"{brand.line()}\n\n🏰 <b>Clans</b>\n\n/clan create <i>name</i> — {num(R.clan_create_cost)} 💎\n/clan join <i>name</i> · /clan leave · /clan info · /clan top\n"
-            f"/clan deposit <i>amount</i> — level up your clan\n\nEach clan level = <b>+{R.clan_daily_bonus} 💎</b> on /daily for every member."), kb([back()])
 
 
 def pet_help() -> tuple[str, InlineKeyboardMarkup]:
