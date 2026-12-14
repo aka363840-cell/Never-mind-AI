@@ -104,6 +104,29 @@ def test_free_info_tool_urls():
     assert T.earthquake_url().endswith("all_day.geojson")
 
 
+def test_onthisday_and_drug_formatters():
+    assert T.onthisday_url(12, 6).endswith("/selected/12/06")
+    text = T.onthisday_text("06 December", [{
+        "year": 1992,
+        "text": "The Babri <b>Masjid</b> in Ayodhya was demolished.",
+        "pages": [{"content_urls": {"desktop": {"page": "https://en.wikipedia.org/wiki/Babri_Masjid"}}}],
+    }])
+    assert "1992" in text and "Babri" in text and "wikipedia.org" in text
+    assert "<b>Masjid</b>" not in text
+    assert T.onthisday_text("06 December", []) is None
+
+    drug = T.drug_text({
+        "openfda": {"brand_name": ["TYLENOL Extra Strength"], "generic_name": ["ACETAMINOPHEN"]},
+        "active_ingredient": ["Acetaminophen 500 mg"],
+        "purpose": ["Pain reliever/fever reducer"],
+        "warnings": ["Liver warning: this product contains acetaminophen."],
+        "indications_and_usage": ["Temporarily relieves minor aches and pains."],
+    })
+    assert "TYLENOL" in drug and "ACETAMINOPHEN" in drug and "Active ingredients" in drug
+    assert "Purpose" in drug and "FDA warning" in drug and "Usage" in drug and "OpenFDA" in drug
+    assert T.drug_text({}) is None
+
+
 def test_free_info_tool_formatters():
     air = T.air_text({"name": "Mumbai", "admin": "Maharashtra", "country": "India",
                       "current": {"us_aqi": 83, "european_aqi": 52, "pm2_5": 36.1, "pm10": 43.9},

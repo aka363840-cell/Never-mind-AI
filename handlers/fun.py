@@ -9,6 +9,7 @@ from aiogram.types import Message
 from services import webtools
 from utils import brand, content, deck, gifs
 from utils.fmt import esc, mention
+from utils.targets import resolve_target
 
 router = Router()
 
@@ -191,7 +192,7 @@ async def actions_list(m: Message):
     names = sorted(set(ACTIONS) | set(ACTION_ALIASES))
     await m.reply("🎭 <b>Fun actions</b> — reply to someone or add @user\n" +
                   "  ".join(f"/{n}" for n in names) +
-                  "\n\nMore fun: /ship /rate /choose /compliment /roast /iq /lucky /truth /dare /joke /8ball /roll")
+                  "\n\nMore fun: /ship /rate /choose /compliment /roast /iq /lucky /howgay /howcute /howhot /howsmart /howrich /howevil /howcool /howsingle /howdrunk /howstrong /truth /dare /joke /8ball /roll")
 
 
 COMPLIMENTS = ["You light up every chat you enter ✨", "Your vibe is unmatched 😎", "You're smarter than you think 🧠",
@@ -226,8 +227,53 @@ async def roast(m: Message, command: CommandObject):
 
 
 def _daily_seed(uid: int, salt: str) -> int:
+    # uid + IST date + command: deterministic across restarts/redeploys, one answer per person per day.
     from services.arcade import today_ist
     return int(hashlib.sha256(f"{uid}:{salt}:{today_ist()}".encode()).hexdigest()[:8], 16)
+
+
+HOW = {
+    "howgay": ("gay", "🌈"),
+    "howcute": ("cute", "🥰"),
+    "howhot": ("hot", "🔥"),
+    "howsmart": ("smart", "🧠"),
+    "howrich": ("rich", "💰"),
+    "howevil": ("evil", "😈"),
+    "howcool": ("cool", "😎"),
+    "howsingle": ("single", "💔"),
+    "howdrunk": ("drunk", "🍻"),
+    "howstrong": ("strong", "💪"),
+}
+
+
+async def _how_target_async(m: Message, command: CommandObject):
+    """Reply / text-mention / @username -> that person's uid; no target -> the caller."""
+    rep = m.reply_to_message
+    if rep and rep.from_user:
+        return _name(rep.from_user), rep.from_user.id
+    arg = (command.args or "").strip()
+    if not arg:
+        return _name(m.from_user), m.from_user.id
+    try:
+        uid, _ = await resolve_target(m, arg.split())
+    except Exception:
+        uid = None
+    if uid is not None:
+        return f"<b>{esc(arg[:40])}</b>", uid
+    return f"<b>{esc(arg[:40])}</b>", int(hashlib.sha256(arg.lower().encode()).hexdigest()[:12], 16)
+
+
+def _make_how(name: str, label: str, emoji: str):
+    @router.message(Command(name))
+    async def handler(m: Message, command: CommandObject):
+        who, uid = await _how_target_async(m, command)
+        pct = _daily_seed(uid, name) % 101
+        await m.reply(f"{emoji} {who} is <b>{pct}% {label}</b> today.\n<i>Just for fun — same answer all day.</i>")
+    return handler
+
+
+for _cmd, (_label, _emoji) in HOW.items():
+    _make_how(_cmd, _label, _emoji)
 
 
 @router.message(Command("iq"))

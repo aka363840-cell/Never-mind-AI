@@ -89,6 +89,77 @@ def wiki_page_url(title: str) -> str:
     return "https://en.wikipedia.org/wiki/" + quote((title or "").strip().replace(" ", "_"), safe="/")
 
 
+def onthisday_url(month: int, day: int, kind: str = "selected") -> str:
+    return f"https://api.wikimedia.org/feed/v1/wikipedia/en/onthisday/{kind}/{month:02d}/{day:02d}"
+
+
+def onthisday_text(day_label: str, events: list, limit: int = 6) -> str | None:
+    if not events:
+        return None
+    lines = [f"📅 <b>On this day — {html.escape(day_label)}</b>\n"]
+    for ev in events[:limit]:
+        if not isinstance(ev, dict):
+            continue
+        text = re.sub(r"<[^>]+>", " ", str(ev.get("text") or ""))
+        text = re.sub(r"\s+", " ", html.unescape(text)).strip()
+        if not text:
+            continue
+        text = text[:420] + ("…" if len(text) > 420 else "")
+        year = ev.get("year")
+        line = f"• <b>{year}</b> — {html.escape(text)}" if year else f"• {html.escape(text)}"
+        pages = ev.get("pages") or []
+        if isinstance(pages, list) and pages and isinstance(pages[0], dict):
+            cu = pages[0].get("content_urls") or {}
+            page = ((cu.get("desktop") or {}).get("page") if isinstance(cu, dict) else None)
+            if page:
+                line += f' <a href="{html.escape(str(page), quote=True)}">read</a>'
+        lines.append(line)
+    return "\n".join(lines)[:4000] if len(lines) > 1 else None
+
+
+def _drug_value(data: dict, key: str) -> str:
+    v = data.get(key)
+    if isinstance(v, list):
+        v = " ".join(str(x) for x in v if x)
+    if not v:
+        return ""
+    v = re.sub(r"<[^>]+>", " ", html.unescape(str(v)))
+    return re.sub(r"\s+", " ", v).strip()
+
+
+def _strip_label(v: str, pattern: str) -> str:
+    return re.sub(pattern, "", v, count=1, flags=re.I).strip()
+
+
+def drug_text(data: dict) -> str | None:
+    if not isinstance(data, dict):
+        return None
+    fda = data.get("openfda") if isinstance(data.get("openfda"), dict) else {}
+    brand = _drug_value(fda, "brand_name") or _drug_value(data, "brand_name")
+    generic = _drug_value(fda, "generic_name") or _drug_value(data, "generic_name")
+    active = _strip_label(_drug_value(data, "active_ingredient"),
+                          r"^active ingredients?\s*(?:\([^)]*\))?\s*[:\-]?\s*")
+    purpose = _strip_label(_drug_value(data, "purpose"), r"^purpose\s*[:\-]?\s*")
+    boxed = _drug_value(data, "boxed_warning")
+    warning = boxed or _strip_label(_drug_value(data, "warnings"), r"^warnings?\s*[:\-]?\s*")
+    usage = _drug_value(data, "indications_and_usage")
+    if not any((brand, generic, active, purpose, warning, usage)):
+        return None
+    lines = [f"💊 <b>{html.escape((brand or generic or 'Drug label')[:120])}</b>"]
+    if generic and generic != brand:
+        lines.append(f"Generic: {html.escape(generic[:180])}")
+    if active:
+        lines += ["", f"🧪 <b>Active ingredients:</b> {html.escape(active[:500])}"]
+    if purpose:
+        lines += ["", f"🎯 <b>Purpose:</b> {html.escape(purpose[:400])}"]
+    if warning:
+        lines += ["", f"⚠️ <b>FDA warning:</b>\n{html.escape(warning[:900])}"]
+    if usage:
+        lines += ["", f"📖 <b>Usage:</b>\n{html.escape(usage[:700])}"]
+    lines += ["", "<i>Source: OpenFDA (US FDA label). Not medical advice.</i>"]
+    return "\n".join(lines)[:4000]
+
+
 def qr_url(text: str) -> str:
     return "https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=" + quote(text or "", safe="")
 

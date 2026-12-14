@@ -44,6 +44,30 @@ def to_png512(data: bytes) -> bytes:
     return out.getvalue()
 
 
+def to_square512(data: bytes) -> bytes:
+    """Any image -> exactly 512x512 PNG with transparent padding (sendSticker's static sticker rule)."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(data)).convert("RGBA")
+    im.thumbnail((512, 512), Image.LANCZOS)
+    canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    canvas.paste(im, ((512 - im.width) // 2, (512 - im.height) // 2), im)
+    out = io.BytesIO()
+    canvas.save(out, "PNG")
+    return out.getvalue()
+
+
+def to_sticker_webp(data: bytes) -> bytes:
+    """512x512 WebP for sendSticker; WebP keeps photos under Telegram's 512 KB sticker limit."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(to_square512(data))).convert("RGBA")
+    for quality in (90, 80, 70, 60):
+        out = io.BytesIO()
+        im.save(out, "WEBP", quality=quality, method=6)
+        if len(out.getvalue()) <= 512 * 1024:
+            return out.getvalue()
+    return out.getvalue()
+
+
 def to_webp_static(data: bytes) -> bytes:
     """Static sticker: PNG with the longer side exactly 512 (Telegram accepts PNG/WebP; PNG keeps the transparency)."""
     return to_png512(data)

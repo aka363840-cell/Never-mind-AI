@@ -1,4 +1,4 @@
-"""🖼 Stickers: /kang (reply to a sticker or picture -> into YOUR pack) · /newpack <title> · /mypacks · /unkang.
+"""🖼 Stickers: /sticker (photo -> 512×512 sticker) · /kang (reply to a sticker or picture -> into YOUR pack) · /newpack <title> · /mypacks · /unkang.
 Packs are real Telegram sticker packs owned by the bot on your behalf; static, animated and video stickers each get their own pack
 (Telegram does not mix them). A pack holds 120 stickers (50 video), then a new one is started automatically."""
 from __future__ import annotations
@@ -72,6 +72,27 @@ async def _source(m: Message, bot: Bot, emoji_arg: str):
         return None
     png = SP.to_png512(await _download(bot, fid))
     return InputSticker(sticker=BufferedInputFile(png, "sticker.png"), format="static", emoji_list=emo), "static", None
+
+
+@router.message(Command("sticker", "stickerize"))
+async def sticker_cmd(m: Message, bot: Bot):
+    src = m.reply_to_message or m
+    fid = None
+    if src:
+        if src.photo:
+            fid = src.photo[-1].file_id
+        elif src.sticker and not src.sticker.is_animated and not src.sticker.is_video:
+            fid = src.sticker.file_id
+        elif src.document and (src.document.mime_type or "").startswith("image/"):
+            fid = src.document.file_id
+    if not fid:
+        return await m.reply("🖼 Reply to a photo (or a PNG/JPG image) with <code>/sticker</code> and I turn it into a 512×512 sticker.")
+    try:
+        webp = SP.to_sticker_webp(await _download(bot, fid))
+    except Exception:
+        log.exception("sticker maker failed")
+        return await m.reply("❌ I couldn't read that picture. Try a normal photo or PNG/JPG file.")
+    await m.reply_sticker(sticker=BufferedInputFile(webp, "sticker.webp"))
 
 
 @router.message(Command("kang", "addsticker"))

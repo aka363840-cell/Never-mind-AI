@@ -1,4 +1,4 @@
-"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /uv (Open-Meteo) · /news (Bing + Google News RSS)."""
+"""🧰 More tools, all free and keyless: /pdf /resize /barcode (local Pillow) · /gif (ffmpeg) · /uv (Open-Meteo) · /news (Bing + Google News RSS) · /onthisday (Wikimedia) · /drug (OpenFDA)."""
 from __future__ import annotations
 
 import asyncio
@@ -16,7 +16,9 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message, TelegramObj
 from services import webtools
 from services.kv import kv
 from utils import barcode128
+from utils import gifmaker
 from utils import paging
+from utils import toolsfmt as T
 from utils import utilfmt as U
 
 log = logging.getLogger(__name__)
@@ -69,6 +71,13 @@ async def _grab(bot: Bot, fid: str) -> bytes:
     buf = io.BytesIO()
     await bot.download(fid, destination=buf)
     return buf.getvalue()
+
+
+def _video_file(m: Message):
+    clip = m.animation or m.video or m.video_note
+    if clip is None and m.document and (m.document.mime_type or "").startswith("video/"):
+        clip = m.document
+    return clip
 
 
 # ------------------------------------------------------------------ /pdf
@@ -142,6 +151,27 @@ async def resize_cmd(m: Message, bot: Bot, command: CommandObject):
         log.exception("resize failed")
         return await m.reply("⚠️ I couldn't resize that picture.")
     await m.reply_document(BufferedInputFile(data, "resized.jpg"), caption=f"🗜 {old[0]}×{old[1]} → {new[0]}×{new[1]} · {len(data) // 1024} KB")
+
+
+# ------------------------------------------------------------------ /gif
+@router.message(Command("gif", "togif"))
+async def gif_cmd(m: Message, bot: Bot):
+    src = m.reply_to_message or m
+    clip = _video_file(src)
+    if clip is None:
+        return await m.reply("🎞 Reply to a short video or GIF with <code>/gif</code> and I convert it into a looping GIF.")
+    if (clip.file_size or 0) > MAX_BYTES:
+        return await m.reply("❌ That file is too big. Send a shorter clip (up to 20 MB).")
+    if not await _cool(m, 8):
+        return
+    try:
+        data = await gifmaker.video_to_gif(await _grab(bot, clip.file_id))
+    except Exception:
+        log.exception("gif conversion failed")
+        return await m.reply("⚠️ I couldn't convert that video. Try a shorter clip.")
+    if not data:
+        return await m.reply("❌ GIF banane ke liye ffmpeg chahiye, ya clip bahut lambi/bhaari hai. 6 seconds tak ki clip try karo.")
+    await m.reply_animation(BufferedInputFile(data, "video.gif"), caption=f"🎞 {len(data) // 1024} KB · looping GIF")
 
 
 # ------------------------------------------------------------------ /barcode
@@ -232,6 +262,42 @@ async def news_page_cb(cb: CallbackQuery):
         log.exception("news page edit failed")
         return await cb.answer("Could not open that page. Send /news again.", show_alert=True)
     await cb.answer()
+
+
+# ------------------------------------------------------------------ /onthisday
+@router.message(Command("onthisday", "todayinhistory"))
+async def onthisday_cmd(m: Message):
+    if not await _cool(m, 5):
+        return
+    try:
+        events = await webtools.onthisday()
+    except Exception:
+        log.exception("onthisday failed")
+        return await m.reply("⚠️ The history feed isn't reachable right now. Try again in a minute.")
+    from services.arcade import today_ist
+    day = today_ist()
+    text = T.onthisday_text(f"{day.day:02d} {day.strftime('%B')}", events or [])
+    await m.reply(text or "🤷 No verified events found for today.", disable_web_page_preview=True)
+
+
+# ------------------------------------------------------------------ /drug
+@router.message(Command("drug", "medicine"))
+async def drug_cmd(m: Message, command: CommandObject):
+    name = (command.args or (m.reply_to_message.text if m.reply_to_message and m.reply_to_message.text else "")).strip()
+    if not name:
+        return await m.reply("💊 Type a medicine name:\n<code>/drug tylenol</code>\n<code>/drug metformin</code>")
+    if len(name) > 80:
+        return await m.reply("❌ That medicine name is too long. Try the brand or generic name only.")
+    if not await _cool(m, 5):
+        return
+    try:
+        data = await webtools.drug(name)
+    except Exception:
+        log.exception("drug lookup failed")
+        return await m.reply("⚠️ The FDA label service isn't reachable right now. Try again in a minute.")
+    text = T.drug_text(data) if data else None
+    await m.reply(text or f"🤷 No FDA label found for <b>{html.escape(name[:80])}</b>. Try the generic name (e.g. acetaminophen).",
+                  disable_web_page_preview=True)
 
 
 # ------------------------------------------------------------------ /livetest (owner)

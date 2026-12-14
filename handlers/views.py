@@ -571,7 +571,7 @@ def casino_help() -> tuple[str, InlineKeyboardMarkup]:
 def fun_help() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n🎉 <b>Fun &amp; Social</b>\n\n/hug /slap /pat /poke /highfive /cuddle <i>(reply or @user)</i>\n"
             "/kiss /dance /wave /yeet … — see /actions for all of them\n/fish · /mine · /trivia — earn 💎 with mini-games\n/marry · /marriage · /divorce 💍\n/date · /gift · /baby · /adopt · /family 👨‍👩‍👧‍👦\n/houses · /collect 🏠 · /familybonus\n"
-            "/birthday <i>DD-MM</i> — I wish you + gift 🎂 · /birthdays · /wish <i>(reply)</i>\n/roast · /compliment · /rate · /choose · /iq · /lucky\n/ship — love calculator 💘\n/roll <i>2d6</i> — dice 🎲\n/8ball <i>question</i> 🎱\n/truth · /dare · /joke\n"
+            "/birthday <i>DD-MM</i> — I wish you + gift 🎂 · /birthdays · /wish <i>(reply)</i>\n/roast · /compliment · /rate · /choose · /iq · /lucky\n/howgay · /howcute · /howhot · /howsmart · /howrich · /howevil · /howcool · /howsingle · /howdrunk · /howstrong — daily fun %\n/ship — love calculator 💘\n/roll <i>2d6</i> — dice 🎲\n/8ball <i>question</i> 🎱\n/truth · /dare · /joke\n"
             "\n👥 Whisper, tag-all, quote, afk, waifu… → <b>Group Tools</b> button · 🕹 all games → <b>Games</b> button\n\n"
             f"/ask <i>anything</i> — talk to {brand.name()} {brand.EMOJI} (or just say my name in a group!)"), kb([back()])
 
@@ -590,9 +590,13 @@ def group_tools() -> tuple[str, InlineKeyboardMarkup]:
             "/report <i>[reason]</i> — reply to a message to report it to the admins · or reply with <code>@admin</code>\n"
             "/font <i>text</i> — turn plain text into stylish fonts\n"
             "/stext <i>text [black|white] [top|middle|bottom]</i> — reply to a sticker to write text on it (default: black, top)\n"
+            "/sticker — reply to a photo: turn it into a 512×512 sticker\n"
+            "/gif — reply to a short video or GIF: convert it into a looping GIF\n"
             "🧰 <b>Free web tools</b> (no AI · no signup)\n"
             "/weather <i>city</i> — current temperature &amp; wind speed\n"
             "/news <i>topic</i> — latest news with summaries (◀️ ▶️ pages)\n"
+            "/onthisday — verified historical events for today (Wikimedia)\n"
+            "/drug <i>medicine</i> — FDA label: active ingredients, purpose &amp; warnings\n"
             "/wiki <i>topic</i> — full Wikipedia article (◀️ ▶️ pages)\n"
             "/read <i>url</i> — clean article text (split into parts if long)\n"
             "/qr <i>text or link</i> — QR code image\n"

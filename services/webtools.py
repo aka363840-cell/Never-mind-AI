@@ -1,4 +1,4 @@
-"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read, /qr, /short, /tts, /air, /sun, /time, /crypto, /country, /pokemon, /anime, /book, /recipe and /earthquake."""
+"""Tiny free web lookups (no API key): /meaning, /convert, /weather, /wiki, /read, /qr, /short, /tts, /air, /sun, /time, /crypto, /country, /pokemon, /anime, /book, /recipe, /earthquake, /onthisday and /drug."""
 from __future__ import annotations
 
 import asyncio
@@ -182,6 +182,33 @@ async def wiki_full(topic: str):
         return None
     title = str(page.get("title") or q)
     return {"title": title, "extract": extract, "url": T.wiki_page_url(title)}
+
+
+async def onthisday(day=None):
+    """Wikimedia 'On this day' selected events for today (IST); falls back to the full events feed."""
+    from services.arcade import today_ist
+    d = day or today_ist()
+    for kind in ("selected", "events"):
+        data = await _get_json_checked(T.onthisday_url(d.month, d.day, kind))
+        events = data.get(kind) if isinstance(data, dict) else None
+        if isinstance(events, list) and events:
+            return events
+    return None
+
+
+async def drug(name: str):
+    """OpenFDA drug label by brand, generic or substance name. None = no label found; network errors raise."""
+    q = (name or "").strip()[:80]
+    if not q:
+        return None
+    term = quote(q, safe="")
+    for field in ("openfda.brand_name", "openfda.generic_name", "openfda.substance_name"):
+        data = await _get_json_checked(
+            f"https://api.fda.gov/drug/label.json?search={field}:%22{term}%22&limit=1")
+        results = data.get("results") if isinstance(data, dict) else None
+        if isinstance(results, list) and results and isinstance(results[0], dict):
+            return results[0]
+    return None
 
 
 async def read(url: str) -> str | None:

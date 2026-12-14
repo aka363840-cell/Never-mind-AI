@@ -21,3 +21,15 @@ def test_png512():
     Image.new("RGB", (1000, 400), "red").save(b, "JPEG")
     out = Image.open(io.BytesIO(SP.to_png512(b.getvalue())))
     assert out.format == "PNG" and out.size == (512, 205)
+
+
+def test_square_sticker_webp():
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (1000, 400), "blue").save(b, "JPEG")
+    png = Image.open(io.BytesIO(SP.to_square512(b.getvalue())))
+    assert png.format == "PNG" and png.size == (512, 512)
+    raw = SP.to_sticker_webp(b.getvalue())
+    assert 0 < len(raw) <= 512 * 1024
+    webp = Image.open(io.BytesIO(raw))
+    assert webp.format == "WEBP" and webp.size == (512, 512)
