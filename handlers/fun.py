@@ -192,7 +192,7 @@ async def actions_list(m: Message):
     names = sorted(set(ACTIONS) | set(ACTION_ALIASES))
     await m.reply("🎭 <b>Fun actions</b> — reply to someone or add @user\n" +
                   "  ".join(f"/{n}" for n in names) +
-                  "\n\nMore fun: /ship /rate /choose /compliment /roast /iq /lucky /howgay /howcute /howhot /howsmart /howrich /howevil /howcool /howsingle /howdrunk /howstrong /truth /dare /joke /8ball /roll")
+                  "\n\nMore fun: /ship /rate /choose /compliment /roast /iq /lucky /howgay /howcute /howhot … /truth /dare /joke /8ball /roll")
 
 
 COMPLIMENTS = ["You light up every chat you enter ✨", "Your vibe is unmatched 😎", "You're smarter than you think 🧠",
@@ -268,7 +268,7 @@ def _make_how(name: str, label: str, emoji: str):
     async def handler(m: Message, command: CommandObject):
         who, uid = await _how_target_async(m, command)
         pct = _daily_seed(uid, name) % 101
-        await m.reply(f"{emoji} {who} is <b>{pct}% {label}</b> today.\n<i>Just for fun — same answer all day.</i>")
+        await m.reply(f"{emoji} {who} is <b>{pct}% {label}</b> today.")
     return handler
 
 
