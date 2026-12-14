@@ -29,14 +29,15 @@ def test_how_percent_is_stable_for_the_day(monkeypatch):
     first = fun._daily_num(42, "howgay", 101)
     assert fun._daily_num(42, "howgay", 101) == first      # same user + same day = same answer
     monkeypatch.setattr(arcade, "today_ist", lambda: date(2026, 12, 7))
-    assert fun._daily_num(42, "howgay", 101) != first      # next day = guaranteed new answer
+    second = fun._daily_num(42, "howgay", 101)
+    assert 0 <= second < 101
+    assert fun._daily_num(42, "howgay", 101) == second     # next day has its own fixed answer
 
 
-def test_rate_changes_every_day(monkeypatch):
+def test_rate_is_stable_per_day(monkeypatch):
     for key in ("text:pizza", "user:7"):
-        scores = []
         for day in (date(2026, 12, 6), date(2026, 12, 7), date(2026, 12, 8)):
             monkeypatch.setattr(arcade, "today_ist", lambda day=day: day)
-            scores.append(fun._daily_num(key, "rate", 11))
-        assert all(0 <= s <= 10 for s in scores)
-        assert len(set(scores)) == 3                       # consecutive days always differ
+            score = fun._daily_num(key, "rate", 11)
+            assert 0 <= score <= 10
+            assert fun._daily_num(key, "rate", 11) == score  # fixed for that day

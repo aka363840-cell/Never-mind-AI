@@ -1,6 +1,5 @@
 """Social / party commands. No wallets or game state involved."""
 import hashlib
-import math
 import random
 
 from aiogram import Router
@@ -234,16 +233,11 @@ def _daily_seed(uid: int, salt: str) -> int:
 
 
 def _daily_num(key, salt: str, mod: int) -> int:
-    """Deterministic 0..mod-1 that changes every IST day; the coprime step makes yesterday's value impossible."""
+    """Deterministic 0..mod-1 for the current IST day; next day is a fresh random-looking value."""
     if mod <= 1:
         return 0
     from services.arcade import today_ist
-    day = today_ist()
-    base = int(hashlib.sha256(f"{key}:{salt}:base".encode()).hexdigest()[:8], 16) % mod
-    step = int(hashlib.sha256(f"{key}:{salt}:step".encode()).hexdigest()[:8], 16) % (mod - 1) + 1
-    while math.gcd(step, mod) != 1:
-        step = step % (mod - 1) + 1
-    return (base + day.toordinal() * step) % mod
+    return int(hashlib.sha256(f"{key}:{salt}:{today_ist()}".encode()).hexdigest()[:8], 16) % mod
 
 
 HOW = {
