@@ -721,7 +721,7 @@ async def live_dare() -> str | None:
 
 async def live_joke() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://v2.jokeapi.dev/joke/Any?blacklistFlags=nsfw,religious,political,racist,sexist,explicit",
+    for url in ("https://v2.jokeapi.dev/joke/Any",
                 "https://icanhazdadjoke.com/"):
         j = U.parse_joke(await _fun_json(url))
         if j:
@@ -767,7 +767,7 @@ async def probe_live() -> list[tuple[str, str]]:
         ("riddle", "json", "https://riddles-api.vercel.app/random", U.parse_riddle),
         ("truth", "json", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
         ("dare", "json", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
-        ("joke 1", "json", "https://v2.jokeapi.dev/joke/Any?blacklistFlags=nsfw,religious,political,racist,sexist,explicit", U.parse_joke),
+        ("joke 1", "json", "https://v2.jokeapi.dev/joke/Any", U.parse_joke),
         ("joke 2", "json", "https://icanhazdadjoke.com/", U.parse_joke),
         ("fortune", "json", "https://api.adviceslip.com/advice", U.parse_advice),
         ("horoscope 1", "json", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
