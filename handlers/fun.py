@@ -10,6 +10,7 @@ from services import webtools
 from utils import brand, content, deck, gifs
 from utils.fmt import esc, mention
 from utils.targets import resolve_target
+from utils.telegram import delete_after
 
 router = Router()
 
@@ -172,19 +173,22 @@ async def ship(m: Message, command: CommandObject):
 @router.message(Command("truth"))
 async def truth(m: Message):
     live = await webtools.live_truth()
-    await m.reply(f"🫢 <b>Truth:</b> {esc(live) if live else deck.pick('truth', TRUTH, m.chat.id)}")
+    sent = await m.reply(f"🫢 <b>Truth:</b> {esc(live) if live else deck.pick('truth', TRUTH, m.chat.id)}")
+    delete_after(sent)
 
 
 @router.message(Command("dare"))
 async def dare(m: Message):
     live = await webtools.live_dare()
-    await m.reply(f"😈 <b>Dare:</b> {esc(live) if live else deck.pick('dare', DARE, m.chat.id).format(bot=esc(brand.name()))}")
+    sent = await m.reply(f"😈 <b>Dare:</b> {esc(live) if live else deck.pick('dare', DARE, m.chat.id).format(bot=esc(brand.name()))}")
+    delete_after(sent)
 
 
 @router.message(Command("joke"))
 async def joke(m: Message):
     live = await webtools.live_joke()
-    await m.reply(esc(live) if live else deck.pick('joke', JOKES, m.chat.id))
+    sent = await m.reply(esc(live) if live else deck.pick('joke', JOKES, m.chat.id))
+    delete_after(sent)
 
 
 @router.message(Command("actions", "fun"))
@@ -225,7 +229,8 @@ async def compliment(m: Message, command: CommandObject):
 async def roast(m: Message, command: CommandObject):
     who, _ = _victim(m, command)
     live = await webtools.live_roast()
-    await m.reply(f"🔥 {who}: {esc(live) if live else deck.pick('roast', ROASTS, m.chat.id)}")
+    sent = await m.reply(f"🔥 {who}: {esc(live) if live else deck.pick('roast', ROASTS, m.chat.id)}")
+    delete_after(sent)
 
 
 def _daily_num(key, salt: str, mod: int) -> int:

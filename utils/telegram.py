@@ -75,6 +75,24 @@ async def safe_send(bot: Bot, chat_id: int, text: str, kb: InlineKeyboardMarkup 
     return None
 
 
+_delete_tasks: set[asyncio.Task] = set()
+
+
+async def _delete_later(msg: Message, delay: float) -> None:
+    await asyncio.sleep(delay)
+    try:
+        await msg.delete()
+    except Exception:
+        log.debug("auto-delete failed", exc_info=True)
+
+
+def delete_after(msg: Message, delay: float = 60) -> None:
+    """Delete a bot message later. Best effort: the bot may lack delete rights in a group."""
+    task = asyncio.create_task(_delete_later(msg, delay))
+    _delete_tasks.add(task)
+    task.add_done_callback(_delete_tasks.discard)
+
+
 def split_text(text: str, n: int = 4000) -> list[str]:
     parts: list[str] = []
     while len(text) > n:
