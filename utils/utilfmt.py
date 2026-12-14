@@ -136,12 +136,9 @@ def _clean(s, limit: int) -> str:
     return re.sub(r"\s+", " ", html.unescape(str(s or ""))).strip()[:limit]
 
 
-_BAD = re.compile(r"\b(fuck\w*|shit\w*|bastard\w*|bitch\w*|asshole\w*|dick\w*|cock\w*|pussy|slut\w*|whore\w*|cunt\w*|nude|naked|sex\w*|porn\w*|rape\w*|nigg\w*|fag\w*|damn\w*|crap|piss\w*|drunk|kill yourself)\b", re.I)
-
-
 def _ok(t: str) -> str | None:
     """Live text from the web goes into group chats: drop anything rude or adult (the bot then uses its own lines)."""
-    return None if not t or _BAD.search(t) else t
+    return t or None                                      # (no word filter any more: owner's choice)
 
 
 def parse_fact(d) -> str | None:
@@ -163,13 +160,10 @@ def parse_horoscope(d) -> str | None:
     return _ok(t) if len(t) >= 30 else None
 
 
-_RISKY = re.compile(r"\b(gender|boy|girl|boyfriend|girlfriend|opposite sex|clothes|clothing|underwear|bra|panties|shirt off|strip\w*|undress\w*|kiss\w*|lick\w*|make ?out|twerk\w*|lap|body|bodies|breast\w*|butt|booty|hot|sexy|alcohol|beer|vodka|wine|shots?|smok\w*|cigarette\w*|vape\w*|weed|drug\w*|hook ?up|dating|date|ex|crush|virgin\w*|pregnan\w*|religion|politic\w*|suicid\w*|die|death)\b", re.I)
-
-
 def parse_truth_dare(d) -> str | None:
-    """Truth/dare for a group of all ages: the usual filter plus anything about gender, clothes, body, kissing, drinking, dating, religion..."""
+    """Truth or dare text from the web (the API's own rating=pg is the only limit)."""
     t = _clean(d.get("question") if isinstance(d, dict) else "", 300)
-    return _ok(t) if len(t) >= 10 and not _RISKY.search(t) else None
+    return _ok(t) if len(t) >= 10 else None
 
 
 def parse_joke(d) -> str | None:

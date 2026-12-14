@@ -79,22 +79,13 @@ def test_live_truth_dare_joke_advice_parsers():
     assert F.parse_advice({"slip": {"advice": "Smile more than you cry."}}) == "Smile more than you cry." and F.parse_advice(None) is None
 
 
-def test_live_text_filter_and_joke_shapes():
-    assert F.parse_advice({"slip": {"advice": "Don't let the bastards grind you down."}}) is None
-    assert F.parse_advice({"slip": {"advice": "Drink more water every day."}}) == "Drink more water every day."
-    assert F.parse_fact({"text": "A very long fact about sex and other things."}) is None
+def test_live_text_has_no_word_filter_and_joke_shapes():
+    assert F.parse_advice({"slip": {"advice": "Don't let the bastards grind you down."}}) == "Don't let the bastards grind you down."
+    assert F.parse_truth_dare({"question": "Kiss the person on your left"}) == "Kiss the person on your left"
     assert F.parse_joke({"type": "single", "joke": "I told my wife she drew her eyebrows too high."}).startswith("I told")
     assert F.parse_joke({"type": "twopart", "setup": "Why did the cow?", "delivery": "To get to the udder side."}) == "Why did the cow?\n\nTo get to the udder side."
     assert F.parse_joke({"error": True, "type": "single", "joke": "x" * 20}) is None
     assert F.parse_horoscope_alt({"horoscope": "You will have a calm and steady day with good news in the evening."})
-
-
-def test_truth_dare_extra_strict():
-    for bad in ("Wear a clothing item often associated with a different gender tomorrow", "Kiss the person on your left", "Show your last text to your crush",
-                "Take a shot of something strong"):
-        assert F.parse_truth_dare({"question": bad}) is None, bad
-    assert F.parse_truth_dare({"question": "Do your best impression of a famous singer."})
-    assert F.parse_truth_dare({"question": "What is the silliest thing you did as a child?"})
 
 
 def test_horoscope_new_api_shape_and_riddle_flow_source():
