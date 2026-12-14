@@ -123,3 +123,22 @@ def test_lite_only_when_the_best_is_out_on_all_keys_then_the_best_returns():
     p._quota_rest.clear()
     _, back = _gen(p, lambda m, k: _ok())
     assert [m for m, _ in back] == ["g-9-flash"] and p.last_model == "g-9-flash"
+
+
+def test_model_status_explains_why_a_better_model_is_not_used():
+    import time
+    import importlib
+    try:
+        gem = importlib.import_module("ai.gemini")
+    except Exception:
+        import pytest
+        pytest.skip("gemini module needs aiohttp")
+    g = gem.GeminiProvider.__new__(gem.GeminiProvider)
+    now = time.monotonic()
+    g._models = ["m-best", "m-quota", "m-ok"]
+    g._keys = ["k1", "k2"]
+    g._model_rest = {"m-best": now + 3600}
+    g._model_why = {"m-best": "name not found for these keys"}
+    g._quota_rest = {("k1", "m-quota"): now + 600}
+    s = g.model_status()
+    assert "m-best: 🚫 paused - name not found" in s and "m-quota: ⏳" in s and "1/2 keys" in s and "m-ok: ✅ ready" in s

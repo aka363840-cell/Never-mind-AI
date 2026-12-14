@@ -87,6 +87,7 @@ class GeminiProvider:
         self._models = [_norm(m) for m in validate_models(models)]
         self._model_rest: dict[str, float] = {}   # model -> parked until (monotonic): missing (404) for hours, too slow for 2 min
         self._quota_rest: dict[tuple[str, str], float] = {}   # (key, model) -> parked until after a 429 on THAT key+model
+        self._model_why: dict[str, str] = {}      # model -> why it is paused (shown by /aitest)
         self.last_model = ""                       # the model that answered last (shown by /aitest)
         self._max_tokens = max_tokens
         self._req_timeout = timeout             # one HTTP request never waits longer than this
@@ -164,6 +165,7 @@ class GeminiProvider:
                     log.error("Gemini key #%d/%d rejected (invalid/blocked) -> parked 10 min", idx + 1, len(self._keys))
                 elif getattr(err, "missing", False):
                     self._model_rest[model] = time.monotonic() + 6 * 3600
+                    self._model_why[model] = "name not found for these keys"
                     break                                   # the model does not exist for us: no point on the other keys
                 elif self._model_rest.get(model, 0) > time.monotonic():
                     break                                   # parked as too slow
@@ -197,6 +199,7 @@ class GeminiProvider:
                     self._quota_rest[(key, model)] = time.monotonic() + min(max(err.retry_after, 60), 1800)
                 elif getattr(err, "missing", False):
                     self._model_rest[model] = time.monotonic() + 6 * 3600     # the model name does not exist for us: stop asking every message
+                    self._model_why[model] = "name not found for these keys"
                 if getattr(err, "auth", False):          # bad/blocked key: every model will fail the same way
                     return None
             return None
@@ -233,7 +236,23 @@ class GeminiProvider:
             except Exception as e:  # noqa: BLE001
                 lines.append(f"{tag}: ❌ {type(e).__name__}: {e}")
         head = f"{ok_n}/{len(self._keys)} keys working. Keys rotate automatically when one runs out."
-        return ok_n > 0, head + "\n" + "\n".join(lines)
+        return ok_n > 0, head + "\n" + "\n".join(lines) + "\n\n" + self.model_status()
+
+    def model_status(self) -> str:
+        """Why a better model is not answering: one line per configured model (in the order they are tried)."""
+        now = time.monotonic()
+        out = ["Models (tried in this order):"]
+        for m in self._models:
+            if self._model_rest.get(m, 0) > now:
+                left = int(self._model_rest[m] - now)
+                out.append(f"• {m}: 🚫 paused - {self._model_why.get(m, 'failed')} (back in ~{max(left // 60, 1)} min)")
+                continue
+            quota = [(k, t - now) for (k, mm), t in self._quota_rest.items() if mm == m and t > now]
+            if quota:
+                out.append(f"• {m}: ⏳ daily/minute quota used up on {len(quota)}/{len(self._keys)} keys (next retry in ~{max(int(min(q[1] for q in quota)) // 60, 1)} min)")
+            else:
+                out.append(f"• {m}: ✅ ready")
+        return "\n".join(out)
 
     # ------------------------------------------------------------------ internals
     async def _attempt(self, model: str, body: dict, key: str, t_end: float | None = None) -> tuple[str | None, Exception | None]:
@@ -247,6 +266,7 @@ class GeminiProvider:
                 err = AIUnavailable(f"network error: {type(e).__name__}")
                 if isinstance(e, (TimeoutError, asyncio.TimeoutError)) and len(self._models) > 1 and model in self._models:
                     self._model_rest[model] = time.monotonic() + 120       # slow model -> the others go first for 2 minutes
+                    self._model_why[model] = "slow (timed out)"
                     return None, err                                       # timed out: never wait twice on the same model
                 err.transient = True                                       # type: ignore[attr-defined]
                 self.last_error = f"{model}: {err}"
