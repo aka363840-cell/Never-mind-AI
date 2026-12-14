@@ -22,7 +22,7 @@ MENU_PAGES: list[tuple[str, list[list[tuple[str, str]]]]] = [
     ]),
     ("⚔️ Action & Adventure", [
         [("⚔️ Combat & PvP", "nav:combat"), ("🗺 Realm", "nav:realm")],
-        [("🐾 Pets & Hunt", "nav:pet"), ("🏰 Clan", "nav:clan")],
+        [("🐾 Pets & Hunt", "nav:pet")],
         [("🎰 Casino", "nav:casino"), ("🕹 Games", "nav:arcade")],
         [("🎮 Ella Gaming", "ella:app:m"), ("🎓 Academy Life", "nav:academy")],
     ]),
