@@ -12,7 +12,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton as B, Message
 from database.models import User
 from database.session import db
 from keyboards.menus import kb
-from services import extras
+from services import extras, webtools
 from services.errors import GameError
 from services.kv import kv
 from utils import content, deck, gifs
@@ -66,6 +66,23 @@ QUESTIONS: list[tuple[str, list[str], int]] = [
     ("Which vitamin do we get from sunlight?", ["Vitamin D", "Vitamin C", "Vitamin A", "Vitamin B12"], 0),
 ]
 QUESTIONS += content.QUESTIONS_MORE          # appended: old question buttons keep working
+_LIVE_QUESTIONS = 0                          # how many live questions were added (capped so memory stays small)
+
+
+async def _live_trivia_idx() -> int | None:
+    """A fresh question from the web, appended to QUESTIONS so the usual answer check works; None -> use the built-in ones."""
+    global _LIVE_QUESTIONS
+    if _LIVE_QUESTIONS >= 300:
+        return None
+    q = await webtools.live_trivia()
+    if not q:
+        return None
+    for i in range(len(QUESTIONS) - 1, max(len(QUESTIONS) - 1 - _LIVE_QUESTIONS, -1), -1):
+        if QUESTIONS[i][0] == q[0]:
+            return i
+    QUESTIONS.append(q)
+    _LIVE_QUESTIONS += 1
+    return len(QUESTIONS) - 1
 
 
 @router.message(Command("fish", "fishing"))
@@ -84,7 +101,9 @@ async def mine(m: Message, db_user: User):
 @router.message(Command("trivia", "quiz"))
 async def trivia(m: Message, db_user: User):
     await extras.trivia_start(db_user.id)
-    qid = deck.draw("trivia", len(QUESTIONS), m.chat.id)
+    qid = await _live_trivia_idx()
+    if qid is None:
+        qid = deck.draw("trivia", len(QUESTIONS), m.chat.id)
     q, opts, _ = QUESTIONS[qid]
     order = list(range(len(opts)))
     random.shuffle(order)

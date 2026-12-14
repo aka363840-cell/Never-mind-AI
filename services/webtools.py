@@ -763,10 +763,31 @@ async def live_compliment() -> str | None:
 
 async def live_roast() -> str | None:
     from utils import utilfmt as U
-    t = U.parse_roast(await _fun_json("https://evilinsult.com/generate_insult.php?lang=en&type=json"))
+    t = U.parse_roast(await _fun_json(
+        f"https://evilinsult.com/generate_insult.php?lang=en&type=json&t={time.time_ns()}"))
     if not t:
         t = U.parse_roast_text(await _fun_text("https://insult.mattbas.org/api/insult"))
     return t
+
+
+async def live_trivia() -> tuple[str, list[str], int] | None:
+    from utils import utilfmt as U
+    for url, parse in (("https://opentdb.com/api.php?amount=1&type=multiple", U.parse_trivia_opentdb),
+                       ("https://the-trivia-api.com/v2/questions?limit=1&types=text_choice", U.parse_trivia_alt)):
+        t = parse(await _fun_json(url))
+        if t:
+            return t
+    return None
+
+
+async def live_wyr() -> tuple[str, str] | None:
+    from utils import utilfmt as U
+    for url in ("https://api.truthordarebot.xyz/v1/wyr",
+                "https://api.truthordarebot.xyz/api/wyr"):
+        w = U.parse_wyr(await _fun_json(url))
+        if w:
+            return w
+    return None
 
 
 _fortune_cache: dict[tuple[int, str], str] = {}
@@ -812,12 +833,16 @@ async def probe_live() -> list[tuple[str, str]]:
         ("fortune 1", "json", "https://api.adviceslip.com/advice", U.parse_advice),
         ("fortune 2", "json", "https://api.quotable.kurokeita.dev/api/quotes/random", U.parse_quote),
         ("fortune 3", "json", "https://api.kanye.rest", U.parse_quote),
+        ("trivia 1", "json", "https://opentdb.com/api.php?amount=1&type=multiple", U.parse_trivia_opentdb),
+        ("trivia 2", "json", "https://the-trivia-api.com/v2/questions?limit=1&types=text_choice", U.parse_trivia_alt),
+        ("wyr 1", "json", "https://api.truthordarebot.xyz/v1/wyr", U.parse_wyr),
+        ("wyr 2", "json", "https://api.truthordarebot.xyz/api/wyr", U.parse_wyr),
         ("horoscope 1", "json", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
         ("horoscope 2", "html", "https://www.horoscope.com/us/horoscopes/general/horoscope-general-daily-today.aspx?sign=5", U.parse_horoscope_html),
         ("horoscope 3", "html", "https://www.ganeshaspeaks.com/horoscopes/daily-horoscope/leo/", U.parse_horoscope_ganesha),
         ("compliment 1", "json", "https://compliments-api.vercel.app/random", U.parse_compliment),
         ("compliment 2", "json", "https://compliments-api.vercel.app/", U.parse_compliment),
-        ("roast 1", "json", "https://evilinsult.com/generate_insult.php?lang=en&type=json", U.parse_roast),
+        ("roast 1", "json", f"https://evilinsult.com/generate_insult.php?lang=en&type=json&t={time.time_ns()}", U.parse_roast),
         ("roast 2", "text", "https://insult.mattbas.org/api/insult", U.parse_roast_text),
     ]
     out = []

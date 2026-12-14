@@ -540,8 +540,29 @@ def _wy_kb(gid: str) -> InlineKeyboardMarkup:
                [B(text="🔁 Another one", callback_data="ar:wy")]])
 
 
+_LIVE_WYR = 0                                           # how many live WYR entries were added (capped so memory stays small)
+
+
+async def _live_wyr_idx() -> int | None:
+    """A fresh poll from the web, appended to arcade.WYR so the usual vote buttons work; None -> use the built-in ones."""
+    global _LIVE_WYR
+    if _LIVE_WYR >= 300:
+        return None
+    w = await webtools.live_wyr()
+    if not w:
+        return None
+    for i in range(len(arcade.WYR) - 1, max(len(arcade.WYR) - 1 - _LIVE_WYR, -1), -1):
+        if arcade.WYR[i] == w:
+            return i
+    arcade.WYR.append(w)
+    _LIVE_WYR += 1
+    return len(arcade.WYR) - 1
+
+
 async def do_wyr(msg: Message, user: User, reply: bool = True) -> None:
-    idx = deck.draw("wyr", len(arcade.WYR), deck.chat_of(msg))      # shuffle-bag: no repeats until all were shown
+    idx = await _live_wyr_idx()
+    if idx is None:
+        idx = deck.draw("wyr", len(arcade.WYR), deck.chat_of(msg))      # shuffle-bag: no repeats until all were shown
     gid = _gid()
     await kv.put(f"wy:{gid}", json.dumps({"q": idx, "v": {}, "n": {}}), 86400)
     await _say(msg, _wy_text(arcade.WYR[idx], {}), _wy_kb(gid), reply)

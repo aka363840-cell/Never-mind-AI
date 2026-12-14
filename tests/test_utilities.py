@@ -106,6 +106,22 @@ def test_live_compliment_roast_and_dad_joke_parsers():
     assert F.parse_horoscope_ganesha("<html>no horoscope here</html>") is None
 
 
+def test_live_trivia_and_wyr_parsers():
+    opentdb = {"response_code": 0, "results": [{
+        "question": "What&#039;s the capital of France?", "correct_answer": "Paris",
+        "incorrect_answers": ["Lyon", "Marseille", "Nice"]}]}
+    assert F.parse_trivia_opentdb(opentdb) == ("What's the capital of France?", ["Paris", "Lyon", "Marseille", "Nice"], 0)
+    assert F.parse_trivia_opentdb({"response_code": 1}) is None
+    assert F.parse_trivia_opentdb({"response_code": 0, "results": []}) is None
+    alt = [{"question": {"text": "Which planet is closest to the Sun?"}, "correctAnswer": "Mercury",
+            "incorrectAnswers": ["Venus", "Earth", "Mars"]}]
+    assert F.parse_trivia_alt(alt) == ("Which planet is closest to the Sun?", ["Mercury", "Venus", "Earth", "Mars"], 0)
+    assert F.parse_trivia_alt([]) is None
+    assert F.parse_wyr({"question": "Would you rather be able to fly or turn invisible?"}) == ("be able to fly", "turn invisible")
+    assert F.parse_wyr({"question": "No choice here"}) is None
+    assert F.parse_wyr({}) is None
+
+
 def test_live_text_has_no_word_filter_and_joke_shapes():
     assert F.parse_advice({"slip": {"advice": "Don't let the bastards grind you down."}}) == "Don't let the bastards grind you down."
     assert F.parse_truth_dare({"question": "Kiss the person on your left"}) == "Kiss the person on your left"

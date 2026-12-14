@@ -230,6 +230,42 @@ def parse_horoscope_ganesha(raw) -> str | None:
     return _ok(t) if len(t) >= 30 else None
 
 
+def parse_wyr(d) -> tuple[str, str] | None:
+    if not isinstance(d, dict):
+        return None
+    s = _clean(d.get("question"), 400)
+    s = re.sub(r"^(?:would you rather|what would you rather)\s+", "", s, flags=re.I).strip().rstrip(" ?")
+    a, sep, b = s.partition(" or ")
+    a, b = a.strip(" ,"), b.strip(" ,")
+    return (a, b) if sep and 4 <= len(a) <= 180 and 4 <= len(b) <= 180 else None
+
+
+def parse_trivia_opentdb(d) -> tuple[str, list[str], int] | None:
+    if not isinstance(d, dict) or d.get("response_code") != 0:
+        return None
+    rows = d.get("results")
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return None
+    r = rows[0]
+    q = _clean(r.get("question"), 300)
+    right = _clean(r.get("correct_answer"), 120)
+    wrong = [_clean(x, 120) for x in (r.get("incorrect_answers") or []) if _clean(x, 120)]
+    opts = [right] + wrong[:3]
+    return (q, opts, 0) if len(q) >= 10 and right and len(wrong) >= 3 and len(set(opts)) == 4 else None
+
+
+def parse_trivia_alt(d) -> tuple[str, list[str], int] | None:
+    if not isinstance(d, list) or not d or not isinstance(d[0], dict):
+        return None
+    r = d[0]
+    qd = r.get("question") if isinstance(r.get("question"), dict) else {}
+    q = _clean(qd.get("text"), 300)
+    right = _clean(r.get("correctAnswer"), 120)
+    wrong = [_clean(x, 120) for x in (r.get("incorrectAnswers") or []) if _clean(x, 120)]
+    opts = [right] + wrong[:3]
+    return (q, opts, 0) if len(q) >= 10 and right and len(wrong) >= 3 and len(set(opts)) == 4 else None
+
+
 def parse_advice(d) -> str | None:
     t = _clean(((d or {}).get("slip") or {}).get("advice") if isinstance(d, dict) and isinstance(d.get("slip"), dict) else "", 300)
     return _ok(t) if len(t) >= 10 else None
