@@ -217,19 +217,15 @@ def _victim(m: Message, command: CommandObject):
 @router.message(Command("compliment"))
 async def compliment(m: Message, command: CommandObject):
     who, _ = _victim(m, command)
-    await m.reply(f"💖 {who}: {deck.pick('compliment', COMPLIMENTS, m.chat.id)}")
+    live = await webtools.live_compliment()
+    await m.reply(f"💖 {who}: {esc(live) if live else deck.pick('compliment', COMPLIMENTS, m.chat.id)}")
 
 
 @router.message(Command("roast"))
 async def roast(m: Message, command: CommandObject):
     who, _ = _victim(m, command)
-    await m.reply(f"🔥 {who}: {deck.pick('roast', ROASTS, m.chat.id)}")
-
-
-def _daily_seed(uid: int, salt: str) -> int:
-    # uid + IST date + command: deterministic across restarts/redeploys, one answer per person per day.
-    from services.arcade import today_ist
-    return int(hashlib.sha256(f"{uid}:{salt}:{today_ist()}".encode()).hexdigest()[:8], 16)
+    live = await webtools.live_roast()
+    await m.reply(f"🔥 {who}: {esc(live) if live else deck.pick('roast', ROASTS, m.chat.id)}")
 
 
 def _daily_num(key, salt: str, mod: int) -> int:
@@ -287,13 +283,13 @@ for _cmd, (_label, _emoji) in HOW.items():
 @router.message(Command("iq"))
 async def iq(m: Message, command: CommandObject):
     who, uid = _victim(m, command)
-    await m.reply(f"🧠 {who}'s IQ today: <b>{70 + _daily_seed(uid, 'iq') % 81}</b>  (just for fun!)")
+    await m.reply(f"🧠 {who}'s IQ today: <b>{70 + _daily_num(uid, 'iq', 81)}</b>")
 
 
 @router.message(Command("lucky"))
 async def lucky(m: Message, command: CommandObject):
     who, uid = _victim(m, command)
-    await m.reply(f"🍀 {who}'s luck today: <b>{_daily_seed(uid, 'lucky') % 101}%</b>\nMood: {MOODS[_daily_seed(uid, 'mood') % len(MOODS)]}")
+    await m.reply(f"🍀 {who}'s luck today: <b>{_daily_num(uid, 'lucky', 101)}%</b>\nMood: {MOODS[_daily_num(uid, 'mood', len(MOODS))]}")
 
 
 @router.message(Command("rate"))

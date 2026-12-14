@@ -656,6 +656,20 @@ async def _fun_json(url: str):
         return None
 
 
+async def _fun_text(url: str) -> str | None:
+    try:
+        async with aiohttp.ClientSession(timeout=_FUN_TIMEOUT, headers=_HEADERS) as s:
+            async with s.get(url) as r:
+                return await r.text() if r.status == 200 else None
+    except Exception as e:  # noqa: BLE001
+        log.info("live content %s failed: %s", url.split("/")[2], e)
+        return None
+
+
+_HORO_NUM = {"aries": 1, "taurus": 2, "gemini": 3, "cancer": 4, "leo": 5, "virgo": 6,
+             "libra": 7, "scorpio": 8, "sagittarius": 9, "capricorn": 10, "aquarius": 11, "pisces": 12}
+
+
 async def live_fact() -> str | None:
     from utils import utilfmt as U
     return U.parse_fact(await _fun_json("https://uselessfacts.jsph.pl/api/v2/facts/random?language=en"))
@@ -676,6 +690,11 @@ async def live_horoscope(sign: str) -> str | None:
     t = U.parse_horoscope(await _fun_json(f"https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign={quote(sign.capitalize())}"))
     if not t:                                          # second source (same idea, different host)
         t = U.parse_horoscope_alt(await _fun_json(f"https://ohmanda.com/api/horoscope/{quote(sign.lower())}/"))
+    if not t:                                          # third source: HTML page, no key
+        num = _HORO_NUM.get(sign.lower())
+        if num:
+            t = U.parse_horoscope_html(await _fun_text(
+                f"https://www.horoscope.com/us/horoscopes/general/horoscope-general-daily-today.aspx?sign={num}"))
     if t:
         if len(_horo_cache) > 60:
             _horo_cache.clear()
@@ -702,12 +721,25 @@ async def live_dare() -> str | None:
 
 async def live_joke() -> str | None:
     from utils import utilfmt as U
-    for url in ("https://v2.jokeapi.dev/joke/Any",
-                "https://official-joke-api.appspot.com/random_joke"):
+    for url in ("https://v2.jokeapi.dev/joke/Any?blacklistFlags=nsfw,religious,political,racist,sexist,explicit",
+                "https://icanhazdadjoke.com/"):
         j = U.parse_joke(await _fun_json(url))
         if j:
             return j
     return None
+
+
+async def live_compliment() -> str | None:
+    from utils import utilfmt as U
+    return U.parse_compliment(await _fun_json("https://compliments-api.vercel.app/random"))
+
+
+async def live_roast() -> str | None:
+    from utils import utilfmt as U
+    t = U.parse_roast(await _fun_json("https://evilinsult.com/generate_insult.php?lang=en&type=json"))
+    if not t:
+        t = U.parse_roast_text(await _fun_text("https://insult.mattbas.org/api/insult"))
+    return t
 
 
 _fortune_cache: dict[tuple[int, str], str] = {}
@@ -731,18 +763,21 @@ async def probe_live() -> list[tuple[str, str]]:
     """Owner test: every live source -> (name, '✅ sample' or '❌ why'). Used by /livetest."""
     from utils import utilfmt as U
     srcs = [
-        ("fact", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
-        ("riddle", "https://riddles-api.vercel.app/random", U.parse_riddle),
-        ("truth", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
-        ("dare", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
-        ("joke 1", "https://v2.jokeapi.dev/joke/Any", U.parse_joke),
-        ("joke 2", "https://official-joke-api.appspot.com/random_joke", U.parse_joke),
-        ("fortune", "https://api.adviceslip.com/advice", U.parse_advice),
-        ("horoscope 1", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
-        ("horoscope 2", "https://ohmanda.com/api/horoscope/leo/", U.parse_horoscope_alt),
+        ("fact", "json", "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en", U.parse_fact),
+        ("riddle", "json", "https://riddles-api.vercel.app/random", U.parse_riddle),
+        ("truth", "json", "https://api.truthordarebot.xyz/v1/truth", U.parse_truth_dare),
+        ("dare", "json", "https://api.truthordarebot.xyz/v1/dare", U.parse_truth_dare),
+        ("joke 1", "json", "https://v2.jokeapi.dev/joke/Any?blacklistFlags=nsfw,religious,political,racist,sexist,explicit", U.parse_joke),
+        ("joke 2", "json", "https://icanhazdadjoke.com/", U.parse_joke),
+        ("fortune", "json", "https://api.adviceslip.com/advice", U.parse_advice),
+        ("horoscope 1", "json", "https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?day=TODAY&sign=Leo", U.parse_horoscope),
+        ("horoscope 2", "html", "https://www.horoscope.com/us/horoscopes/general/horoscope-general-daily-today.aspx?sign=5", U.parse_horoscope_html),
+        ("compliment", "json", "https://compliments-api.vercel.app/random", U.parse_compliment),
+        ("roast 1", "json", "https://evilinsult.com/generate_insult.php?lang=en&type=json", U.parse_roast),
+        ("roast 2", "text", "https://insult.mattbas.org/api/insult", U.parse_roast_text),
     ]
     out = []
-    for name, url, parse in srcs:
+    for name, kind, url, parse in srcs:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6), headers=_HEADERS) as s:
                 async with s.get(url) as r:
@@ -750,12 +785,15 @@ async def probe_live() -> list[tuple[str, str]]:
                         out.append((name, f"❌ HTTP {r.status}"))
                         continue
                     raw = await r.text()
-            try:
-                import json as _j
-                data = _j.loads(raw)
-            except ValueError:
-                out.append((name, f"❌ not JSON: {raw[:60]!r}"))
-                continue
+            if kind == "json":
+                try:
+                    import json as _j
+                    data = _j.loads(raw)
+                except ValueError:
+                    out.append((name, f"❌ not JSON: {raw[:60]!r}"))
+                    continue
+            else:
+                data = raw
             got = parse(data)
             out.append((name, f"✅ {str(got)[:50]!r}" if got else f"❌ answer unusable (filtered or other shape): {raw[:90]!r}"))
         except Exception as e:  # noqa: BLE001

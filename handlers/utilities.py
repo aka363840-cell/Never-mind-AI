@@ -303,7 +303,7 @@ async def drug_cmd(m: Message, command: CommandObject):
 # ------------------------------------------------------------------ /livetest (owner)
 @router.message(Command("livetest"))
 async def livetest_cmd(m: Message):
-    """Owner-only: asks every live source (fact, riddle, truth, dare, joke, fortune, horoscope) and shows what worked and why not."""
+    """Owner-only: asks every live source (fact, riddle, truth, dare, joke, fortune, horoscope, compliment, roast) and shows what worked and why not."""
     from config import get_settings
     if not m.from_user or m.from_user.id != get_settings().owner_id:
         return

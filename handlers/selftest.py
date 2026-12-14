@@ -2,7 +2,8 @@
 
 Checks: database + every table's columns vs the code (catches "model has a column the live table lacks"), moderation store round-trips with a
 throw-away chat id (cleaned up again), moderation wiring (commands, help, routers), pure logic, help / menu pages, the bot's own rights in the
-current group, and the free web APIs some commands use. Nothing here changes real data and no secret is ever printed."""
+current group, the daily fun commands (rate / iq / lucky / how), the free live fun APIs (fact / joke / compliment / roast / horoscope), and the
+free web APIs some commands use. Nothing here changes real data and no secret is ever printed."""
 from __future__ import annotations
 
 import asyncio
@@ -176,6 +177,28 @@ async def c_kv():
     return "ok"
 
 
+async def c_fun_daily():
+    from handlers import fun
+    rate = fun._daily_num("text:selftest", "rate", 11)
+    iq = 70 + fun._daily_num(FAKE_USER, "iq", 81)
+    lucky = fun._daily_num(FAKE_USER, "lucky", 101)
+    how = fun._daily_num(FAKE_USER, "howgay", 101)
+    if not (0 <= rate <= 10 and 70 <= iq <= 150 and 0 <= lucky <= 100 and 0 <= how <= 100):
+        raise RuntimeError(f"out of range: rate={rate} iq={iq} lucky={lucky} how={how}")
+    if fun._daily_num(FAKE_USER, "iq", 81) != iq - 70:
+        raise RuntimeError("same-day value changed")
+    return "rate / iq / lucky / how daily"
+
+
+async def c_live_fun():
+    from services import webtools
+    rows = await webtools.probe_live()
+    bad = [f"{n}: {r}" for n, r in rows if not r.startswith("✅")]
+    if bad:
+        raise RuntimeError("; ".join(bad)[:400])
+    return f"{len(rows)} live sources ok"
+
+
 async def c_http():
     import aiohttp
     urls = {"dictionary": "https://api.dictionaryapi.dev/api/v2/entries/en/test",
@@ -229,7 +252,8 @@ async def selftest(m: Message, bot: Bot):
     checks = [("Database", c_db), ("Table columns vs code", c_columns), ("Mod settings", c_mod_settings), ("Mod global actions", c_mod_global),
               ("Mod sweep timers", c_mod_timers), ("Mod meta store", c_mod_meta_warn), ("Mod commands & help", c_mod_wiring),
               ("Mod night / flood logic", c_mod_pure), ("Help catalog", c_dispatcher_cmds), ("Menu pages", c_menu), ("Rate-limit store", c_kv),
-              ("Settings / env", c_env), ("Bot rights here", lambda: c_bot_rights(bot, m.chat.id, private)), ("Web APIs", c_http)]
+              ("Settings / env", c_env), ("Bot rights here", lambda: c_bot_rights(bot, m.chat.id, private)),
+              ("Daily fun logic", c_fun_daily), ("Live fun APIs", c_live_fun), ("Web APIs", c_http)]
     for name, fn in checks:
         await _run(res, name, fn)
     bad = [r for r in res if not r[0]]

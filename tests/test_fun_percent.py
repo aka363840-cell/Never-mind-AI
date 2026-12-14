@@ -41,3 +41,10 @@ def test_rate_is_stable_per_day(monkeypatch):
             score = fun._daily_num(key, "rate", 11)
             assert 0 <= score <= 10
             assert fun._daily_num(key, "rate", 11) == score  # fixed for that day
+
+
+def test_iq_and_lucky_use_the_same_daily_logic(monkeypatch):
+    monkeypatch.setattr(arcade, "today_ist", lambda: date(2026, 12, 6))
+    assert 70 <= 70 + fun._daily_num(7, "iq", 81) <= 150
+    assert 0 <= fun._daily_num(7, "lucky", 101) <= 100
+    assert 0 <= fun._daily_num(7, "mood", len(fun.MOODS)) < len(fun.MOODS)

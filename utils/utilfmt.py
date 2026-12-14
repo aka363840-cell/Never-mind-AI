@@ -147,11 +147,11 @@ def parse_fact(d) -> str | None:
 
 
 def parse_riddle(d) -> tuple[str, str] | None:
-    """(question, answer); only short answers, so a typed answer can match."""
+    """(question, answer); long answers are fine because the timer reveals them."""
     if not isinstance(d, dict):
         return None
-    q, a = _clean(d.get("riddle"), 400), _clean(d.get("answer"), 80)
-    return (q, a) if len(q) >= 15 and 0 < len(a) <= 40 and _ok(q) and _ok(a) else None
+    q, a = _clean(d.get("riddle"), 400), _clean(d.get("answer"), 400)
+    return (q, a) if len(q) >= 15 and 0 < len(a) <= 200 and _ok(q) and _ok(a) else None
 
 
 def parse_horoscope(d) -> str | None:
@@ -169,11 +169,38 @@ def parse_truth_dare(d) -> str | None:
 def parse_joke(d) -> str | None:
     if not isinstance(d, dict):
         return None
-    if d.get("error") or d.get("type") == "single":
+    if d.get("error"):
+        return None
+    if d.get("type") == "single" or (d.get("joke") and not d.get("setup")):
         t = _clean(d.get("joke"), 500)
-        return _ok(t) if len(t) >= 10 and not d.get("error") else None
-    s, p = _clean(d.get("setup") or d.get("setup"), 300), _clean(d.get("punchline") or d.get("delivery"), 300)
+        return _ok(t) if len(t) >= 10 else None
+    s, p = _clean(d.get("setup"), 300), _clean(d.get("punchline") or d.get("delivery"), 300)
     return _ok(f"{s}\n\n{p}") if len(s) >= 8 and len(p) >= 2 else None
+
+
+def parse_compliment(d) -> str | None:
+    t = _clean((d.get("compliment") or d.get("affirmation")) if isinstance(d, dict) else "", 300)
+    return _ok(t) if len(t) >= 10 else None
+
+
+def parse_roast(d) -> str | None:
+    t = _clean(d.get("insult") if isinstance(d, dict) else "", 300)
+    return _ok(t) if len(t) >= 10 else None
+
+
+def parse_roast_text(raw) -> str | None:
+    t = _clean(raw, 300)
+    return _ok(t) if len(t) >= 10 else None
+
+
+def parse_horoscope_html(raw) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    m = re.search(r'<div class="main-horoscope">.*?<p>(.*?)</p>', raw, re.S)
+    if not m:
+        return None
+    t = _clean(re.sub(r"<[^>]+>", " ", m.group(1)), 700)
+    return _ok(t) if len(t) >= 30 else None
 
 
 def parse_advice(d) -> str | None:
@@ -183,4 +210,6 @@ def parse_advice(d) -> str | None:
 
 def parse_horoscope_alt(d) -> str | None:
     t = _clean(d.get("horoscope") if isinstance(d, dict) else "", 700)
+    if t.upper() in {"NEW", "N/A", "NONE", "..."}:
+        return None
     return _ok(t) if len(t) >= 30 else None
