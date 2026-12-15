@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 from datetime import timedelta
 
@@ -160,7 +161,7 @@ class ChatService:
                 history = []
             turns = [ChatTurn(r, c) for r, c in history] + [ChatTurn("user", (context + text) if context else text, image, image_mime)]
             try:
-                answer = await asyncio.wait_for(self.p.generate(system_prompt(), turns), timeout=getattr(self.p, "budget", 10) + 3)
+                answer = await asyncio.wait_for(self.p.generate(system_prompt(), turns, temperature=float(os.getenv("AI_TEMPERATURE", "0.75"))), timeout=getattr(self.p, "budget", 10) + 3)
             except asyncio.TimeoutError:
                 raise AIUnavailable("AI took too long")
             except AIQuotaExceeded as e:
