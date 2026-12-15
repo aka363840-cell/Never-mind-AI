@@ -48,7 +48,8 @@ def to_square512(data: bytes) -> bytes:
     """Any image -> exactly 512x512 PNG with transparent padding (sendSticker's static sticker rule)."""
     from PIL import Image
     im = Image.open(io.BytesIO(data)).convert("RGBA")
-    im.thumbnail((512, 512), Image.LANCZOS)
+    k = 512 / max(im.size)                                   # fill the 512 box (small pictures were left small with big empty borders)
+    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
     canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
     canvas.paste(im, ((512 - im.width) // 2, (512 - im.height) // 2), im)
     out = io.BytesIO()
@@ -60,7 +61,11 @@ def to_sticker_webp(data: bytes) -> bytes:
     """512x512 WebP for sendSticker; WebP keeps photos under Telegram's 512 KB sticker limit."""
     from PIL import Image
     im = Image.open(io.BytesIO(to_square512(data))).convert("RGBA")
-    for quality in (90, 80, 70, 60):
+    out = io.BytesIO()
+    im.save(out, "WEBP", lossless=True, method=6)             # perfect quality when it fits (graphics, cut-outs)
+    if len(out.getvalue()) <= 512 * 1024:
+        return out.getvalue()
+    for quality in (98, 94, 90, 84, 78, 70, 60):
         out = io.BytesIO()
         im.save(out, "WEBP", quality=quality, method=6)
         if len(out.getvalue()) <= 512 * 1024:
@@ -86,7 +91,7 @@ async def to_video_sticker(data: bytes, suffix: str = ".mp4") -> bytes | None:
         src, dst = os.path.join(d, "in" + suffix), os.path.join(d, "out.webm")
         with open(src, "wb") as f:
             f.write(data)
-        for crf, fps in ((34, 30), (40, 24), (46, 20)):               # try a little smaller each time
+        for crf, fps in ((24, 30), (28, 30), (32, 30), (36, 30), (40, 24), (46, 20)):               # try a little smaller each time
             vf = f"fps={fps},scale='if(gt(iw,ih),512,-2)':'if(gt(iw,ih),-2,512)':flags=lanczos,format=yuva420p"
             cmd = ["ffmpeg", "-y", "-v", "error", "-t", "3", "-i", src, "-an", "-vf", vf, "-c:v", "libvpx-vp9", "-b:v", "0",
                    "-crf", str(crf), "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", dst]
