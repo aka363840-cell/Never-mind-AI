@@ -259,6 +259,44 @@ async def broadcast(m: Message, command: CommandObject):
     await _ask(m, "broadcast", {**payload, "scope": scope}, f"send {what}\nto <b>{n}</b> chats (<i>{scope}</i>)")
 
 
+@router.message(Command("sendto"))
+async def sendto(m: Message, command: CommandObject, bot: Bot):
+    """Owner, secret: /sendto <t.me link> <text> (or reply to any message with /sendto <link>) - posts it into that chat like a normal message."""
+    from config import get_settings as _gs
+    if m.from_user is None or m.from_user.id != _gs().owner_id:
+        return                                              # silent for everyone else: nobody should know it exists
+    from utils import tglink
+    args = (command.args or "").strip()
+    link, _, text = args.partition(" ")
+    got = tglink.parse(link)
+    if got is None:
+        await m.reply("Usage: /sendto &lt;t.me link&gt; &lt;text&gt; - or reply to a message with /sendto &lt;link&gt;\n"
+                      "Works with public links and t.me/c/... links; private invite links (t.me/+...) cannot be resolved.")
+        return
+    chat, threads = got
+    text = text.strip()
+    rep = m.reply_to_message
+    if not text and rep is None:
+        await m.reply("Write the text after the link, or reply to a message.")
+        return
+    async def _go(thread: int | None):
+        if rep is not None and not text:
+            return await bot.copy_message(chat, rep.chat.id, rep.message_id, message_thread_id=thread)
+        return await bot.send_message(chat, text[:4000], message_thread_id=thread, parse_mode=None)
+    try:
+        try:
+            sent = await _go(threads[0] if threads else None)
+        except Exception as e:
+            if threads and ("thread" in str(e).lower() or "not found" in str(e).lower()):
+                sent = await _go(None)                      # that number was a message, not a topic
+            else:
+                raise
+    except Exception as e:
+        await m.reply(f"Could not send: {esc(str(e)[:200])}")
+        return
+    await m.reply("Sent.")
+
+
 @router.message(Command("syncusers"))
 async def syncusers(m: Message, bot: Bot):
     """Owner: quietly check every known person once (invisible, no messages) so /stats and broadcasts know who really started the bot."""

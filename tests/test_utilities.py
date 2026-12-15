@@ -198,3 +198,12 @@ def test_live_lines_do_not_repeat_in_a_chat():
 
 async def _async(v):
     return v
+
+
+def test_tglink_parse():
+    from utils import tglink
+    assert tglink.parse("https://t.me/mygroup") == ("@mygroup", [])
+    assert tglink.parse("t.me/mygroup/55") == ("@mygroup", [55])
+    assert tglink.parse("https://t.me/c/1234567890/7/99") == (-1001234567890, [7])
+    assert tglink.parse("https://t.me/+AbCdEf") is None
+    assert tglink.parse("hello") is None
