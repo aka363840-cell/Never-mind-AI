@@ -142,3 +142,31 @@ def test_model_status_explains_why_a_better_model_is_not_used():
     g._quota_rest = {("k1", "m-quota"): now + 600}
     s = g.model_status()
     assert "m-best: 🚫 paused - name not found" in s and "m-quota: ⏳" in s and "1/2 keys" in s and "m-ok: ✅ ready" in s
+
+
+def test_thinking_is_kept_low_and_a_rejected_form_steps_to_the_next():
+    import asyncio
+    import importlib
+    try:
+        gem = importlib.import_module("ai.gemini")
+    except Exception:
+        import pytest
+        pytest.skip("gemini module needs aiohttp")
+    g = gem.GeminiProvider.__new__(gem.GeminiProvider)
+    g._think, g._models, g._model_rest, g._model_why, g._quota_rest = {}, ["m1"], {}, {}, {}
+    g.last_error = ""
+    body = {"generationConfig": {"maxOutputTokens": 50}}
+    assert g._with_think("m1", body)["generationConfig"]["thinkingConfig"] == {"thinkingBudget": 0}
+    sent = []
+    answers = iter([(400, {"error": {"message": "Thinking budget is not supported for this model"}}, {}),
+                    (400, {"error": {"message": "thinking_level minimal is invalid"}}, {}),
+                    (200, {"ok": 1}, {})])
+
+    async def fake_post(model, b, key, t_end=None):
+        sent.append(g._with_think(model, b)["generationConfig"].get("thinkingConfig"))
+        return next(answers)
+    g._post = fake_post
+    g._extract = lambda d: "hello"
+    text, err = asyncio.run(g._attempt("m1", body, "k"))
+    assert text == "hello" and err is None
+    assert sent == [{"thinkingBudget": 0}, {"thinkingLevel": "minimal"}, {"thinkingLevel": "low"}] and g._think["m1"] == 2     # remembered for next time

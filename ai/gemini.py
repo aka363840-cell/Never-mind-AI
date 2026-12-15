@@ -25,6 +25,11 @@ import aiohttp
 from ai.base import AIError, AIQuotaExceeded, AIUnavailable, ChatTurn
 
 log = logging.getLogger(__name__)
+# Gemini 2.5+/3 models "think" before answering, which makes the big ones slow (they hit the request timeout and get paused) and eats the
+# small answer budget. We ask for as little thinking as the model allows; if a model rejects a form we step to the next one (and remember it).
+_THINK_MODES: tuple[dict | None, ...] = ({"thinkingBudget": 0}, {"thinkingLevel": "minimal"}, {"thinkingLevel": "low"}, None)
+
+
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 # Paid-only / non-chat families are refused outright so the bot can never drift onto paid usage.
 _FORBIDDEN = re.compile(r"(pro|ultra|argon|omni|image|banana|veo|imagen|tts|live|embed|robotics|computer|audio|lyria)", re.I)
@@ -87,6 +92,7 @@ class GeminiProvider:
         self._models = [_norm(m) for m in validate_models(models)]
         self._model_rest: dict[str, float] = {}   # model -> parked until (monotonic): missing (404) for hours, too slow for 2 min
         self._quota_rest: dict[tuple[str, str], float] = {}   # (key, model) -> parked until after a 429 on THAT key+model
+        self._think: dict[str, int] = {}          # model -> index into _THINK_MODES (what "think less" form this model accepts)
         self._model_why: dict[str, str] = {}      # model -> why it is paused (shown by /aitest)
         self.last_model = ""                       # the model that answered last (shown by /aitest)
         self._max_tokens = max_tokens
@@ -257,7 +263,7 @@ class GeminiProvider:
     # ------------------------------------------------------------------ internals
     async def _attempt(self, model: str, body: dict, key: str, t_end: float | None = None) -> tuple[str | None, Exception | None]:
         err: Exception = AIUnavailable("time budget used up")
-        for attempt in range(2):
+        for attempt in range(2 + len(_THINK_MODES)):
             if t_end is not None and t_end - time.monotonic() < 1.0:
                 return None, err
             try:
@@ -283,6 +289,11 @@ class GeminiProvider:
                             body = {**body, "generationConfig": {**body["generationConfig"],
                                                                  "maxOutputTokens": min(self._max_tokens * 4, 4096)}}
                             continue
+                elif status == 400 and "think" in str((data.get("error") or {}).get("message", "") if isinstance(data, dict) else "").lower() \
+                        and self._think.get(model, 0) < len(_THINK_MODES) - 1:
+                    self._think[model] = self._think.get(model, 0) + 1            # this model does not take that "think less" form: try the next one
+                    log.info("Gemini model=%s: thinking option rejected, trying the next form", model)
+                    continue
                 else:
                     err = self._error(model, status, data, headers)
             if getattr(err, "transient", False) and attempt == 0 and (t_end is None or t_end - time.monotonic() > 3):
@@ -313,7 +324,14 @@ class GeminiProvider:
             err.transient = True                                           # type: ignore[attr-defined]
         return err
 
+    def _with_think(self, model: str, body: dict) -> dict:
+        mode = _THINK_MODES[min(self._think.get(model, 0), len(_THINK_MODES) - 1)]
+        if mode is None:
+            return body
+        return {**body, "generationConfig": {**body["generationConfig"], "thinkingConfig": mode}}
+
     async def _post(self, model: str, body: dict, key: str, t_end: float | None = None):
+        body = self._with_think(model, body)
         wait = self._req_timeout if t_end is None else max(1.0, min(self._req_timeout, t_end - time.monotonic()))
         async with self._sess().post(f"{BASE}/{model}:generateContent", json=body, timeout=aiohttp.ClientTimeout(total=wait),
                                      headers={"x-goog-api-key": key}) as r:
