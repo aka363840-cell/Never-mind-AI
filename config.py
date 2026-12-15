@@ -82,7 +82,7 @@ def get_settings() -> Settings:
         gemini_api_key=os.getenv("GEMINI_API_KEY", ""),
         gemini_api_keys=_keys(),
         gemini_models=models,
-        ai_context_messages=_int("AI_CONTEXT_MESSAGES", 16),
+        ai_context_messages=_int("AI_CONTEXT_MESSAGES", 6),
         ai_conversation_ttl_min=_int("AI_CONVERSATION_TTL_MIN", 60),
         ai_user_rpm=_int("AI_USER_RPM", 6),
         ai_user_daily=_int("AI_USER_DAILY", 120),

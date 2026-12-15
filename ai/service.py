@@ -161,7 +161,7 @@ class ChatService:
                 history = []
             turns = [ChatTurn(r, c) for r, c in history] + [ChatTurn("user", (context + text) if context else text, image, image_mime)]
             try:
-                answer = await asyncio.wait_for(self.p.generate(system_prompt(), turns, temperature=float(os.getenv("AI_TEMPERATURE", "0.75"))), timeout=getattr(self.p, "budget", 10) + 3)
+                answer = await asyncio.wait_for(self.p.generate(system_prompt(), turns, temperature=float(os.getenv("AI_TEMPERATURE", "0.9"))), timeout=getattr(self.p, "budget", 10) + 3)
             except asyncio.TimeoutError:
                 raise AIUnavailable("AI took too long")
             except AIQuotaExceeded as e:
