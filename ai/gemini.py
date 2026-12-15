@@ -289,8 +289,7 @@ class GeminiProvider:
                             body = {**body, "generationConfig": {**body["generationConfig"],
                                                                  "maxOutputTokens": min(self._max_tokens * 4, 4096)}}
                             continue
-                elif status == 400 and "think" in str((data.get("error") or {}).get("message", "") if isinstance(data, dict) else "").lower() \
-                        and self._think.get(model, 0) < len(_THINK_MODES) - 1:
+                elif status == 400 and self._think.get(model, 0) < len(_THINK_MODES) - 1:      # any 400 while a "think less" form is on: it may be that form (message is often generic)
                     self._think[model] = self._think.get(model, 0) + 1            # this model does not take that "think less" form: try the next one
                     log.info("Gemini model=%s: thinking option rejected, trying the next form", model)
                     continue
