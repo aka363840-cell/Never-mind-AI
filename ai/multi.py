@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 
 from ai.base import AIError, AIQuotaExceeded, AIUnavailable, ChatTurn
@@ -83,7 +84,7 @@ class MultiProvider:
             self._rest.pop(id(soonest), None)
             queue = [soonest]
         hard = is_hard(turns)
-        if not hard:                                    # casual chat: the fast provider (groq) answers first; hard questions keep the priority order (gemini first)
+        if not hard and os.getenv("AI_CASUAL_FAST", "0") == "1":                                    # casual chat: the fast provider (groq) answers first; hard questions keep the priority order (gemini first)
             queue.sort(key=lambda p: 0 if getattr(p, "name", "") == "groq" else 1)
         hedge = max(self._hedge, 8.0) if hard else self._hedge     # a hard question gives the strong model time before the backup joins
         t_end = time.monotonic() + self.budget

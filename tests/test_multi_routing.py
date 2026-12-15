@@ -23,7 +23,8 @@ def test_is_hard():
     assert is_hard([ChatTurn("user", "[Info for you: x]\nwrite a poem")])
 
 
-def test_casual_goes_to_groq_first_and_hard_to_gemini_first():
+def test_casual_goes_to_groq_first_and_hard_to_gemini_first(monkeypatch):
+    monkeypatch.setenv("AI_CASUAL_FAST", "1")
     async def run():
         g, q = P("gemini"), P("groq")
         m = MultiProvider([g, q], hedge=0.5, budget=5)
