@@ -247,9 +247,9 @@ def build_provider(settings) -> AIProvider:
     from ai.multi import MultiProvider
     from ai.openai_compat import OpenAICompatProvider
 
-    timeout = float(os.getenv("AI_REQUEST_TIMEOUT_S", "6"))
-    budget = float(os.getenv("AI_REPLY_BUDGET_S", "10"))
-    hedge = float(os.getenv("AI_HEDGE_S", "2.5"))
+    timeout = float(os.getenv("AI_REQUEST_TIMEOUT_S", "20"))
+    budget = float(os.getenv("AI_REPLY_BUDGET_S", "30"))
+    hedge = float(os.getenv("AI_HEDGE_S", "10"))
     order = [x.strip().lower() for x in (os.getenv("AI_PROVIDERS") or DEFAULT_ORDER).split(",") if x.strip()]
     first = (settings.ai_provider or "").strip().lower()
     if first in order or first in _COMPAT or first == "custom":
