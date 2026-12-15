@@ -18,6 +18,27 @@ from ai.base import AIError, AIQuotaExceeded, AIUnavailable, ChatTurn
 log = logging.getLogger(__name__)
 
 
+_HARD_WORDS = ("explain", "samjha", "समझा", "why", "kyun", "kyu ", "how ", "kaise", "difference", "farak", "compare", "vs ", "code", "program",
+               "function", "error", "bug", "essay", "likh", "write", "summar", "translate", "anuvad", "solve", "calculate", "step", "detail",
+               "advice", "salah", "plan", "idea", "story", "kahani", "poem", "email", "letter", "```", "def ", "class ")
+
+
+def is_hard(turns: list[ChatTurn]) -> bool:
+    """Needs the stronger model: pictures, long messages, code/maths, or an explain/write/compare style request. Plain chat is not hard."""
+    last = turns[-1] if turns else None
+    if last is None:
+        return False
+    if getattr(last, "image", None):
+        return True
+    t = (last.text or "")
+    if t.startswith("[Info for you") and "]\n" in t:
+        t = t.rsplit("]\n", 1)[1]                      # drop the hidden who/when/reply note the chat handler puts in front: judge only what the person wrote
+    t = t.lower()
+    if len(t) > 100:
+        return True
+    return any(w in t for w in _HARD_WORDS) or sum(c.isdigit() for c in t) >= 3
+
+
 class MultiProvider:
     name = "multi"
 
@@ -61,6 +82,10 @@ class MultiProvider:
             soonest = min(self._providers, key=lambda p: self._rest.get(id(p), 0.0))
             self._rest.pop(id(soonest), None)
             queue = [soonest]
+        hard = is_hard(turns)
+        if not hard:                                    # casual chat: the fast provider (groq) answers first; hard questions keep the priority order (gemini first)
+            queue.sort(key=lambda p: 0 if getattr(p, "name", "") == "groq" else 1)
+        hedge = max(self._hedge, 8.0) if hard else self._hedge     # a hard question gives the strong model time before the backup joins
         t_end = time.monotonic() + self.budget
         pending: dict[asyncio.Task, object] = {}
         errors: list[Exception] = []
@@ -76,7 +101,7 @@ class MultiProvider:
                 left = t_end - time.monotonic()
                 if left <= 0:
                     break
-                wait = min(self._hedge, left) if queue else left
+                wait = min(hedge, left) if queue else left
                 done, _ = await asyncio.wait(pending, timeout=wait, return_when=asyncio.FIRST_COMPLETED)
                 for task in done:
                     p = pending.pop(task)
