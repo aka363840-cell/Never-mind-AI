@@ -30,7 +30,7 @@ def _do(src_path: str, keep: int) -> Path:
     return out
 
 
-async def make_backup(url: str, keep: int = int(os.getenv("BACKUP_KEEP", "3") or 3)) -> Path | None:
+async def make_backup(url: str, keep: int = int(os.getenv("BACKUP_KEEP", "2") or 2)) -> Path | None:
     path = sqlite_file(url)
     if path is None or not os.path.exists(path):
         return None
