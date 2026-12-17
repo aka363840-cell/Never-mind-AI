@@ -3,6 +3,8 @@
 * reply to a message with /broadcast  -> that exact message is copied (media + formatting kept)
 * /broadcast <text>                   -> plain text
 * scope word first: /broadcast users | groups | all  (default all)
+* pin=True (/pinbroadcast): the message is also PINNED in every chat it reaches (DMs and groups; in a group the bot needs the
+  "Pin messages" admin right - where it has not, the message is still delivered and only the pin is reported as failed)
 Runs in the background, obeys Telegram flood limits (RetryAfter), marks users who blocked the bot, reports at the end.
 """
 from __future__ import annotations
@@ -46,19 +48,39 @@ async def targets(scope: str) -> list[int]:
 _NEVER = ("chat not found", "user not found", "peer_id_invalid", "bot can't initiate")     # Telegram: this person never opened a chat with the bot
 
 
+async def _pin(bot: Bot, chat_id: int, message_id: int, p: dict) -> None:
+    """Pin the delivered message. A failed pin never turns a delivered message into a failure: it is only counted."""
+    pins: Counter = p.setdefault("_pins", Counter())
+    for _ in range(3):
+        try:
+            await bot.pin_chat_message(chat_id, message_id, disable_notification=False)
+            pins["pinned"] += 1
+            return
+        except TelegramRetryAfter as e:
+            await asyncio.sleep(e.retry_after + 1)
+        except (TelegramAPIError, TelegramNetworkError, asyncio.TimeoutError) as e:
+            pins["pin_failed"] += 1
+            p.setdefault("_pin_why", Counter())[str(e)[:70]] += 1
+            return
+    pins["pin_failed"] += 1
+
+
 async def _send_one(bot: Bot, chat_id: int, p: dict) -> str:
     """-> ok | blocked | deleted | never (never started the bot in DM) | fail"""
     why: Counter = p.setdefault("_why", Counter())
     for _ in range(4):
         try:
+            sent = None
             if p.get("probe"):
                 await bot.send_chat_action(chat_id, "typing")      # invisible: nothing appears in their chat
             elif p.get("src_msg") and p.get("forward"):
-                await bot.forward_message(chat_id, p["src_chat"], p["src_msg"])      # keeps the "Forwarded from Ella" header (tappable)
+                sent = await bot.forward_message(chat_id, p["src_chat"], p["src_msg"])      # keeps the "Forwarded from Ella" header (tappable)
             elif p.get("src_msg"):
-                await bot.copy_message(chat_id, p["src_chat"], p["src_msg"])
+                sent = await bot.copy_message(chat_id, p["src_chat"], p["src_msg"])
             else:
-                await bot.send_message(chat_id, p["text"], parse_mode=None, disable_web_page_preview=True)
+                sent = await bot.send_message(chat_id, p["text"], parse_mode=None, disable_web_page_preview=True)
+            if p.get("pin") and sent is not None:
+                await _pin(bot, chat_id, sent.message_id, p)
             return "ok"
         except TelegramRetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
@@ -110,11 +132,13 @@ async def _run(bot: Bot, admin_id: int, p: dict) -> None:
         await users.set_dm_status(reached, True)       # a message got through -> they have started the bot (and aren't blocked)
         await users.set_dm_status(never, False)        # Telegram: no such chat -> only ever seen in groups, skipped from now on
         top = "".join(f"\n  • {n}× {w}" for w, n in p.get("_why", Counter()).most_common(3))
-        head = "🔎 Sync done" if p.get("probe") else "📣 Broadcast done"
+        head = "🔎 Sync done" if p.get("probe") else ("📌 Pinned broadcast done" if p.get("pin") else "📣 Broadcast done")
         ok = "reachable" if p.get("probe") else "delivered"
         await bot.send_message(admin_id, f"{head}: {c['ok']} {ok}, {c['blocked']} blocked/left, {c['deleted']} deleted accounts, "
                                f"{c['never']} never started the bot in DM (now skipped), {c['fail']} failed (of {len(ids)})."
-                               + (f"\nWhy the failures:{top}" if top else ""), parse_mode=None)
+                               + (f"\nWhy the failures:{top}" if top else "")
+                               + (f"\n📌 Pinned in {p.get('_pins', Counter())['pinned']} chats, pin failed in {p.get('_pins', Counter())['pin_failed']}"
+                                  + "".join(f"\n  • {n}× {w}" for w, n in p.get("_pin_why", Counter()).most_common(3)) if p.get("pin") else ""), parse_mode=None)
     except Exception:
         log.exception("broadcast crashed")
         try:

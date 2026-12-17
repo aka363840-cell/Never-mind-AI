@@ -52,7 +52,7 @@ async def _ask(m: Message, action: str, args: dict, summary: str):
 async def admin_help(m: Message):
     await m.reply("🔧 <b>Admin</b> (" + adm.role(m.from_user.id) + ")\n/give /take /setbalance &lt;target&gt; &lt;amount&gt;\n/resetdiamonds &lt;amount&gt; (everyone's wallet = amount, owner)\n"
                   "/ban &lt;target&gt; [reason] · /unban · /mute · /unmute  (owner: no slash needed — reply with \"ban\" / \"mute\" / \"unban\")\n/userinfo &lt;target&gt; · /logs [n]\n"
-                  "/broadcast [forward] &lt;text&gt; · /syncusers · /maintenance on|off · /stats · /backupdb · /restoredb · /emojiid · /seticon · /delicon ·  /aitest (owner) · /livetest (owner) · /drop · /boss (in groups)\n\nTarget = reply, @user or ID. Works in DM and in groups. State changes need a confirm tap.")
+                  "/broadcast [forward] &lt;text&gt; · /pinbroadcast (same, but pins it) · /syncusers · /maintenance on|off · /stats · /backupdb · /restoredb · /emojiid · /seticon · /delicon ·  /aitest (owner) · /livetest (owner) · /drop · /boss (in groups)\n\nTarget = reply, @user or ID. Works in DM and in groups. State changes need a confirm tap.")
 
 
 @router.message(Command("stats"))
@@ -237,7 +237,19 @@ async def maintenance(m: Message, command: CommandObject):
 async def broadcast(m: Message, command: CommandObject):
     """/broadcast <text> · or REPLY to any message (photo, video, sticker, voice, file, poll...) with /broadcast.
     Optional words: users | groups | all (default all) and 'forward' (reply mode: keeps the tappable "Forwarded from" header)."""
+    await _broadcast(m, command, pin=False)
+
+
+@router.message(Command("pinbroadcast", "pinall"))
+async def pinbroadcast(m: Message, command: CommandObject):
+    """Same as /broadcast (same options, same confirm tap) but the message is also PINNED in every DM and group it reaches.
+    In groups the bot needs the 'Pin messages' admin right; without it the message is delivered and only the pin fails (reported at the end)."""
+    await _broadcast(m, command, pin=True)
+
+
+async def _broadcast(m: Message, command: CommandObject, pin: bool):
     from services import broadcast as bc
+    cmd = "/pinbroadcast" if pin else "/broadcast"
     args, scope = (command.args or "").strip(), "all"
     fwd = False
     for _ in range(2):                                   # options in any order: users|groups|all  and  forward
@@ -254,9 +266,10 @@ async def broadcast(m: Message, command: CommandObject):
         payload = {"text": args[:4000]}
         what = f"text:\n\n{esc(args[:500])}"
     else:
-        raise GameError("Usage: /broadcast [users|groups|all] &lt;text&gt;  — or reply to ANY message (photo, video, sticker, file…) with /broadcast")
+        raise GameError(f"Usage: {cmd} [users|groups|all] &lt;text&gt;  — or reply to ANY message (photo, video, sticker, file…) with {cmd}")
     n = len(await bc.targets(scope))
-    await _ask(m, "broadcast", {**payload, "scope": scope}, f"send {what}\nto <b>{n}</b> chats (<i>{scope}</i>)")
+    await _ask(m, "broadcast", {**payload, "scope": scope, **({"pin": True} if pin else {})},
+               f"send {what}\nto <b>{n}</b> chats (<i>{scope}</i>)" + ("\n📌 and <b>pin</b> it in each chat" if pin else ""))
 
 
 @router.message(Command("sendto"))
