@@ -276,3 +276,19 @@ def parse_horoscope_alt(d) -> str | None:
     if t.upper() in {"NEW", "N/A", "NONE", "..."}:
         return None
     return _ok(t) if len(t) >= 30 else None
+
+
+def search_text(query: str, rows: list[dict], kind: str = "web") -> str:
+    """Results from ddgs ({title, href|url, body, source?, date?}) -> one HTML message (links are tappable)."""
+    import html as _h
+    icon = "📰" if kind == "news" else "🔎"
+    out = [f"{icon} <b>{_h.escape(query[:60])}</b>"]
+    for r in rows[:6]:
+        url = str(r.get("href") or r.get("url") or "")
+        title = _h.escape(str(r.get("title") or url)[:120])
+        if not url.startswith(("http://", "https://")):
+            continue
+        body = _h.escape(" ".join(str(r.get("body") or "").split())[:180])
+        src = _h.escape(str(r.get("source") or ""))[:40]
+        out.append(f"\n<a href=\"{_h.escape(url, quote=True)}\">{title}</a>" + (f"\n{body}" if body else "") + (f"\n<i>{src}</i>" if src else ""))
+    return "\n".join(out) if len(out) > 1 else ""

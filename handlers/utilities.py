@@ -13,7 +13,7 @@ from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, CallbackQuery, Message, TelegramObject
 
-from services import webtools
+from services import ddgsearch, webtools
 from services.kv import kv
 from utils import barcode128
 from utils import gifmaker
@@ -242,6 +242,20 @@ async def uv_cmd(m: Message, command: CommandObject):
 
 
 # ------------------------------------------------------------------ /news
+@router.message(Command("search", "google", "web"))
+async def search_cmd(m: Message, command: CommandObject):
+    q = (command.args or (m.reply_to_message.text if m.reply_to_message and m.reply_to_message.text else "")).strip()
+    if not q or len(q) > 150:
+        return await m.reply("🔎 Search the web (live, no ads):\n<code>/search who won the match today</code>\n<code>/search best laptop under 50000</code>")
+    if not await _cool(m, 6):
+        return
+    rows = await ddgsearch.web(q)
+    text = U.search_text(q, rows) if rows else ""
+    if not text:
+        return await m.reply("😕 No results right now (the free search is sometimes busy). Try again in a minute.")
+    await m.reply(text, disable_web_page_preview=True)
+
+
 @router.message(Command("news"))
 async def news_cmd(m: Message, command: CommandObject):
     topic = (command.args or "").strip()
@@ -262,6 +276,11 @@ async def news_cmd(m: Message, command: CommandObject):
                 seen.add(key)
                 items.append(item)
     items = items[:20]
+    if not items:                                                     # the RSS feeds had nothing: try DuckDuckGo news
+        rows = await ddgsearch.news(topic)
+        text = U.search_text(topic, rows, "news") if rows else ""
+        if text:
+            return await m.reply(text, disable_web_page_preview=True)
     if not items:
         return await m.reply(f"🤷 No headlines found for <b>{html.escape(topic[:40])}</b>.", disable_web_page_preview=True)
     per = 4

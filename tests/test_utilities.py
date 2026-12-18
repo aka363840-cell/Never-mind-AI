@@ -226,3 +226,12 @@ def test_imagine_urls_and_image_check(monkeypatch):
     assert u[1].endswith("&model=turbo")
     assert webtools.is_image(b"\xff\xd8\xff\xe0abc") and webtools.is_image(b"\x89PNG\r\n\x1a\nxx")
     assert not webtools.is_image(b"<html>error</html>") and not webtools.is_image(None) and not webtools.is_image(b"")
+
+
+def test_search_text_formats_links_and_skips_bad_rows():
+    from utils import utilfmt as U
+    t = U.search_text("cats <x>", [{"title": "A & B", "href": "https://e.com/?a=1&b=2", "body": "hello  world"},
+                                  {"title": "bad", "href": "javascript:alert(1)"}, {"title": "N", "url": "https://n.com", "source": "BBC"}])
+    assert "&lt;x&gt;" in t and 'href="https://e.com/?a=1&amp;b=2"' in t and "A &amp; B" in t and "hello world" in t
+    assert "javascript" not in t and "https://n.com" in t and "BBC" in t
+    assert U.search_text("q", [{"title": "x", "href": "ftp://x"}]) == ""
