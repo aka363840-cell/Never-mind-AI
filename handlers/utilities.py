@@ -242,6 +242,30 @@ async def uv_cmd(m: Message, command: CommandObject):
 
 
 # ------------------------------------------------------------------ /news
+@router.message(Command("run", "code"))
+async def run_cmd(m: Message, command: CommandObject):
+    rep = (m.reply_to_message.text or m.reply_to_message.caption or "") if m.reply_to_message else ""
+    got = U.parse_run(command.args or "", rep)
+    if got is None:
+        return await m.reply("▶️ Run code:\n<code>/run python print(2 + 2)</code>\n<code>/run js console.log('hi')</code>\n"
+                             "Or reply to a message with the code and send <code>/run python</code>.\nLanguages: " + ", ".join(U.RUN_LANGS))
+    lang, code = got
+    if len(code) > U.RUN_MAX_CODE:
+        return await m.reply(f"❌ Keep the code under {U.RUN_MAX_CODE} characters.")
+    if not await _cool(m, 8):
+        return
+    res = await webtools.run_code(lang, code)
+    if res is None or "_error" in res:
+        from config import get_settings as _gs
+        why = ""
+        if m.from_user and m.from_user.id == _gs().owner_id:
+            why = f"\n<i>owner: {html.escape(webtools.last_run_error or 'unknown')}</i>"
+        if res and res.get("_error"):
+            return await m.reply(f"❌ {html.escape(str(res['_error'])[:150])}\nLanguages: " + ", ".join(U.RUN_LANGS) + why)
+        return await m.reply("😕 The code runner isn't answering right now. Try again in a minute." + why)
+    await m.reply(U.run_text(lang, res), disable_web_page_preview=True)
+
+
 @router.message(Command("search", "google", "web"))
 async def search_cmd(m: Message, command: CommandObject):
     q = (command.args or (m.reply_to_message.text if m.reply_to_message and m.reply_to_message.text else "")).strip()

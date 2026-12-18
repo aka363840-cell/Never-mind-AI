@@ -944,3 +944,28 @@ async def imagine(prompt: str) -> tuple[bytes, str] | None:
             log.info("pollinations failed", exc_info=True)
     img = await _cloudflare_image(prompt)
     return (img, "Cloudflare FLUX") if img else None
+
+
+# ---------------------------------------------------------------- /run (Piston)
+PISTON_URL = os.getenv("PISTON_URL", "https://emkc.org/api/v2/piston/execute")
+last_run_error = ""
+
+
+async def run_code(lang: str, code: str) -> dict | None:
+    """Runs code on a Piston server (free public one by default, PISTON_URL to use your own). None = service problem (see last_run_error)."""
+    global last_run_error
+    payload = {"language": lang, "version": "*", "files": [{"content": code}], "stdin": "", "run_timeout": 5000, "compile_timeout": 10000}
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25), headers={"User-Agent": "EllaBot/1.0 (Telegram bot; code runner)"}) as s:
+            async with s.post(PISTON_URL, json=payload) as r:
+                data = await r.json(content_type=None)
+                if r.status != 200:
+                    last_run_error = f"HTTP {r.status}: {str((data or {}).get('message', ''))[:150]}"
+                    log.warning("piston -> %s", last_run_error)
+                    return {"_error": (data or {}).get("message", "")} if r.status == 400 else None
+        last_run_error = ""
+        return data if isinstance(data, dict) and ("run" in data) else None
+    except Exception as e:
+        last_run_error = f"{type(e).__name__}: {str(e)[:150]}"
+        log.warning("piston failed: %s", last_run_error)
+        return None

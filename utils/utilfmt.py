@@ -292,3 +292,44 @@ def search_text(query: str, rows: list[dict], kind: str = "web") -> str:
         src = _h.escape(str(r.get("source") or ""))[:40]
         out.append(f"\n<a href=\"{_h.escape(url, quote=True)}\">{title}</a>" + (f"\n{body}" if body else "") + (f"\n<i>{src}</i>" if src else ""))
     return "\n".join(out) if len(out) > 1 else ""
+
+
+# ---------------------------------------------------------------- /run (code runner)
+RUN_ALIASES = {"py": "python", "python3": "python", "js": "javascript", "node": "javascript", "nodejs": "javascript", "ts": "typescript",
+               "cpp": "c++", "cc": "c++", "c#": "csharp", "cs": "csharp", "sh": "bash", "shell": "bash", "rb": "ruby", "rs": "rust",
+               "golang": "go", "kt": "kotlin", "pl": "perl"}
+RUN_LANGS = ("python", "javascript", "typescript", "c", "c++", "java", "go", "rust", "ruby", "php", "bash", "csharp", "kotlin", "swift", "lua", "perl", "r")
+RUN_MAX_CODE = 4000
+
+
+def parse_run(args: str, reply_text: str = "") -> tuple[str, str] | None:
+    """'/run python print(1)' | '/run py\\n<code>' | reply text + '/run py' -> (language, code) or None. ``` fences are removed."""
+    import re
+    args = (args or "").strip()
+    if not args:
+        return None
+    first, _, rest = args.partition(" ")
+    first, _, nl_rest = first.partition("\n")                 # '/run python\nprint(1)': the newline ends the language word
+    lang = first.lower().strip("`")
+    lang = RUN_ALIASES.get(lang, lang)
+    code = ((nl_rest + (" " if nl_rest and rest else "") + rest) if nl_rest else rest).strip() or (reply_text or "").strip()
+    code = re.sub(r"^```[A-Za-z0-9+#]*\n?", "", code).rstrip("`").rstrip()
+    if not lang or not code or not re.fullmatch(r"[a-z+#]{1,12}", lang):
+        return None
+    return lang, code
+
+
+def run_text(lang: str, res: dict) -> str:
+    """Piston answer ({run:{stdout,stderr,code}, compile:{...}}) -> short HTML message."""
+    import html as _h
+    comp = res.get("compile") or {}
+    run = res.get("run") or {}
+    if comp.get("code") not in (None, 0):
+        body, status = (comp.get("output") or comp.get("stderr") or "compile error"), "❌ compile error"
+    else:
+        body = run.get("output") or ((run.get("stdout") or "") + (run.get("stderr") or ""))
+        status = "✅ done" if run.get("code") in (None, 0) else f"⚠️ exit code {run.get('code')}"
+    body = body.strip("\n") or "(no output)"
+    if len(body) > 1500:
+        body = body[:1500] + "\n… (cut)"
+    return f"▶️ <b>{_h.escape(lang)}</b> · {status}\n<pre>{_h.escape(body)}</pre>"

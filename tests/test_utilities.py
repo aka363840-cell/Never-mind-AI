@@ -235,3 +235,17 @@ def test_search_text_formats_links_and_skips_bad_rows():
     assert "&lt;x&gt;" in t and 'href="https://e.com/?a=1&amp;b=2"' in t and "A &amp; B" in t and "hello world" in t
     assert "javascript" not in t and "https://n.com" in t and "BBC" in t
     assert U.search_text("q", [{"title": "x", "href": "ftp://x"}]) == ""
+
+
+def test_run_parse_and_text():
+    from utils import utilfmt as U
+    assert U.parse_run("py print(1)") == ("python", "print(1)")
+    assert U.parse_run("python\nprint(1)\nprint(2)") == ("python", "print(1)\nprint(2)")
+    assert U.parse_run("JS ```js\nconsole.log(1)\n```") == ("javascript", "console.log(1)")
+    assert U.parse_run("py", "x = 5\nprint(x)") == ("python", "x = 5\nprint(x)")
+    assert U.parse_run("") is None and U.parse_run("python") is None
+    ok = U.run_text("python", {"run": {"stdout": "4\n", "stderr": "", "code": 0, "output": "4\n"}})
+    assert "✅" in ok and "<pre>4</pre>" in ok
+    bad = U.run_text("c++", {"compile": {"code": 1, "output": "err <x>"}, "run": {}})
+    assert "compile error" in bad and "&lt;x&gt;" in bad
+    assert "exit code 2" in U.run_text("python", {"run": {"output": "boom", "code": 2}})
