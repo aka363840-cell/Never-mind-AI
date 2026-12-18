@@ -242,13 +242,13 @@ async def uv_cmd(m: Message, command: CommandObject):
 
 
 # ------------------------------------------------------------------ /news
-@router.message(Command("run", "code"))
+@router.message(Command("runcode", "code", "exec"))
 async def run_cmd(m: Message, command: CommandObject):
     rep = (m.reply_to_message.text or m.reply_to_message.caption or "") if m.reply_to_message else ""
     got = U.parse_run(command.args or "", rep)
     if got is None:
-        return await m.reply("▶️ Run code:\n<code>/run python print(2 + 2)</code>\n<code>/run js console.log('hi')</code>\n"
-                             "Or reply to a message with the code and send <code>/run python</code>.\nLanguages: " + ", ".join(U.RUN_LANGS))
+        return await m.reply("▶️ Run code:\n<code>/runcode python print(2 + 2)</code>\n<code>/runcode js console.log('hi')</code>\n"
+                             "Or reply to a message with the code and send <code>/runcode python</code>.\nLanguages: " + ", ".join(U.RUN_LANGS))
     lang, code = got
     if len(code) > U.RUN_MAX_CODE:
         return await m.reply(f"❌ Keep the code under {U.RUN_MAX_CODE} characters.")
