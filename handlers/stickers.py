@@ -1,14 +1,15 @@
-"""🖼 Stickers: /sticker (photo -> 512×512 sticker) · /kang (reply to a sticker or picture -> into YOUR pack) · /newpack <title> · /mypacks · /unkang.
+"""🖼 Stickers: /sticker (photo -> 512×512 sticker) · /kang (reply to a sticker or picture -> into YOUR pack) · /clonepack (reply to a sticker -> a full copy of its pack, owned by you) · /newpack <title> · /mypacks · /unkang.
 Packs are real Telegram sticker packs owned by the bot on your behalf; static, animated and video stickers each get their own pack
 (Telegram does not mix them). A pack holds 120 stickers (50 video), then a new one is started automatically."""
 from __future__ import annotations
 
+import asyncio
 import html
 import io
 import logging
 
 from aiogram import Bot, Router
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from aiogram.filters import Command, CommandObject
 from aiogram.types import BufferedInputFile, InlineKeyboardButton as B, InputSticker, Message
 
@@ -155,6 +156,116 @@ async def kang_cmd(m: Message, command: CommandObject, bot: Bot):
         return await m.reply("❌ Couldn't add it. Try again in a moment.")
     await store.save(uid, d)
     await m.reply("✅ Added to your pack!", reply_markup=kb([[B(text="🖼 Open pack", url=_link(link))]]))
+
+
+async def _clone_item(bot: Bot, st) -> tuple[InputSticker, "callable"]:
+    """One sticker of the source pack -> InputSticker by file_id (+ a fallback that re-uploads the real file)."""
+    fmt = "video" if st.is_video else "animated" if st.is_animated else "static"
+    emo = list(SP.pick_emoji("", st.emoji or "🙂"))
+    mask = st.mask_position
+    first = InputSticker(sticker=st.file_id, format=fmt, emoji_list=emo, mask_position=mask)
+
+    async def again():
+        raw = await _download(bot, st.file_id)
+        if fmt == "static":
+            f = BufferedInputFile(SP.to_png512(raw), "sticker.png")
+        elif fmt == "animated":
+            f = BufferedInputFile(raw, "sticker.tgs")
+        else:
+            f = BufferedInputFile(await SP.to_video_sticker(raw, ".webm") or raw, "sticker.webm")
+        return InputSticker(sticker=f, format=fmt, emoji_list=emo, mask_position=mask)
+    return first, again
+
+
+async def _call(fn, *a, **kw):
+    """Telegram call that waits out flood limits (the add-sticker calls are strictly rate limited)."""
+    for _ in range(6):
+        try:
+            return await fn(*a, **kw)
+        except TelegramRetryAfter as e:
+            await asyncio.sleep(e.retry_after + 1)
+    return await fn(*a, **kw)
+
+
+@router.message(Command("clonepack", "copypack"))
+async def clonepack_cmd(m: Message, bot: Bot):
+    """Reply to ANY sticker with /clonepack: every sticker of its pack (regular, animated, video, premium, masks, custom emoji)
+    is copied into a brand-new pack that belongs to the person who sent the command."""
+    if not m.from_user:
+        return
+    st = m.reply_to_message.sticker if m.reply_to_message else None
+    if st is None:
+        return await m.reply("🖼 Reply to any sticker with <code>/clonepack</code> and I copy its whole pack into a new pack that is yours.")
+    if not st.set_name:
+        return await m.reply("❌ That sticker is not part of a pack (it has no pack to copy). Use /kang to put it in your own pack.")
+    try:
+        src = await bot.get_sticker_set(st.set_name)
+    except TelegramBadRequest:
+        return await m.reply("❌ I can't find that pack any more (it may have been deleted).")
+    uid, uname = m.from_user.id, (await bot.me()).username or ""
+    d = await store.load(uid)
+    total = len(src.stickers)
+    wait = await m.reply(f"🖼 Cloning <b>{html.escape(src.title)}</b> ({total} stickers)… 0/{total}")
+    stype = getattr(src, "sticker_type", "regular") or "regular"
+    fmts = {("video" if s.is_video else "animated" if s.is_animated else "static") for s in src.stickers}
+    name = title = None
+    done = skipped = 0
+    for i, s in enumerate(src.stickers, 1):
+        try:
+            item, again = await _clone_item(bot, s)
+        except Exception:
+            skipped += 1
+            continue
+        for attempt in (0, 1):                                      # 0: plain file_id, 1: re-upload the real file
+            try:
+                if name is None:
+                    for _ in range(5):                              # find a free pack name
+                        n = SP.next_clone_index(d["packs"])
+                        cand, ttl = SP.clone_name(uid, n, uname), SP.clean_title(src.title, "Cloned pack")[:64]
+                        try:
+                            await _call(bot.create_new_sticker_set, user_id=uid, name=cand, title=ttl, stickers=[item], sticker_type=stype)
+                        except TelegramBadRequest as e:
+                            if "occupied" in str(e).lower() or "already" in str(e).lower():
+                                d["packs"].append({"n": cand, "t": ttl, "f": "clone"})        # taken: skip this number
+                                continue
+                            raise
+                        name, title = cand, ttl
+                        d["packs"].append({"n": name, "t": title, "f": "clone"})
+                        break
+                    else:
+                        raise TelegramBadRequest(method=None, message="no free pack name")
+                else:
+                    await _call(bot.add_sticker_to_set, user_id=uid, name=name, sticker=item)
+                done += 1
+                break
+            except TelegramBadRequest as e:
+                err = str(e).lower()
+                if any(k in err for k in ("peer_id_invalid", "user_id_invalid", "user not found", "bot was blocked", "user_is_bot")):
+                    return await wait.edit_text("❌ Open a private chat with me, press <b>Start</b>, then try /clonepack again (Telegram needs that to create your pack).")
+                if "stickers_too_much" in err:
+                    skipped += 1
+                    break
+                if attempt == 0:
+                    try:
+                        item = await again()
+                        continue
+                    except Exception:
+                        log.info("clonepack re-upload failed", exc_info=True)
+                log.info("clonepack: sticker %s skipped: %s", i, e)
+                skipped += 1
+                break
+        if i % 10 == 0:
+            try:
+                await wait.edit_text(f"🖼 Cloning <b>{html.escape(src.title)}</b>… {i}/{total}")
+            except Exception:
+                pass
+        await asyncio.sleep(0.35)                                   # stay below Telegram's add-sticker flood limit
+    if name is None:
+        return await wait.edit_text("❌ Telegram refused every sticker of that pack, so no copy was made.")
+    await store.save(uid, d)
+    note = f" ({skipped} could not be copied)" if skipped else ""
+    await wait.edit_text(f"✅ Cloned <b>{html.escape(title)}</b>: {done}/{total} stickers{note}. The pack is yours.",
+                         reply_markup=kb([[B(text="🖼 Open pack", url=_link(name))]]))
 
 
 @router.message(Command("newpack"))

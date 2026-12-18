@@ -14,6 +14,16 @@ def pack_name(uid: int, fmt: str, n: int, bot_username: str) -> str:
     return f"e{uid}_{FMT_LETTER[fmt]}{n}_by_{bot_username.lower()}"[:64]
 
 
+def clone_name(uid: int, n: int, bot_username: str) -> str:
+    """Name of a /clonepack copy: e<uid>_c<n>_by_<bot> (own letter, so /kang never adds into a clone)."""
+    return f"e{uid}_c{n}_by_{bot_username.lower()}"[:64]
+
+
+def next_clone_index(packs: list[dict]) -> int:
+    nums = [int(m.group(1)) for p in packs for m in [re.search(r"_c(\d+)_by_", p.get("n", ""))] if m]
+    return max(nums, default=0) + 1
+
+
 def next_index(packs: list[dict], fmt: str) -> int:
     """Next free pack number for a format (survives deleted packs)."""
     nums = [int(m.group(1)) for p in packs if p.get("f") == fmt for m in [re.search(r"_[sav](\d+)_by_", p.get("n", ""))] if m]
