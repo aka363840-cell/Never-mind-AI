@@ -58,6 +58,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('kang', '🖼 Reply to a sticker or picture: add it to your own sticker pack (/kang 😍 sets the emoji; pack changes automatically when full)'),
     ('sticker', '🖼 Reply to a photo: turn it into a 512×512 sticker - /sticker'),
     ('gif', '🎞 Reply to a short video or GIF: convert it into a looping GIF - /gif'),
+    ('clonepack', '🖼 Reply to any sticker: copy its WHOLE pack into a new pack that is yours - /clonepack'),
     ('newpack', '🖼 Start a new sticker pack with the next /kang - /newpack <title>'),
     ('mypacks', '🖼 Your sticker packs (open / add)'),
     ('unkang', '🗑 Reply to one of your stickers: remove it from your pack'),
@@ -373,6 +374,7 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'dl': ('download',),
     'cal': ('calc', 'calculate', 'math'),
     'kang': ('addsticker',),
+    'clonepack': ('copypack',),
     'sticker': ('stickerize',),
     'gif': ('togif',),
     'onthisday': ('todayinhistory',),
@@ -499,7 +501,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
     ("🎵 Music", ["play", "startplay", "playforce", "queue", "pause", "resume", "skip", "previous", "shuffle", "loop", "stopplay", "seek", "radio", "effects", "lyrics", "autoplay"]),
     ("🧰 Tools", ["meaning", "convert", "solve", "tr", "dl", "report", "font", "stext", "qcolor", "cal", "pdf", "resize", "barcode", "uv", "news", "onthisday", "drug", "weather", "wiki", "read", "qr", "short", "tts", "air", "sun", "time", "crypto", "country", "pokemon", "anime", "book", "recipe", "earthquake"]),
-    ("🖼 Stickers", ["kang", "sticker", "gif", "newpack", "mypacks", "unkang"]),
+    ("🖼 Stickers", ["kang", "clonepack", "sticker", "gif", "newpack", "mypacks", "unkang"]),
     ("💬 Filters", ["filter", "filters", "stop", "stopall"]),
 ]
 OTHER = "📦 Other"
