@@ -252,7 +252,9 @@ async def search_cmd(m: Message, command: CommandObject):
     rows = await ddgsearch.web(q)
     text = U.search_text(q, rows) if rows else ""
     if not text:
-        return await m.reply("😕 No results right now (the free search is sometimes busy). Try again in a minute.")
+        from config import get_settings as _gs
+        why = f"\n<i>owner: {html.escape(ddgsearch.last_error or 'unknown')}</i>" if m.from_user and m.from_user.id == _gs().owner_id else ""
+        return await m.reply("😕 No results right now (the free search is sometimes busy). Try again in a minute." + why)
     await m.reply(text, disable_web_page_preview=True)
 
 

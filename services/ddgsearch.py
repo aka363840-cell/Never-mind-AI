@@ -7,6 +7,7 @@ import logging
 
 log = logging.getLogger(__name__)
 TIMEOUT = 10.0
+last_error = ""                                            # why the latest search failed (the owner sees it in the reply)
 
 
 def _run(kind: str, query: str, n: int) -> list[dict]:
@@ -17,10 +18,14 @@ def _run(kind: str, query: str, n: int) -> list[dict]:
 
 
 async def _search(kind: str, query: str, n: int) -> list[dict] | None:
+    global last_error
     try:
-        return await asyncio.wait_for(asyncio.to_thread(_run, kind, query, n), TIMEOUT)
-    except Exception:
-        log.info("ddgs %s search failed", kind, exc_info=True)
+        rows = await asyncio.wait_for(asyncio.to_thread(_run, kind, query, n), TIMEOUT)
+        last_error = "" if rows else "search worked but returned 0 results"
+        return rows
+    except Exception as e:
+        last_error = f"{type(e).__name__}: {str(e)[:150]}"
+        log.warning("ddgs %s search failed: %s", kind, last_error)
         return None
 
 
