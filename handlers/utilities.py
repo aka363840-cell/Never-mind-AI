@@ -187,9 +187,8 @@ async def barcode_cmd(m: Message, command: CommandObject):
     await m.reply_document(BufferedInputFile(png, "barcode.png"), caption=f"▮▯▮ Code 128 · <code>{html.escape(t)}</code>")
 
 
-# ------------------------------------------------------------------ /imagine and animal pictures
+# ------------------------------------------------------------------ /imagine
 _paint = asyncio.Semaphore(2)                                       # at most 2 pictures being painted at once (free services)
-_ANIMALS = {"cat": "🐱", "dog": "🐶", "fox": "🦊", "duck": "🦆"}
 
 
 @router.message(Command("imagine", "draw"))
@@ -216,17 +215,6 @@ async def imagine_cmd(m: Message, command: CommandObject):
         return await m.reply("😕 The free painters are busy right now. Try again in a minute.")
     img, src = got
     await m.reply_photo(BufferedInputFile(img, "imagine.jpg"), caption=f"🎨 <i>{html.escape(prompt[:200])}</i>\n<code>{src}</code>")
-
-
-@router.message(Command("cat", "dog", "fox", "duck"))
-async def animal_cmd(m: Message, command: CommandObject):
-    kind = (command.command or "").lower()
-    if kind not in _ANIMALS or not await _cool(m, 4):
-        return
-    img = await webtools.animal_pic(kind)
-    if not img:
-        return await m.reply("😕 Couldn't get one right now. Try again in a moment.")
-    await m.reply_photo(BufferedInputFile(img, f"{kind}.jpg"), caption=_ANIMALS[kind])
 
 
 # ------------------------------------------------------------------ /uv

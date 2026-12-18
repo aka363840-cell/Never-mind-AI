@@ -884,7 +884,6 @@ async def probe_live() -> list[tuple[str, str]]:
 
 # ---------------------------------------------------------------- free pictures (no key)
 _IMG_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF", b"GIF8")
-_PIC_TIMEOUT = aiohttp.ClientTimeout(total=20)
 _IMG_TIMEOUT = aiohttp.ClientTimeout(total=75)
 
 
@@ -945,22 +944,3 @@ async def imagine(prompt: str) -> tuple[bytes, str] | None:
             log.info("pollinations failed", exc_info=True)
     img = await _cloudflare_image(prompt)
     return (img, "Cloudflare FLUX") if img else None
-
-
-async def animal_pic(kind: str) -> bytes | None:
-    """Random cat / dog / fox / duck picture from free keyless sites (2 tries, different sources where there are any)."""
-    try:
-        if kind == "cat":
-            return await _image_bytes(f"https://cataas.com/cat?t={random.randint(1, 10**9)}", _PIC_TIMEOUT)
-        if kind == "dog":
-            d = await _get_json("https://dog.ceo/api/breeds/image/random")
-            return await _image_bytes(d["message"], _PIC_TIMEOUT) if d and d.get("status") == "success" else None
-        if kind == "fox":
-            d = await _get_json("https://randomfox.ca/floof/")
-            return await _image_bytes(d["image"], _PIC_TIMEOUT) if d and d.get("image") else None
-        if kind == "duck":
-            d = await _get_json("https://random-d.uk/api/v2/random")
-            return await _image_bytes(d["url"], _PIC_TIMEOUT) if d and d.get("url") else None
-    except Exception:
-        log.info("animal pic failed", exc_info=True)
-    return None
