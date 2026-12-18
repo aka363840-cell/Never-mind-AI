@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
+import os
 import random
 import time
 from datetime import datetime, timezone
@@ -878,3 +880,87 @@ async def probe_live() -> list[tuple[str, str]]:
         except Exception as e:  # noqa: BLE001
             out.append((name, f"❌ {type(e).__name__}: {str(e)[:60]}"))
     return out
+
+
+# ---------------------------------------------------------------- free pictures (no key)
+_IMG_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF", b"GIF8")
+_PIC_TIMEOUT = aiohttp.ClientTimeout(total=20)
+_IMG_TIMEOUT = aiohttp.ClientTimeout(total=75)
+
+
+def is_image(data: bytes | None) -> bool:
+    return bool(data) and len(data) <= 12_000_000 and any(data.startswith(m) for m in _IMG_MAGIC)
+
+
+async def _image_bytes(url: str, timeout: aiohttp.ClientTimeout) -> bytes | None:
+    async with aiohttp.ClientSession(timeout=timeout, headers=_IMAGE_HEADERS) as s:
+        async with s.get(url) as r:
+            if r.status != 200:
+                log.info("IMG %s -> HTTP %s", url.split("?")[0], r.status)
+                return None
+            data = await r.read()
+    return data if is_image(data) else None
+
+
+def imagine_urls(prompt: str, seed: int) -> list[str]:
+    q = quote(prompt[:400], safe="")
+    base = f"https://image.pollinations.ai/prompt/{q}?width=1024&height=1024&nologo=true&seed={seed}"
+    return [base, base + "&model=turbo"]
+
+
+async def _cloudflare_image(prompt: str) -> bytes | None:
+    """Optional last backup: Cloudflare Workers AI (FLUX schnell) with the keys already used for chat. Free daily allowance."""
+    acct = (os.getenv("CLOUDFLARE_ACCOUNT_ID", "") or "").strip()
+    raw = ",".join(os.getenv(n, "") for n in ("CLOUDFLARE_API_KEYS", "CLOUDFLARE_API_KEY", "CLOUDFLARE_API_TOKEN"))
+    keys = [k for k in raw.replace("\n", ",").replace(" ", ",").split(",") if k.strip()]
+    if not acct or not keys:
+        return None
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    random.shuffle(keys)
+    for key in keys[:2]:
+        try:
+            async with aiohttp.ClientSession(timeout=_IMG_TIMEOUT) as s:
+                async with s.post(url, json={"prompt": prompt[:2000], "steps": 6}, headers={"Authorization": f"Bearer {key}"}) as r:
+                    if r.status != 200:
+                        log.info("cloudflare image -> HTTP %s", r.status)
+                        continue
+                    data = await r.json(content_type=None)
+            img = base64.b64decode(((data or {}).get("result") or {}).get("image") or "")
+            if is_image(img):
+                return img
+        except Exception:
+            log.info("cloudflare image failed", exc_info=True)
+    return None
+
+
+async def imagine(prompt: str) -> tuple[bytes, str] | None:
+    """Free text-to-picture: Pollinations (no key) first, then Cloudflare FLUX if its keys are set. -> (image bytes, source) or None."""
+    seed = random.randint(1, 10_000_000)
+    for url in imagine_urls(prompt, seed):
+        try:
+            img = await _image_bytes(url, _IMG_TIMEOUT)
+            if img:
+                return img, "Pollinations"
+        except Exception:
+            log.info("pollinations failed", exc_info=True)
+    img = await _cloudflare_image(prompt)
+    return (img, "Cloudflare FLUX") if img else None
+
+
+async def animal_pic(kind: str) -> bytes | None:
+    """Random cat / dog / fox / duck picture from free keyless sites (2 tries, different sources where there are any)."""
+    try:
+        if kind == "cat":
+            return await _image_bytes(f"https://cataas.com/cat?t={random.randint(1, 10**9)}", _PIC_TIMEOUT)
+        if kind == "dog":
+            d = await _get_json("https://dog.ceo/api/breeds/image/random")
+            return await _image_bytes(d["message"], _PIC_TIMEOUT) if d and d.get("status") == "success" else None
+        if kind == "fox":
+            d = await _get_json("https://randomfox.ca/floof/")
+            return await _image_bytes(d["image"], _PIC_TIMEOUT) if d and d.get("image") else None
+        if kind == "duck":
+            d = await _get_json("https://random-d.uk/api/v2/random")
+            return await _image_bytes(d["url"], _PIC_TIMEOUT) if d and d.get("url") else None
+    except Exception:
+        log.info("animal pic failed", exc_info=True)
+    return None

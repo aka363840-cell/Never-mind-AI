@@ -207,3 +207,22 @@ def test_tglink_parse():
     assert tglink.parse("https://t.me/c/1234567890/7/99") == (-1001234567890, [7])
     assert tglink.parse("https://t.me/+AbCdEf") is None
     assert tglink.parse("hello") is None
+
+
+def test_imagine_urls_and_image_check(monkeypatch):
+    import sys
+    import types
+    if "aiohttp" not in sys.modules:
+        try:
+            import aiohttp  # noqa: F401
+        except ModuleNotFoundError:                       # sandbox without the package: a stub is enough for the pure helpers
+            fake = types.ModuleType("aiohttp")
+            fake.ClientTimeout = lambda **kw: None
+            monkeypatch.setitem(sys.modules, "aiohttp", fake)
+    sys.modules.pop("services.webtools", None)
+    from services import webtools
+    u = webtools.imagine_urls("a cat & a dog?", 7)
+    assert u[0].startswith("https://image.pollinations.ai/prompt/a%20cat%20%26%20a%20dog%3F?") and "seed=7" in u[0]
+    assert u[1].endswith("&model=turbo")
+    assert webtools.is_image(b"\xff\xd8\xff\xe0abc") and webtools.is_image(b"\x89PNG\r\n\x1a\nxx")
+    assert not webtools.is_image(b"<html>error</html>") and not webtools.is_image(None) and not webtools.is_image(b"")
