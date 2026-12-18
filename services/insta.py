@@ -1,7 +1,8 @@
 """Download a public post / reel / video from Instagram, YouTube, Facebook, Pinterest, TikTok or X.
 
 Several engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
-  1. yt-dlp            - handles most sites; optional login cookies in the YTDLP_COOKIES env var (Netscape text) make Instagram / YouTube far more reliable
+  1. yt-dlp            - handles most sites. Env: YTDLP_COOKIES (Netscape cookies text) and YTDLP_PROXY (e.g. a residential proxy) make Instagram / YouTube
+                         far more reliable from a datacenter IP; curl_cffi (installed) lets it impersonate a browser; YouTube is retried with other player clients
   2. Instagram embed   - the public embed page of a post
   3. cobalt            - only when COBALT_API_URL (and optionally COBALT_API_KEY) are set: your own / an allowed cobalt instance
   4. page meta tags    - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
@@ -13,6 +14,7 @@ import html
 import logging
 import os
 import re
+import shutil
 import tempfile
 import time
 from dataclasses import dataclass
@@ -48,25 +50,74 @@ def _kind(path: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ engine 1: yt-dlp
-def _ytdlp(url: str, folder: str) -> list[Media]:
-    try:
-        import yt_dlp
-    except ImportError:
-        raise InstaError("yt-dlp is not installed")
+_BOT_CHECK = ("not a bot", "sign in to confirm", "confirm you", "login required", "rate-limit reached", "requires login", "cookies")
+# YouTube player clients that currently work from datacenter IPs without a PO token (tried in turn only when the default client is blocked)
+YT_CLIENT_SETS = (["android_vr"], ["tv", "web_safari"], ["mweb"])
+
+
+def _clean_err(e: Exception) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "").strip()
+
+
+def _friendly(msg: str) -> str:
+    """Turn yt-dlp's 'prove you are not a bot' / login walls into one short line that tells the owner what to do."""
+    low = msg.lower()
+    if "not a bot" in low or "sign in to confirm" in low:
+        return "the site asked the server to prove it is not a bot (owner: set YTDLP_COOKIES or YTDLP_PROXY)"
+    if any(k in low for k in ("login required", "rate-limit reached", "requires login", "log in")):
+        return "the site wants a login (owner: set YTDLP_COOKIES with a throw-away account's cookies)"
+    return msg[:160]
+
+
+def _opts(folder: str, extractor_args: dict | None = None) -> dict:
     opts = {"outtmpl": os.path.join(folder, "y%(autonumber)s.%(ext)s"), "noplaylist": True, "quiet": True, "no_warnings": True,
-            "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1,
+            "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1, "extractor_retries": 2, "concurrent_fragment_downloads": 4,
             "format": "b[height<=720][ext=mp4][filesize<49M]/b[ext=mp4][filesize<49M]/b[height<=720]/b[filesize<49M]/b/best"}
+    if extractor_args:
+        opts["extractor_args"] = extractor_args
+    runtimes = {n: {} for n in ("deno", "node", "bun") if shutil.which(n)}      # YouTube needs a JS runtime (deno comes from requirements.txt)
+    if runtimes:
+        opts["js_runtimes"] = runtimes
+    proxy = os.environ.get("YTDLP_PROXY", "").strip()
+    if proxy:
+        opts["proxy"] = proxy
+    try:                                                              # browser impersonation (curl_cffi) gets Instagram / TikTok past their bot checks
+        import curl_cffi  # noqa: F401
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        opts["impersonate"] = ImpersonateTarget("chrome")
+    except Exception:
+        pass
     cookies = os.environ.get("YTDLP_COOKIES", "").strip()
     if cookies:
         cf = os.path.join(folder, "cookies.txt")
         with open(cf, "w") as f:
             f.write(cookies if cookies.startswith("#") else "# Netscape HTTP Cookie File\n" + cookies)
         opts["cookiefile"] = cf
+    return opts
+
+
+def _ytdlp(url: str, folder: str) -> list[Media]:
     try:
-        with yt_dlp.YoutubeDL(opts) as y:
-            y.download([url])
-    except Exception as e:
-        raise InstaError("yt-dlp: " + re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")[:160])
+        import yt_dlp
+    except ImportError:
+        raise InstaError("yt-dlp is not installed")
+    attempts: list[dict | None] = [None]
+    if re.search(r"(?:youtube\.com|youtu\.be)", url, re.I):
+        attempts += [{"youtube": {"player_client": c}} for c in YT_CLIENT_SETS]
+    last = ""
+    for ea in attempts:
+        try:
+            with yt_dlp.YoutubeDL(_opts(folder, ea)) as y:
+                y.download([url])
+            last = ""
+            break
+        except Exception as e:
+            last = _clean_err(e)
+            if not any(k in last.lower() for k in _BOT_CHECK + ("requested format", "not available", "403", "forbidden")):
+                break                                                 # a real error (private, removed ...): another client will not help
+            log.info("yt-dlp attempt %s blocked: %s", ea, last[:100])
+    if last:
+        raise InstaError("yt-dlp: " + _friendly(last))
     out = [Media(os.path.join(folder, f), _kind(f)) for f in sorted(os.listdir(folder)) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
     if not out:
         raise InstaError("yt-dlp: nothing downloaded")
