@@ -177,3 +177,27 @@ def test_silent_result_is_kept_only_as_last_resort(monkeypatch, tmp_path):
     monkeypatch.setattr(insta, "_insta_embed", embed_ok)
     out = asyncio.run(insta.fetch_media("https://www.instagram.com/reel/abc/", "instagram", str(tmp_path)))
     assert out[0].path == "good.mp4"
+
+
+@pytest.mark.skipif(not _FF, reason="needs ffmpeg")
+def test_fix_audio_tries_unknown_codec_progressive_formats(monkeypatch, tmp_path):
+    """Instagram from some IPs lists only video-only dash + plain progressive files whose codecs are unknown (the ones that carry the sound)."""
+    folder = str(tmp_path)
+    _mk(str(tmp_path / "y00001.mp4"), audio=False)
+    _mk(str(tmp_path / "src_a.mp4"), audio=True)
+    got = []
+
+    class YDL:
+        def __init__(self, o): self.o = o
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download=False):
+            return {"formats": [{"format_id": "0", "vcodec": None, "acodec": "none", "height": None, "url": "http://x"},
+                                {"format_id": "dash-v", "vcodec": "vp9", "acodec": "none", "height": 720, "url": "http://y"}]}
+        def download(self, urls):
+            import shutil
+            got.append(self.o["format"])
+            shutil.copy(str(tmp_path / "src_a.mp4"), self.o["outtmpl"] % {"autonumber": 1, "ext": "mp4"})
+    mod = types.ModuleType("yt_dlp"); mod.YoutubeDL = YDL
+    assert insta._fix_audio(mod, "https://x", folder, None, str(tmp_path / "y00001.mp4")) is True
+    assert got == ["0"]
