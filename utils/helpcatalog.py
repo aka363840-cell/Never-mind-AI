@@ -86,7 +86,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('ss', '📸 Screenshot of a web page - /ss example.com'),
     ('runcode', '▶️ Run code live - /runcode python print(2+2) · or reply to code with /runcode python'),
     ('search', '🔎 Live web search with links - /search who won the match today'),
-    ('imagine', '🎨 Free AI picture from your words - /imagine a cat astronaut on the moon'),
+    ('imagine', '🎨 Free AI picture from your words (it disappears after 1 min, save it) - /imagine a cat astronaut on the moon'),
     ('barcode', '▮▯▮ Barcode picture from text or a number - /barcode 12345'),
     ('uv', '🕶 Today\'s UV index and sun advice for a city - /uv Mumbai'),
     ('news', '📰 Latest news with short summaries - /news <topic>'),
