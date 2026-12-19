@@ -134,9 +134,16 @@ async def trivia_answer(cb: CallbackQuery):
 # ------------------------------------------------------------ marriage
 @router.message(Command("marry", "propose"))
 async def marry_cmd(m: Message, command: CommandObject, db_user: User):
-    target, _ = await resolve_target(m, (command.args or "").split())
+    words = (command.args or "").split()
+    me_words = {"me", "self", "myself", "khud", "khudse", "khud-se"}
+    target = None if (words and words[0].lower() in me_words) else (await resolve_target(m, words))[0]
+    if (words and words[0].lower() in me_words) or (target is not None and target == db_user.id):      # marrying yourself: no one to accept
+        await extras.marry_self(db_user.id, ref=f"marryself:{m.chat.id}:{m.message_id}")
+        await m.reply(f"💞 {mention(db_user.id, db_user.first_name)} married <b>themselves</b>! Self-love is the best love 🥹💍\n"
+                      f"<i>The ring cost {num(extras.RING_PRICE)} 💎.</i>")
+        return
     if target is None:
-        raise GameError("💍 Reply to someone (or use @user) to propose: /marry")
+        raise GameError("💍 Reply to someone (or use @user) to propose: /marry  ·  or marry yourself: /marry me")
     await extras.can_propose(db_user.id, target)
     nonce = secrets.token_urlsafe(6)
     await kv.put(f"mr:{nonce}", json.dumps({"a": db_user.id, "b": target, "an": db_user.first_name}), 180)

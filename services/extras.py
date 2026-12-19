@@ -129,6 +129,19 @@ async def marry(a: int, b: int, ref: str) -> None:
         s.add(Marriage(user_a=min(a, b), user_b=max(a, b), married_at=utcnow()))
 
 
+async def marry_self(uid: int, ref: str) -> None:
+    """Self-marriage (owner's rule): same ring price, no one has to accept. Stored as a marriage whose two sides are the same player."""
+    async with db.tx() as s:
+        await users.lock(s, uid)
+        await users.require(s, uid)
+        if await partner_of(s, uid):
+            raise GameError("💍 You are already married! Use /divorce first.")
+        if (await economy.wallet_of(s, uid)).balance < RING_PRICE:
+            raise GameError(f"💍 The ring costs <b>{RING_PRICE}</b> 💎 and you don't have enough in your wallet yet.")
+        await economy.apply(s, uid, wallet=-RING_PRICE, kind="marry_ring", ref=ref)
+        s.add(Marriage(user_a=uid, user_b=uid, married_at=utcnow()))
+
+
 async def divorce(uid: int) -> int:
     async with db.tx() as s:
         m = await partner_of(s, uid)

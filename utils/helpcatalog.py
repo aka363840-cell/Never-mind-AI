@@ -225,7 +225,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('fish', '🎣 Go fishing for diamonds'),
     ('mine', '⛏ Mine for diamonds'),
     ('trivia', '🧠 Answer a quiz, win diamonds'),
-    ('marry', '💍 Propose to someone (reply)'),
+    ('marry', '💍 Propose to someone (reply) - or /marry me to marry yourself'),
     ('marriage', '💞 Your marriage'),
     ('couple', '💞 Couple of the day of this group (a new pair every 24 h) - with a poster'),
     ('divorce', '💔 End your marriage'),
