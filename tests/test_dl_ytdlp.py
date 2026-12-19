@@ -82,3 +82,15 @@ def test_merged_file_over_limit_goes_lower(monkeypatch, tmp_path):
     _fake_ytdlp(monkeypatch, behave)
     insta._ytdlp("https://example.com/v", str(tmp_path))
     assert len(seen) == 2 and (tmp_path / "y00001.mp4").stat().st_size == 5
+
+
+def test_instagram_share_links_are_recognised():
+    from utils.insta import find_link
+    for u in ("https://www.instagram.com/share/FLJRZ-M0j", "https://www.instagram.com/share/reel/BAbc_12", "https://www.instagram.com/share/p/Zx9?igsh=abc"):
+        f = find_link("dl " + u)
+        assert f and f[0] == "instagram" and "/share/" in f[1] and "?" not in f[1]
+
+
+def test_resolve_share_leaves_other_urls(monkeypatch):
+    import asyncio
+    assert asyncio.run(insta.resolve_share("https://www.instagram.com/reel/abc/")) == "https://www.instagram.com/reel/abc/"
