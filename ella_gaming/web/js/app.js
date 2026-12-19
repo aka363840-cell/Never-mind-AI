@@ -486,7 +486,7 @@ function lbRow(x) {
     avatar({ display_name: x.name, photo_url: x.photo_url }),
     h("div", { class: "lb-who" }, h("b", {}, x.name + (x.me ? " (you)" : "")),
       h("small", {}, top ? "Plays " + top : `${x.games_played} game${x.games_played === 1 ? "" : "s"} played`),
-      h("small", { class: "lb-sub" }, `${x.sessions} session${x.sessions === 1 ? "" : "s"} · ${x.games_played} game${x.games_played === 1 ? "" : "s"} · ${fmtDuration(x.minutes * 60)}`)),
+      h("small", { class: "lb-sub" }, [x.wins ? `🏆 ${x.wins} win${x.wins === 1 ? "" : "s"}` : null, `${x.sessions + (x.tables || 0)} session${x.sessions + (x.tables || 0) === 1 ? "" : "s"}`, fmtDuration(x.minutes * 60)].filter(Boolean).join(" · "))),
     h("div", { class: "lb-pts" }, h("b", {}, Number(x.points).toLocaleString()), h("small", {}, "pts")));
 }
 async function renderLeaderboard() {
@@ -506,7 +506,7 @@ async function renderLeaderboard() {
   if (tok !== renderToken) return;
   const sc = d.scoring || {};
   const how = h("div", { class: "lb-how" }, icon("sparkle"),
-    h("span", {}, `Points: ${sc.session} per session · ${sc.minute} per minute played (max ${sc.minute_cap_per_session}) · ${sc.new_game} for each new game`));
+    h("span", {}, `Points: ${sc.session} per session · ${sc.minute} per minute played (max ${sc.minute_cap_per_session}) · ${sc.new_game} for each new game · ${sc.table} per UNO/Ludo/Chess table · +${sc.win} for a win`));
   if (!d.players.length) { body.replaceChildren(stateBox("trophy", "No players yet", "Play any game and you'll show up here."), how); return; }
   const mine = d.me ? null : h("div", { class: "lb-note" }, "Play a game to get on the board.");
   body.replaceChildren(h("div", { class: "lb-list" }, d.players.map(lbRow)), ...(mine ? [mine] : []), how);

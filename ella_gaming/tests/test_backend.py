@@ -238,3 +238,26 @@ def test_leaderboard_points_and_period(ella):
     assert call(ella, "GET", "/api/leaderboard", token=t2)[1]["me"]["rank"] == 2
     assert call(ella, "GET", "/api/leaderboard?period=x", token=t)[0] == 400
     assert call(ella, "GET", "/api/leaderboard")[0] == 401
+
+
+def test_premium_results_score(ella):
+    import asyncio
+    from ella_server import premium
+    t = login(ella)
+    db = ella.app.state.db
+
+    async def go():
+        premium.DB = db
+        r = premium.Room("uno", {"id": 1001, "name": "Ada"})
+        r.players.append({"id": -1, "name": "Bot", "bot": True})
+        r.status, r.winner = "done", 1001
+        premium.score(r); premium.score(r)                                   # scored once only
+        await asyncio.sleep(0.3)
+    asyncio.run(go())
+    s, b, _ = call(ella, "GET", "/api/leaderboard?period=all", token=t)
+    me = b["me"]
+    assert me["tables"] == 1 and me["wins"] == 1 and me["points"] >= 15 + 35
+    assert asyncio.run(db.record_result(1001, "uno", False)) is True
+    for _ in range(25):
+        asyncio.run(db.record_result(1001, "uno", False))
+    assert asyncio.run(db.record_result(1001, "uno", True)) is False         # daily cap

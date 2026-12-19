@@ -603,9 +603,30 @@ def actor(r):
     return None if not g or r.status != "playing" or g.get("rdone") else r.ids[g["turn"]]
 
 
+DB = None                      # set by the table handlers; finished tables are scored into the leaderboard
+
+
+def score(r):
+    """Once per finished table: every human seat gets a result row (win = the winner)."""
+    if r.status != "done":
+        r.scored = False
+        return
+    if getattr(r, "scored", False) or DB is None or len(r.players) < 2:
+        return
+    r.scored = True
+    humans = [i for i in r.ids if i >= 0]
+    try:
+        loop = asyncio.get_running_loop()
+        for uid in humans:
+            loop.create_task(DB.record_result(uid, r.game, r.winner == uid))
+    except RuntimeError:
+        pass
+
+
 def bump(r):
     r.v += 1
     r.t = time.time()
+    score(r)
     if r.status == "playing" and r.g:
         g = r.g
         if r.game == "chess" and g["tc"]:
@@ -853,6 +874,8 @@ def build_routes(m):
     async def act(request):
         me, r, d = await who(request, True), room(request), await m.body(request)
         a, uid = str(d.get("a", "")), me["id"]
+        global DB
+        DB = request.app.state.db
         tick(r)
         try:
             if a == "join":

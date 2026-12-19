@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS launches(
   platform TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_launch_user ON launches(tg_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS ix_launch_slug ON launches(slug, started_at);
+CREATE TABLE IF NOT EXISTS premium_results(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER NOT NULL, game TEXT NOT NULL, won INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_pr_user ON premium_results(tg_id, at);
 CREATE TABLE IF NOT EXISTS game_checks(
   slug TEXT PRIMARY KEY, verdict TEXT NOT NULL, reasons TEXT NOT NULL DEFAULT '[]', warnings TEXT NOT NULL DEFAULT '[]',
   http_status INTEGER, checked_at INTEGER NOT NULL, signature TEXT NOT NULL DEFAULT '', browser_checked INTEGER NOT NULL DEFAULT 0);
@@ -38,6 +41,7 @@ CREATE TABLE IF NOT EXISTS game_checks(
 MAX_FAVORITES = 500
 MAX_RECENT = 60
 MAX_LAUNCHES_PER_USER = 300
+PREMIUM_DAILY_CAP = 20
 MAX_SESSION_SECONDS = 12 * 3600
 
 
@@ -174,24 +178,42 @@ class Database:
             return dict(r)
         return await self.run(f)
 
+    async def record_result(self, uid: int, game: str, won: bool) -> bool:
+        """A finished premium table (UNO / Ludo / Chess). At most PREMIUM_DAILY_CAP results per player per day count (anti-farming)."""
+        now = int(time.time())
+
+        def f(c):
+            n = c.execute("SELECT COUNT(*) FROM premium_results WHERE tg_id=? AND at>=?", (uid, now - 86400)).fetchone()[0]
+            if n >= PREMIUM_DAILY_CAP:
+                return False
+            c.execute("INSERT INTO premium_results(tg_id,game,won,at) VALUES(?,?,?,?)", (uid, game[:16], 1 if won else 0, now))
+            c.execute("DELETE FROM premium_results WHERE tg_id=? AND id NOT IN (SELECT id FROM premium_results WHERE tg_id=? ORDER BY id DESC LIMIT 500)", (uid, uid))
+            return True
+        return await self.run(f)
+
     async def leaderboard(self, days: int | None, limit: int = 50) -> list[dict]:
-        """Ranking by points (days=None -> all time). Points = 10 per session + 1 per minute played (max 30 per session) + 20 per different game tried."""
+        """Ranking by points (days=None -> all time). Points = 10 per session + 1 per minute played (max 30 per session) + 20 per different game tried
+        + 15 per finished UNO/Ludo/Chess table + 35 more for winning it."""
         since = 0 if days is None else int(time.time()) - days * 86400
 
         def f(c):
-            rows = [dict(r) for r in c.execute(
-                "SELECT l.tg_id AS id, COUNT(*) AS sessions, COUNT(DISTINCT l.slug) AS games_played, "
-                "SUM(MIN(COALESCE(l.duration_s,0)/60, 30)) AS minutes, "
-                "COUNT(*)*10 + SUM(MIN(COALESCE(l.duration_s,0)/60, 30)) + COUNT(DISTINCT l.slug)*20 AS points, "
-                "SUM(COALESCE(l.duration_s,0)) AS seconds "
-                "FROM launches l WHERE l.started_at>=? GROUP BY l.tg_id ORDER BY points DESC, seconds DESC, l.tg_id LIMIT ?", (since, limit))]
-            for r in rows:
+            rows = {r["id"]: dict(r) for r in c.execute(
+                "SELECT tg_id AS id, COUNT(*) AS sessions, COUNT(DISTINCT slug) AS games_played, "
+                "SUM(MIN(COALESCE(duration_s,0)/60, 30)) AS minutes, SUM(COALESCE(duration_s,0)) AS seconds "
+                "FROM launches WHERE started_at>=? GROUP BY tg_id", (since,))}
+            for r in c.execute("SELECT tg_id AS id, COUNT(*) AS tables, SUM(won) AS wins FROM premium_results WHERE at>=? GROUP BY tg_id", (since,)):
+                rows.setdefault(r["id"], {"id": r["id"], "sessions": 0, "games_played": 0, "minutes": 0, "seconds": 0}).update(tables=r["tables"], wins=r["wins"])
+            for r in rows.values():
+                r.setdefault("tables", 0); r.setdefault("wins", 0)
+                r["points"] = r["sessions"] * 10 + r["minutes"] + r["games_played"] * 20 + r["tables"] * 15 + r["wins"] * 35
+            top = sorted(rows.values(), key=lambda r: (-r["points"], -r["seconds"], r["id"]))[:limit]
+            for r in top:
                 p = c.execute("SELECT first_name,username,nickname,photo_url FROM players WHERE tg_id=?", (r["id"],)).fetchone()
                 r["name"] = (p["nickname"] or p["first_name"] or p["username"] or "Player") if p else "Player"
                 r["photo_url"] = p["photo_url"] if p else ""
                 r["top"] = [x["slug"] for x in c.execute(
                     "SELECT slug FROM launches WHERE tg_id=? AND started_at>=? GROUP BY slug ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 3", (r["id"], since))]
-            return rows
+            return top
         return await self.run(f)
 
     async def popularity(self, days: int = 30) -> dict[str, int]:
