@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
@@ -261,6 +262,38 @@ async def _og(url: str, folder: str, site: str) -> list[Media]:
 
 
 # ------------------------------------------------------------------------------------------------ main
+# ------------------------------------------------------------------------------------------------ make every video play with sound everywhere
+def _normalize(path: str) -> str:
+    """Re-pack a downloaded video the way Telegram players like best: H.264 + AAC-LC stereo + faststart. Instagram / Facebook files often carry VP9 or HE-AAC
+    (mono / 44.1 kHz), which some phones play without any sound. Video that is already H.264 is copied (fast); VP9 / AV1 is re-encoded. Any failure keeps the original."""
+    ff = shutil.which("ffmpeg")
+    if not ff or _kind(path) != "video":
+        return path
+    try:
+        info = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=20).stderr
+        v, a = re.search(r"Video: (\w+)", info), re.search(r"Audio: (\w+)", info)
+        if not v:
+            return path
+        if not a:
+            log.warning("downloaded video has no audio track: %s", os.path.basename(path))
+        out = path.rsplit(".", 1)[0] + "_n.mp4"
+        cmd = [ff, "-y", "-v", "error", "-i", path, "-map", "0:v:0", "-map", "0:a:0?"]
+        cmd += ["-c:v", "copy"] if v.group(1) == "h264" else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-pix_fmt", "yuv420p"]
+        cmd += ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "44100", "-movflags", "+faststart", out]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=100)
+        if r.returncode == 0 and os.path.exists(out) and 0 < os.path.getsize(out) <= MAX_BYTES:
+            os.replace(out, path.rsplit(".", 1)[0] + ".mp4") if not path.endswith(".mp4") else os.replace(out, path)
+            return path.rsplit(".", 1)[0] + ".mp4"
+        log.info("normalize skipped: %s", (r.stderr or "")[-120:])
+    except Exception as e:
+        log.info("normalize failed: %s", e)
+    try:
+        os.remove(path.rsplit(".", 1)[0] + "_n.mp4")
+    except OSError:
+        pass
+    return path
+
+
 async def resolve_share(url: str) -> str:
     """instagram.com/share/XXXX is a short link: Instagram only answers its redirect to the real /reel/ or /p/ page for a link-preview crawler."""
     if "instagram.com/share/" not in url:
@@ -286,12 +319,15 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     engines.append(("page", lambda: _og(url, folder, site)))
     errors, t0 = [], time.monotonic()
     for name, run in engines:
-        left = 150 - (time.monotonic() - t0)
+        left = 200 - (time.monotonic() - t0)
         if left < 5:
             break
         try:
             out = await asyncio.wait_for(run(), min(left, 110 if name == "yt-dlp" else 30))
             if out:
+                for m in out:
+                    if m.kind == "video":
+                        m.path = await asyncio.to_thread(_normalize, m.path)
                 return out
         except (InstaError, asyncio.TimeoutError, aiohttp.ClientError, OSError) as e:
             errors.append(f"{name}: {str(e) or type(e).__name__}"[:120])

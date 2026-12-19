@@ -110,3 +110,14 @@ def test_format_is_hd_h264_with_audio_and_ends_open():
     f = insta._fmt(1080)
     assert f.startswith("bv*[height<=1080][vcodec^=avc1]+ba") and "[height<=?1080]" in f and not f.endswith("/b")
     assert insta._fmt(insta.HEIGHTS[-1]).endswith("/b")
+
+
+@pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="needs ffmpeg")
+def test_normalize_makes_h264_aac_stereo(tmp_path):
+    import subprocess
+    src = str(tmp_path / "y00001.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=15:duration=1", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                    "-c:v", "libvpx-vp9", "-c:a", "aac", "-ac", "1", "-ar", "22050", src], check=True)
+    out = insta._normalize(src)
+    info = subprocess.run(["ffmpeg", "-hide_banner", "-i", out], capture_output=True, text=True).stderr
+    assert "Video: h264" in info and "Audio: aac (LC)" in info and "stereo" in info
