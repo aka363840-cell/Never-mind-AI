@@ -55,3 +55,30 @@ def test_proxy_and_cookies_from_env(monkeypatch, tmp_path):
     monkeypatch.setenv("YTDLP_PROXY", "http://p:1"); monkeypatch.setenv("YTDLP_COOKIES", ".x.com\tTRUE\t/\tTRUE\t0\ta\tb")
     o = insta._opts(str(tmp_path))
     assert o["proxy"] == "http://p:1" and open(o["cookiefile"]).read().startswith("# Netscape")
+
+
+def test_hd_first_then_lower_when_too_big(monkeypatch, tmp_path):
+    seen = []
+
+    def behave(opts, n):
+        seen.append(opts["format"])
+        if len(seen) < 3:
+            raise Exception("File is larger than max-filesize (60000000 bytes > 49000000 bytes)")
+        (tmp_path / "y00001.mp4").write_bytes(b"v")
+    _fake_ytdlp(monkeypatch, behave)
+    out = insta._ytdlp("https://youtu.be/abc", str(tmp_path))
+    assert out[0].kind == "video"
+    assert "height<=1080" in seen[0] and "height<=720" in seen[1] and "height<=480" in seen[2]
+    assert insta._opts(str(tmp_path))["merge_output_format"] == "mp4"
+
+
+def test_merged_file_over_limit_goes_lower(monkeypatch, tmp_path):
+    monkeypatch.setattr(insta, "MAX_BYTES", 10)
+    seen = []
+
+    def behave(opts, n):
+        seen.append(opts["format"])
+        (tmp_path / "y00001.mp4").write_bytes(b"x" * (50 if len(seen) == 1 else 5))
+    _fake_ytdlp(monkeypatch, behave)
+    insta._ytdlp("https://example.com/v", str(tmp_path))
+    assert len(seen) == 2 and (tmp_path / "y00001.mp4").stat().st_size == 5

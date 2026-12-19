@@ -69,10 +69,19 @@ def _friendly(msg: str) -> str:
     return msg[:160]
 
 
-def _opts(folder: str, extractor_args: dict | None = None) -> dict:
+HEIGHTS = (1080, 720, 480, 360)           # HD first; a lower step is used only when the file would not fit Telegram's 50 MB bot limit
+
+
+def _fmt(h: int) -> str:
+    """Best picture up to h pixels high (H.264 mp4 + AAC where the site has it: plays inline in Telegram), merged with the best audio."""
+    return (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}][ext=mp4]/b[height<={h}]"
+            + ("/b" if h == HEIGHTS[-1] else ""))
+
+
+def _opts(folder: str, extractor_args: dict | None = None, height: int = HEIGHTS[0]) -> dict:
     opts = {"outtmpl": os.path.join(folder, "y%(autonumber)s.%(ext)s"), "noplaylist": True, "quiet": True, "no_warnings": True,
             "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1, "extractor_retries": 2, "concurrent_fragment_downloads": 4,
-            "format": "b[height<=720][ext=mp4][filesize<49M]/b[ext=mp4][filesize<49M]/b[height<=720]/b[filesize<49M]/b/best"}
+            "format": _fmt(height), "merge_output_format": "mp4"}
     if extractor_args:
         opts["extractor_args"] = extractor_args
     runtimes = {n: {} for n in ("deno", "node", "bun") if shutil.which(n)}      # YouTube needs a JS runtime (deno comes from requirements.txt)
@@ -105,17 +114,33 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
     if re.search(r"(?:youtube\.com|youtu\.be)", url, re.I):
         attempts += [{"youtube": {"player_client": c}} for c in YT_CLIENT_SETS]
     last = ""
-    for ea in attempts:
-        try:
-            with yt_dlp.YoutubeDL(_opts(folder, ea)) as y:
-                y.download([url])
-            last = ""
+    for h in HEIGHTS:                                                 # 1080p first, then lower only when the result is too big for Telegram
+        too_big = False
+        for ea in attempts:
+            try:
+                with yt_dlp.YoutubeDL(_opts(folder, ea, h)) as y:
+                    y.download([url])
+                last = ""
+                break
+            except Exception as e:
+                last = _clean_err(e)
+                low = last.lower()
+                if "larger than" in low or "max-filesize" in low:
+                    too_big = True                                    # this height is too big: try the next lower one
+                    break
+                if not any(k in low for k in _BOT_CHECK + ("requested format", "not available", "403", "forbidden")):
+                    break                                             # a real error (private, removed ...): another client will not help
+                log.info("yt-dlp attempt %s blocked: %s", ea, last[:100])
+        if not last:
+            made = [f for f in os.listdir(folder) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
+            if h != HEIGHTS[-1] and any(os.path.getsize(os.path.join(folder, f)) > MAX_BYTES for f in made):
+                for f in made:                                        # merged video + audio can pass 50 MB even when each part fits: go lower
+                    os.remove(os.path.join(folder, f))
+                last, too_big = "larger than max-filesize", True
+            else:
+                break
+        if not too_big:
             break
-        except Exception as e:
-            last = _clean_err(e)
-            if not any(k in last.lower() for k in _BOT_CHECK + ("requested format", "not available", "403", "forbidden")):
-                break                                                 # a real error (private, removed ...): another client will not help
-            log.info("yt-dlp attempt %s blocked: %s", ea, last[:100])
     if last:
         raise InstaError("yt-dlp: " + _friendly(last))
     out = [Media(os.path.join(folder, f), _kind(f)) for f in sorted(os.listdir(folder)) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
