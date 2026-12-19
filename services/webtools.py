@@ -856,6 +856,17 @@ async def probe_live() -> list[tuple[str, str]]:
         ("words 2 (datamuse)", "json", "https://api.datamuse.com/words?sp=?????&md=f&max=1000", lambda d: f"{len(d)} words" if isinstance(d, list) and len(d) > 100 else None),
         ("roast 1", "json", f"https://evilinsult.com/generate_insult.php?lang=en&type=json&t={time.time_ns()}", U.parse_roast),
         ("roast 2", "text", "https://insult.mattbas.org/api/insult", U.parse_roast_text),
+        ("ip lookup", "json", "https://ipwho.is/8.8.8.8", lambda d: d.get("country") if isinstance(d, dict) and d.get("success") else None),
+        ("domain (rdap)", "json", "https://rdap.org/domain/example.com", lambda d: d.get("ldhName") if isinstance(d, dict) else None),
+        ("pincode", "json", "https://api.postalpincode.in/pincode/110001", lambda d: "ok" if isinstance(d, list) and d and d[0].get("Status") == "Success" else None),
+        ("ifsc", "json", "https://ifsc.razorpay.com/SBIN0000691", lambda d: d.get("BANK") if isinstance(d, dict) else None),
+        ("holidays", "json", "https://date.nager.at/api/v3/PublicHolidays/2026/IN", lambda d: f"{len(d)} days" if isinstance(d, list) and d else None),
+        ("color name", "json", "https://www.thecolorapi.com/id?hex=ff5733", lambda d: ((d or {}).get("name") or {}).get("value") if isinstance(d, dict) else None),
+        ("tv show", "json", "https://api.tvmaze.com/singlesearch/shows?q=lost", lambda d: d.get("name") if isinstance(d, dict) else None),
+        ("cocktail", "json", "https://www.thecocktaildb.com/api/json/v1/1/search.php?s=margarita", lambda d: "ok" if isinstance(d, dict) and d.get("drinks") else None),
+        ("iss", "json", "https://api.wheretheiss.at/v1/satellites/25544", lambda d: "ok" if isinstance(d, dict) and "latitude" in d else None),
+        ("synonym", "json", "https://api.datamuse.com/words?rel_syn=happy&max=3", lambda d: f"{len(d)} words" if isinstance(d, list) and d else None),
+        ("wandbox (/runcode)", "json", "https://wandbox.org/api/list.json", lambda d: f"{len(d)} compilers" if isinstance(d, list) and d else None),
     ]
     out = []
     for name, kind, url, parse in srcs:
@@ -880,6 +891,11 @@ async def probe_live() -> list[tuple[str, str]]:
         except Exception as e:  # noqa: BLE001
             out.append((name, f"❌ {type(e).__name__}: {str(e)[:60]}"))
     return out
+
+
+async def free_json(url: str):
+    """GET a keyless JSON API: parsed JSON; None when the thing was not found (404); raises on a real service problem."""
+    return await _get_json_checked(url)
 
 
 # ---------------------------------------------------------------- free pictures (no key)
