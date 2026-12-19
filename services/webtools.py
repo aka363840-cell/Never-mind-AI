@@ -946,26 +946,55 @@ async def imagine(prompt: str) -> tuple[bytes, str] | None:
     return (img, "Cloudflare FLUX") if img else None
 
 
-# ---------------------------------------------------------------- /run (Piston)
-PISTON_URL = os.getenv("PISTON_URL", "https://emkc.org/api/v2/piston/execute")
+# ---------------------------------------------------------------- /runcode (Wandbox, free and keyless; Piston if PISTON_URL is set)
+PISTON_URL = os.getenv("PISTON_URL", "")                 # your own Piston server (the public one is whitelist-only since 2026-02-15)
+WANDBOX = "https://wandbox.org/api"
 last_run_error = ""
+_wb_list: tuple[float, list] = (0.0, [])
+
+
+async def _wandbox_compilers() -> list:
+    global _wb_list
+    if _wb_list[1] and time.time() - _wb_list[0] < 6 * 3600:
+        return _wb_list[1]
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15), headers=_HEADERS) as s:
+        async with s.get(f"{WANDBOX}/list.json") as r:
+            data = await r.json(content_type=None) if r.status == 200 else None
+    if isinstance(data, list) and data:
+        _wb_list = (time.time(), data)
+    return _wb_list[1]
 
 
 async def run_code(lang: str, code: str) -> dict | None:
-    """Runs code on a Piston server (free public one by default, PISTON_URL to use your own). None = service problem (see last_run_error)."""
+    """Runs code on a free online runner and returns {compile, run} (see utilfmt.run_text). None = service problem (see last_run_error)."""
     global last_run_error
-    payload = {"language": lang, "version": "*", "files": [{"content": code}], "stdin": "", "run_timeout": 5000, "compile_timeout": 10000}
+    from utils import utilfmt as U
+    hdr = {"User-Agent": "EllaBot/1.0 (Telegram bot; code runner)"}
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25), headers={"User-Agent": "EllaBot/1.0 (Telegram bot; code runner)"}) as s:
-            async with s.post(PISTON_URL, json=payload) as r:
-                data = await r.json(content_type=None)
-                if r.status != 200:
-                    last_run_error = f"HTTP {r.status}: {str((data or {}).get('message', ''))[:150]}"
-                    log.warning("piston -> %s", last_run_error)
-                    return {"_error": (data or {}).get("message", "")} if r.status == 400 else None
+        if PISTON_URL:
+            payload = {"language": lang, "version": "*", "files": [{"content": code}], "stdin": "", "run_timeout": 5000, "compile_timeout": 10000}
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=25), headers=hdr) as s:
+                async with s.post(PISTON_URL, json=payload) as r:
+                    data = await r.json(content_type=None)
+                    if r.status != 200:
+                        last_run_error = f"Piston HTTP {r.status}: {str((data or {}).get('message', ''))[:150]}"
+                        return {"_error": (data or {}).get("message", "")} if r.status == 400 else None
+            last_run_error = ""
+            return data if isinstance(data, dict) and "run" in data else None
+        name = U.wandbox_pick(await _wandbox_compilers(), lang)
+        if not name:
+            last_run_error = f"no Wandbox compiler for {lang}"
+            return {"_error": f"I can't run {lang} here."}
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), headers=hdr) as s:
+            async with s.post(f"{WANDBOX}/compile.json", json={"compiler": name, "code": code}) as r:
+                data = await r.json(content_type=None) if r.status == 200 else None
+                if data is None:
+                    last_run_error = f"Wandbox HTTP {r.status}"
+                    log.warning("wandbox -> %s", last_run_error)
+                    return None
         last_run_error = ""
-        return data if isinstance(data, dict) and ("run" in data) else None
+        return U.wandbox_to_piston(data) if isinstance(data, dict) else None
     except Exception as e:
         last_run_error = f"{type(e).__name__}: {str(e)[:150]}"
-        log.warning("piston failed: %s", last_run_error)
+        log.warning("code runner failed: %s", last_run_error)
         return None

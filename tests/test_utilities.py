@@ -249,3 +249,18 @@ def test_run_parse_and_text():
     bad = U.run_text("c++", {"compile": {"code": 1, "output": "err <x>"}, "run": {}})
     assert "compile error" in bad and "&lt;x&gt;" in bad
     assert "exit code 2" in U.run_text("python", {"run": {"output": "boom", "code": 2}})
+
+
+def test_wandbox_pick_and_mapping():
+    from utils import utilfmt as U
+    lst = [{"name": "gcc-4.9", "language": "C++", "version": "4.9"}, {"name": "clang-head", "language": "C++", "version": "head"},
+           {"name": "gcc-head", "language": "C++", "version": "head"}, {"name": "cpython-3.8", "language": "Python", "version": "3.8"},
+           {"name": "cpython-head", "language": "Python", "version": "head"}, {"name": "ruby-3.1", "language": "Ruby", "version": "3.1"}]
+    assert U.wandbox_pick(lst, "c++") == "gcc-head" and U.wandbox_pick(lst, "python") == "cpython-head"
+    assert U.wandbox_pick(lst, "ruby") == "ruby-3.1" and U.wandbox_pick(lst, "go") is None and U.wandbox_pick(lst, "cobol") is None
+    ok = U.wandbox_to_piston({"status": "0", "program_output": "4\n"})
+    assert "✅" in U.run_text("python", ok) and "<pre>4</pre>" in U.run_text("python", ok)
+    ce = U.wandbox_to_piston({"status": "1", "compiler_error": "bad", "compiler_message": "bad\n", "program_output": ""})
+    assert "compile error" in U.run_text("c", ce)
+    rt = U.wandbox_to_piston({"status": "1", "program_error": "Traceback"})
+    assert "exit code 1" in U.run_text("python", rt) and "Traceback" in U.run_text("python", rt)

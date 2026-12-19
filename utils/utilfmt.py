@@ -333,3 +333,43 @@ def run_text(lang: str, res: dict) -> str:
     if len(body) > 1500:
         body = body[:1500] + "\n… (cut)"
     return f"▶️ <b>{_h.escape(lang)}</b> · {status}\n<pre>{_h.escape(body)}</pre>"
+
+
+# Wandbox (free, no key) language names -> our /runcode languages, and the compilers we like best when there are several
+_WB_LANG = {"python": ("python",), "javascript": ("javascript",), "typescript": ("typescript",), "c": ("c",), "c++": ("c++",), "java": ("java",),
+            "go": ("go",), "rust": ("rust",), "ruby": ("ruby",), "php": ("php",), "bash": ("bash script", "bash"), "csharp": ("c#",),
+            "kotlin": ("kotlin",), "swift": ("swift",), "lua": ("lua",), "perl": ("perl",), "r": ("r",)}
+_WB_PREFER = {"c++": ("gcc-head",), "c": ("gcc-head-c",), "python": ("cpython-head",), "javascript": ("nodejs-head",), "java": ("openjdk-head",),
+              "csharp": ("mono-head",), "ruby": ("ruby-head",), "go": ("go-head",), "rust": ("rust-head",), "php": ("php-head",), "perl": ("perl-head",)}
+
+
+def wandbox_pick(compilers: list[dict], lang: str) -> str | None:
+    """Wandbox list.json -> the compiler name to use for `lang` (preferred names first, else any 'head' build, else the last listed)."""
+    want = _WB_LANG.get(lang)
+    if not want:
+        return None
+    rows = [c for c in compilers if str(c.get("language", "")).lower() in want]
+    if not rows:
+        return None
+    names = [c.get("name") for c in rows]
+    for pref in _WB_PREFER.get(lang, ()):
+        if pref in names:
+            return pref
+    for c in rows:
+        if "head" in str(c.get("name", "")) or str(c.get("version", "")) == "head":
+            return c["name"]
+    return rows[-1]["name"]
+
+
+def wandbox_to_piston(d: dict) -> dict:
+    """Wandbox compile.json answer -> the {compile, run} shape run_text() understands."""
+    status = str(d.get("status", "0") or "0")
+    cerr = (d.get("compiler_error") or "").strip()
+    out = (d.get("program_output") or "") + (d.get("program_error") or "")
+    if cerr and status != "0" and not out.strip():
+        return {"compile": {"code": 1, "output": d.get("compiler_message") or cerr}, "run": {}}
+    try:
+        code = int(status)
+    except ValueError:
+        code = 1
+    return {"compile": {"code": 0}, "run": {"code": code, "output": out or (cerr if code else "")}}
