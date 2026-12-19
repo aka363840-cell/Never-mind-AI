@@ -866,6 +866,12 @@ async def probe_live() -> list[tuple[str, str]]:
         ("cocktail", "json", "https://www.thecocktaildb.com/api/json/v1/1/search.php?s=margarita", lambda d: "ok" if isinstance(d, dict) and d.get("drinks") else None),
         ("iss", "json", "https://api.wheretheiss.at/v1/satellites/25544", lambda d: "ok" if isinstance(d, dict) and "latitude" in d else None),
         ("synonym", "json", "https://api.datamuse.com/words?rel_syn=happy&max=3", lambda d: f"{len(d)} words" if isinstance(d, list) and d else None),
+        ("holidays india (calendar)", "text", "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics", lambda d: "ok" if "BEGIN:VEVENT" in d else None),
+        ("urban dictionary", "json", "https://api.urbandictionary.com/v0/define?term=lol", lambda d: "ok" if isinstance(d, dict) and d.get("list") else None),
+        ("meme", "json", "https://meme-api.com/gimme", lambda d: d.get("subreddit") if isinstance(d, dict) and d.get("url") else None),
+        ("song (iTunes)", "json", "https://itunes.apple.com/search?term=kesariya&entity=song&limit=1&country=IN", lambda d: ((d.get("results") or [{}])[0]).get("trackName") if isinstance(d, dict) else None),
+        ("github", "json", "https://api.github.com/users/torvalds", lambda d: d.get("login") if isinstance(d, dict) else None),
+        ("name (agify)", "json", "https://api.agify.io?name=rahul", lambda d: d.get("age") if isinstance(d, dict) and d.get("age") else None),
         ("wandbox (/runcode)", "json", "https://wandbox.org/api/list.json", lambda d: f"{len(d)} compilers" if isinstance(d, list) and d else None),
     ]
     out = []
@@ -894,13 +900,41 @@ async def probe_live() -> list[tuple[str, str]]:
 
 
 async def free_json(url: str):
-    """GET a keyless JSON API: parsed JSON; None when the thing was not found (404); raises on a real service problem."""
-    return await _get_json_checked(url)
+    """GET a keyless JSON API: parsed JSON; None when nothing was found (404 / 204 no content); raises on a real service problem."""
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+        async with s.get(url) as r:
+            if r.status in (204, 404):
+                return None
+            if r.status != 200:
+                log.info("GET %s -> HTTP %s", url.split("?")[0], r.status)
+                raise RuntimeError(f"HTTP {r.status}")
+            return await r.json(content_type=None)
+
+
+async def free_text(url: str) -> str | None:
+    async with aiohttp.ClientSession(timeout=_TIMEOUT, headers=_HEADERS) as s:
+        async with s.get(url) as r:
+            if r.status in (204, 404):
+                return None
+            if r.status != 200:
+                raise RuntimeError(f"HTTP {r.status}")
+            return await r.text()
+
+
+async def fetch_bytes(url: str, limit: int = 8_000_000, total: float = 25) -> bytes | None:
+    """Download a small file (cover, audio preview ...); None when missing or bigger than `limit`."""
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=total), headers=_HEADERS) as s:
+        async with s.get(url) as r:
+            if r.status != 200 or int(r.headers.get("Content-Length") or 0) > limit:
+                return None
+            data = await r.read()
+    return data if len(data) <= limit else None
 
 
 # ---------------------------------------------------------------- free pictures (no key)
 _IMG_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"RIFF", b"GIF8")
 _IMG_TIMEOUT = aiohttp.ClientTimeout(total=75)
+_PIC_TIMEOUT_SHORT = aiohttp.ClientTimeout(total=15)
 
 
 def is_image(data: bytes | None) -> bool:

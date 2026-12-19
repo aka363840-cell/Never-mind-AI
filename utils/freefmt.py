@@ -142,3 +142,76 @@ def synonym_text(word: str, syn, ant) -> str | None:                 # datamuse
     if not s and not a:
         return None
     return "\n".join(r for r in (f"📚 <b>{_s(word, 40)}</b>", f"✅ Similar: {_s(', '.join(s), 300)}" if s else "", f"↔️ Opposite: {_s(', '.join(a), 200)}" if a else "") if r)
+
+
+def ics_holidays(ics: str | None) -> list[dict]:
+    """Google Calendar public holiday .ics -> [{date, name}] (all-day events only)."""
+    out, cur = [], {}
+    for line in (ics or "").replace("\r", "").split("\n"):
+        if line.startswith("BEGIN:VEVENT"):
+            cur = {}
+        elif line.startswith("DTSTART") and ":" in line:
+            v = line.split(":", 1)[1].strip()
+            if re.fullmatch(r"\d{8}", v):
+                cur["date"] = f"{v[:4]}-{v[4:6]}-{v[6:]}"
+        elif line.startswith("SUMMARY:"):
+            cur["name"] = line[8:].replace("\\,", ",").strip()
+        elif line.startswith("END:VEVENT") and cur.get("date") and cur.get("name"):
+            out.append({"date": cur["date"], "name": cur["name"], "localName": ""})
+    return out
+
+
+def urban_text(d: dict | None, term: str) -> str | None:           # urbandictionary
+    rows = (d or {}).get("list") if isinstance(d, dict) else None
+    if not rows:
+        return None
+    x = max(rows[:5], key=lambda r: int(r.get("thumbs_up") or 0))
+    clean = lambda t, n: _s(re.sub(r"[\[\]]", "", str(t or "")), n)            # noqa: E731  ([word] marks links on the site)
+    out = [f"📖 <b>{clean(x.get('word') or term, 60)}</b>", clean(x.get("definition"), 700)]
+    if x.get("example"):
+        out.append(f"<i>{clean(x['example'], 300)}</i>")
+    out.append(f"👍 {x.get('thumbs_up', 0)}  👎 {x.get('thumbs_down', 0)}")
+    return "\n\n".join(out)
+
+
+def song_text(d: dict | None) -> tuple[str, str | None] | None:     # iTunes search -> (caption, preview url)
+    rows = (d or {}).get("results") if isinstance(d, dict) else None
+    if not rows:
+        return None
+    x = rows[0]
+    secs = int(x.get("trackTimeMillis") or 0) // 1000
+    cap = "\n".join(r for r in (f"🎵 <b>{_s(x.get('trackName'))}</b>", f"🎤 {_s(x.get('artistName'))}", f"💿 {_s(x.get('collectionName'))}" if x.get("collectionName") else "",
+                                f"🎼 {_s(x.get('primaryGenreName'))} · {_s(str(x.get('releaseDate'))[:4])}" + (f" · {secs // 60}:{secs % 60:02d}" if secs else ""),
+                                f"<a href=\"{_e(str(x.get('trackViewUrl')), quote=True)}\">Open in Apple Music</a>" if str(x.get("trackViewUrl", "")).startswith("http") else "") if r)
+    return cap, (x.get("previewUrl") or None)
+
+
+def github_text(d: dict | None, repo: bool) -> str | None:
+    if not isinstance(d, dict) or (not d.get("full_name") and not d.get("login")):
+        return None
+    if repo:
+        lic = (d.get("license") or {}).get("spdx_id") if isinstance(d.get("license"), dict) else ""
+        rows = [f"📦 <a href=\"{_e(str(d.get('html_url')), quote=True)}\"><b>{_s(d['full_name'])}</b></a>", _s(d.get("description"), 300),
+                f"⭐ {d.get('stargazers_count', 0):,}  🍴 {d.get('forks_count', 0):,}  🐞 {d.get('open_issues_count', 0):,}",
+                f"💻 {_s(d.get('language'))}" + (f" · 📄 {_s(lic)}" if lic and lic != "NOASSERTION" else ""), f"🕒 Last push: {_s(str(d.get('pushed_at'))[:10])}"]
+    else:
+        rows = [f"👤 <a href=\"{_e(str(d.get('html_url')), quote=True)}\"><b>{_s(d.get('name') or d['login'])}</b></a> (@{_s(d['login'])})", _s(d.get("bio"), 300),
+                f"📦 {d.get('public_repos', 0)} repos · 👥 {d.get('followers', 0):,} followers · following {d.get('following', 0):,}",
+                f"📍 {_s(d.get('location'))}" if d.get("location") else "", f"🏢 {_s(d.get('company'))}" if d.get("company") else "", f"📅 Joined {_s(str(d.get('created_at'))[:10])}"]
+    return "\n".join(r for r in rows if r)
+
+
+def name_text(name: str, age, gender, nation) -> str | None:        # agify / genderize / nationalize (guesses from statistics, for fun)
+    a = age.get("age") if isinstance(age, dict) else None
+    g = gender.get("gender") if isinstance(gender, dict) else None
+    gp = gender.get("probability") if isinstance(gender, dict) else None
+    c = [f"{_s(x.get('country_id'))} {round(float(x.get('probability', 0)) * 100)}%" for x in ((nation or {}).get("country") or [])[:3]] if isinstance(nation, dict) else []
+    if not (a or g or c):
+        return None
+    return "\n".join(r for r in (f"🔮 <b>{_s(name.title(), 40)}</b> (a guess from statistics, just for fun)", f"🎂 Age: ~{a}" if a else "",
+                                 f"🚻 {_s(g)} ({round(float(gp) * 100)}%)" if g and gp else "", f"🌍 From: {', '.join(c)}" if c else "") if r)
+
+
+def yt_id(url: str) -> str | None:
+    m = re.search(r"(?:youtu\.be/|youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/|v/))([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else None
