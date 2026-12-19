@@ -73,9 +73,10 @@ HEIGHTS = (1080, 720, 480, 360)           # HD first; a lower step is used only 
 
 
 def _fmt(h: int) -> str:
-    """Best picture up to h pixels high (H.264 mp4 + AAC where the site has it: plays inline in Telegram), merged with the best audio."""
-    return (f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}][ext=mp4]/b[height<={h}]"
-            + ("/b" if h == HEIGHTS[-1] else ""))
+    """Best picture up to h pixels high, merged with the best audio. H.264 + AAC (plays inline everywhere in Telegram) is tried first, then any mp4, then anything.
+    The last two steps use '<=?' so formats with an unknown height still match (Facebook's sd/hd files have none)."""
+    return (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}][ext=mp4]/b[height<={h}]"
+            f"/bv*[height<=?{h}]+ba/b[height<=?{h}]" + ("/b" if h == HEIGHTS[-1] else ""))
 
 
 def _opts(folder: str, extractor_args: dict | None = None, height: int = HEIGHTS[0]) -> dict:
@@ -105,6 +106,17 @@ def _opts(folder: str, extractor_args: dict | None = None, height: int = HEIGHTS
     return opts
 
 
+def _done(folder: str) -> list[str]:
+    """Finished output files only: not .part files and not the separate video/audio streams (y00001.f137.mp4) left behind by an aborted merge."""
+    return [f for f in sorted(os.listdir(folder)) if f.startswith("y") and not f.endswith((".part", ".txt", ".json", ".ytdl")) and not re.search(r"\.f\d+\.", f)]
+
+
+def _wipe(folder: str) -> None:
+    for f in os.listdir(folder):
+        if f.startswith("y"):
+            os.remove(os.path.join(folder, f))
+
+
 def _ytdlp(url: str, folder: str) -> list[Media]:
     try:
         import yt_dlp
@@ -132,18 +144,19 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
                     break                                             # a real error (private, removed ...): another client will not help
                 log.info("yt-dlp attempt %s blocked: %s", ea, last[:100])
         if not last:
-            made = [f for f in os.listdir(folder) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
-            if h != HEIGHTS[-1] and any(os.path.getsize(os.path.join(folder, f)) > MAX_BYTES for f in made):
-                for f in made:                                        # merged video + audio can pass 50 MB even when each part fits: go lower
-                    os.remove(os.path.join(folder, f))
+            made = _done(folder)
+            if not made or any(os.path.getsize(os.path.join(folder, f)) > MAX_BYTES for f in made):
+                _wipe(folder)                                         # too big for Telegram (yt-dlp skips such a download without raising): go lower
                 last, too_big = "larger than max-filesize", True
+                if h == HEIGHTS[-1]:
+                    break
             else:
                 break
         if not too_big:
             break
     if last:
-        raise InstaError("yt-dlp: " + _friendly(last))
-    out = [Media(os.path.join(folder, f), _kind(f)) for f in sorted(os.listdir(folder)) if f.startswith("y") and not f.endswith((".part", ".txt", ".json"))]
+        raise InstaError("yt-dlp: " + ("the video is too big for Telegram's 50 MB limit even at low quality" if "larger than" in last else _friendly(last)))
+    out = [Media(os.path.join(folder, f), _kind(f)) for f in _done(folder)]
     if not out:
         raise InstaError("yt-dlp: nothing downloaded")
     return out[:5]
@@ -273,11 +286,11 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     engines.append(("page", lambda: _og(url, folder, site)))
     errors, t0 = [], time.monotonic()
     for name, run in engines:
-        left = 100 - (time.monotonic() - t0)
+        left = 150 - (time.monotonic() - t0)
         if left < 5:
             break
         try:
-            out = await asyncio.wait_for(run(), min(left, 60 if name == "yt-dlp" else 30))
+            out = await asyncio.wait_for(run(), min(left, 110 if name == "yt-dlp" else 30))
             if out:
                 return out
         except (InstaError, asyncio.TimeoutError, aiohttp.ClientError, OSError) as e:
