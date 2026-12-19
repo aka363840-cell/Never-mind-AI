@@ -248,7 +248,23 @@ async def _og(url: str, folder: str, site: str) -> list[Media]:
 
 
 # ------------------------------------------------------------------------------------------------ main
+async def resolve_share(url: str) -> str:
+    """instagram.com/share/XXXX is a short link: Instagram only answers its redirect to the real /reel/ or /p/ page for a link-preview crawler."""
+    if "instagram.com/share/" not in url:
+        return url
+    try:
+        async with _session() as s:
+            async with s.get(url, headers={"User-Agent": "facebookexternalhit/1.1"}, allow_redirects=False) as r:
+                loc = r.headers.get("Location", "")
+        if instagram_code(loc):
+            return loc.split("?")[0]
+    except Exception as e:
+        log.info("share link not resolved: %s", e)
+    return url
+
+
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
+    url = await resolve_share(url)
     engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))

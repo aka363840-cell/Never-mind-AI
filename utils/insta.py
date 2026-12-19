@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 _SITES: list[tuple[str, re.Pattern]] = [
-    ("instagram", re.compile(r"https?://(?:www\.)?(?:instagram\.com|instagr\.am)/(?:[A-Za-z0-9_.]+/)?(?:reel|reels|p|tv)/[A-Za-z0-9_-]+[^\s]*", re.I)),
+    ("instagram", re.compile(r"https?://(?:www\.)?(?:instagram\.com|instagr\.am)/(?:[A-Za-z0-9_.]+/)?(?:(?:reel|reels|p|tv)/|share/(?:(?:reel|p|r|v)/)?)[A-Za-z0-9_-]+[^\s]*", re.I)),
     ("youtube", re.compile(r"https?://(?:(?:www|m|music)\.)?(?:youtube\.com/(?:watch\?[^\s]*v=|shorts/|live/|embed/)|youtu\.be/)[A-Za-z0-9_-]+[^\s]*", re.I)),
     ("facebook", re.compile(r"https?://(?:(?:www|m|web|mbasic)\.)?(?:facebook\.com|fb\.com)/[^\s]+|https?://fb\.watch/[^\s]+", re.I)),
     ("pinterest", re.compile(r"https?://(?:[a-z]{2,3}\.|www\.)?pinterest\.[a-z.]{2,6}/pin/[^\s]+|https?://pin\.it/[A-Za-z0-9]+", re.I)),
