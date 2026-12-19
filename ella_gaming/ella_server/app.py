@@ -288,12 +288,12 @@ async def leaderboard(request: Request):
         top = [{"slug": g, "name": c["name"], "emoji": c.get("emoji", ""), "thumbnail": c.get("thumbnail", "")}
                for g in r["top"] if cat.is_eligible(g) for c in [cat.card(g)]]
         item = {"rank": i, "id": r["id"], "name": r["name"], "photo_url": r["photo_url"], "points": r["points"], "sessions": r["sessions"],
-                "games_played": r["games_played"], "minutes": r["seconds"] // 60, "top_games": top, "me": r["id"] == uid}
+                "games_played": r["games_played"], "tables": r["tables"], "wins": r["wins"], "minutes": r["seconds"] // 60, "top_games": top, "me": r["id"] == uid}
         out.append(item)
         if item["me"]:
             me = item
     return JSONResponse({"period": period, "players": out[:50], "me": me,
-                         "scoring": {"session": 10, "minute": 1, "minute_cap_per_session": 30, "new_game": 20}})
+                         "scoring": {"session": 10, "minute": 1, "minute_cap_per_session": 30, "new_game": 20, "table": 15, "win": 35}})
 
 
 async def games(request: Request):
