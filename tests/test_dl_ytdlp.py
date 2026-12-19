@@ -121,3 +121,59 @@ def test_normalize_makes_h264_aac_stereo(tmp_path):
     out = insta._normalize(src)
     info = subprocess.run(["ffmpeg", "-hide_banner", "-i", out], capture_output=True, text=True).stderr
     assert "Video: h264" in info and "Audio: aac (LC)" in info and "stereo" in info
+
+
+_FF = __import__("shutil").which("ffmpeg")
+
+
+def _mk(path, audio):
+    import subprocess
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=15:duration=1"]
+    if audio:
+        cmd += ["-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "aac"]
+    subprocess.run(cmd + ["-c:v", "libx264", "-pix_fmt", "yuv420p", path], check=True)
+
+
+@pytest.mark.skipif(not _FF, reason="needs ffmpeg")
+def test_has_audio_and_fix_audio_muxes_separate_stream(monkeypatch, tmp_path):
+    folder = str(tmp_path)
+    _mk(str(tmp_path / "y00001.mp4"), audio=False)
+    assert insta._has_audio(str(tmp_path / "y00001.mp4")) is False
+    _mk(str(tmp_path / "src_a.mp4"), audio=True)
+
+    class YDL:
+        def __init__(self, o): self.o = o
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def extract_info(self, url, download=False):
+            return {"formats": [{"format_id": "v1", "vcodec": "vp9", "acodec": "none", "height": 720}, {"format_id": "a1", "vcodec": "none", "acodec": "mp4a"}]}
+        def download(self, urls):
+            import shutil
+            shutil.copy(str(tmp_path / "src_a.mp4"), self.o["outtmpl"] % {"autonumber": 1, "ext": "m4a"})
+    mod = types.ModuleType("yt_dlp"); mod.YoutubeDL = YDL
+    assert insta._fix_audio(mod, "https://x", folder, None, str(tmp_path / "y00001.mp4")) is True
+    assert insta._has_audio(str(tmp_path / "y00001.mp4")) is True
+
+
+def test_silent_result_is_kept_only_as_last_resort(monkeypatch, tmp_path):
+    import asyncio
+    silent = insta.Media(str(tmp_path / "y1.mp4"), "video")
+    calls = []
+
+    def ytdlp(url, folder):
+        raise insta.NoAudio([silent])
+
+    async def embed(url, folder):
+        calls.append("embed")
+        raise insta.InstaError("blocked")
+    monkeypatch.setattr(insta, "_ytdlp", ytdlp); monkeypatch.setattr(insta, "_insta_embed", embed)
+    monkeypatch.setattr(insta, "_normalize", lambda p: p)
+    async def og(url, folder, site): raise insta.InstaError("none")
+    monkeypatch.setattr(insta, "_og", og)
+    out = asyncio.run(insta.fetch_media("https://www.instagram.com/reel/abc/", "instagram", str(tmp_path)))
+    assert out == [silent] and calls == ["embed"]                       # the other engines were tried first
+
+    async def embed_ok(url, folder): return [insta.Media("good.mp4", "video")]
+    monkeypatch.setattr(insta, "_insta_embed", embed_ok)
+    out = asyncio.run(insta.fetch_media("https://www.instagram.com/reel/abc/", "instagram", str(tmp_path)))
+    assert out[0].path == "good.mp4"

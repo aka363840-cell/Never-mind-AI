@@ -36,6 +36,13 @@ class InstaError(Exception):
     pass
 
 
+class NoAudio(InstaError):
+    """Every way yt-dlp has was tried and the video still has no sound. The (silent) result rides along as a last resort."""
+    def __init__(self, media: list):
+        super().__init__("the video has no audio track")
+        self.media = media
+
+
 @dataclass
 class Media:
     path: str
@@ -118,6 +125,73 @@ def _wipe(folder: str) -> None:
             os.remove(os.path.join(folder, f))
 
 
+def _has_audio(path: str) -> bool | None:
+    """True / False, or None when it can't be told (no ffmpeg, unreadable)."""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return None
+    try:
+        info = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=20).stderr
+    except Exception:
+        return None
+    if "Video:" not in info:
+        return None
+    return "Audio:" in info
+
+
+def _mux(video: str, audio: str, out: str) -> bool:
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return False
+    r = subprocess.run([ff, "-y", "-v", "error", "-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-shortest", "-movflags", "+faststart", out],
+                       capture_output=True, text=True, timeout=60)
+    return r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0
+
+
+def _fix_audio(yt_dlp, url: str, folder: str, ea: dict | None, video: str) -> bool:
+    """The file yt-dlp picked has no sound (some sites / IPs list the picture and the audio as separate streams and the pick lands on the picture only).
+    1) fetch the best audio-only stream and mux it in; 2) else try the formats that carry picture + sound together."""
+    try:
+        with yt_dlp.YoutubeDL({**_opts(folder, ea), "skip_download": True, "format": None}) as y:
+            fmts = (y.extract_info(url, download=False) or {}).get("formats") or []
+    except Exception as e:
+        log.info("audio fix: no format list (%s)", str(e)[:100])
+        return False
+    log.info("audio fix: formats %s", [(f.get("format_id"), f.get("vcodec"), f.get("acodec"), f.get("height")) for f in fmts][:14])
+    real = lambda c: bool(c) and c != "none"
+    # 1) audio-only stream + mux
+    if any(real(f.get("acodec")) and not real(f.get("vcodec")) for f in fmts):
+        try:
+            o = _opts(folder, ea)
+            o.update({"format": "ba/bestaudio", "outtmpl": os.path.join(folder, "a%(autonumber)s.%(ext)s"), "merge_output_format": None})
+            with yt_dlp.YoutubeDL(o) as y:
+                y.download([url])
+            aud = [f for f in sorted(os.listdir(folder)) if f.startswith("a") and not f.endswith((".part", ".ytdl"))]
+            if aud:
+                out = video.rsplit(".", 1)[0] + "_m.mp4"
+                if _mux(video, os.path.join(folder, aud[0]), out):
+                    os.replace(out, video)
+                    log.info("audio fix: muxed the separate audio stream")
+                    return True
+        except Exception as e:
+            log.info("audio fix: audio-only failed (%s)", str(e)[:100])
+    # 2) formats that already carry both
+    both = sorted((f for f in fmts if real(f.get("vcodec")) and real(f.get("acodec"))), key=lambda f: -(f.get("height") or 0))
+    for f in both[:3]:
+        try:
+            _wipe(folder)
+            o = _opts(folder, ea)
+            o["format"] = str(f["format_id"])
+            with yt_dlp.YoutubeDL(o) as y:
+                y.download([url])
+            made = _done(folder)
+            if made and _has_audio(os.path.join(folder, made[0])):
+                return True
+        except Exception as e:
+            log.info("audio fix: format %s failed (%s)", f.get("format_id"), str(e)[:80])
+    return False
+
+
 def _ytdlp(url: str, folder: str) -> list[Media]:
     try:
         import yt_dlp
@@ -126,14 +200,14 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
     attempts: list[dict | None] = [None]
     if re.search(r"(?:youtube\.com|youtu\.be)", url, re.I):
         attempts += [{"youtube": {"player_client": c}} for c in YT_CLIENT_SETS]
-    last = ""
+    last, ok_ea = "", None
     for h in HEIGHTS:                                                 # 1080p first, then lower only when the result is too big for Telegram
         too_big = False
         for ea in attempts:
             try:
                 with yt_dlp.YoutubeDL(_opts(folder, ea, h)) as y:
                     y.download([url])
-                last = ""
+                last, ok_ea = "", ea
                 break
             except Exception as e:
                 last = _clean_err(e)
@@ -160,6 +234,10 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
     out = [Media(os.path.join(folder, f), _kind(f)) for f in _done(folder)]
     if not out:
         raise InstaError("yt-dlp: nothing downloaded")
+    for m in out:
+        if m.kind == "video" and _has_audio(m.path) is False and not _fix_audio(yt_dlp, url, folder, ok_ea, m.path):
+            out = [Media(os.path.join(folder, f), _kind(f)) for f in _done(folder)] or out
+            raise NoAudio(out)
     return out[:5]
 
 
@@ -317,7 +395,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     if os.environ.get("COBALT_API_URL"):
         engines.append(("cobalt", lambda: _cobalt(url, folder)))
     engines.append(("page", lambda: _og(url, folder, site)))
-    errors, t0 = [], time.monotonic()
+    errors, t0, muted = [], time.monotonic(), None
     for name, run in engines:
         left = 200 - (time.monotonic() - t0)
         if left < 5:
@@ -329,11 +407,20 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
                     if m.kind == "video":
                         m.path = await asyncio.to_thread(_normalize, m.path)
                 return out
+        except NoAudio as e:                                          # keep it, but let the other engines try for a version with sound
+            muted = muted or e.media
+            log.warning("engine %s gave a video without sound - trying the next engine", name)
+            errors.append(f"{name}: no sound"[:120])
         except (InstaError, asyncio.TimeoutError, aiohttp.ClientError, OSError) as e:
             errors.append(f"{name}: {str(e) or type(e).__name__}"[:120])
         except Exception as e:
             log.exception("download engine %s crashed", name)
             errors.append(f"{name}: {type(e).__name__}")
+    if muted:
+        for m in muted:
+            if m.kind == "video":
+                m.path = await asyncio.to_thread(_normalize, m.path)
+        return muted
     raise InstaError(" | ".join(errors)[:300] or "no engine worked")
 
 
