@@ -19,6 +19,7 @@ from utils import barcode128
 from utils import gifmaker
 from utils import paging
 from utils import toolsfmt as T
+from utils.telegram import delete_after
 from utils import utilfmt as U
 
 log = logging.getLogger(__name__)
@@ -214,7 +215,8 @@ async def imagine_cmd(m: Message, command: CommandObject):
     if not got:
         return await m.reply("😕 The free painters are busy right now. Try again in a minute.")
     img, src = got
-    await m.reply_photo(BufferedInputFile(img, "imagine.jpg"), caption=f"🎨 <i>{html.escape(prompt[:200])}</i>\n<code>{src}</code>")
+    sent = await m.reply_photo(BufferedInputFile(img, "imagine.jpg"), caption=f"🎨 <i>{html.escape(prompt[:200])}</i>\n<code>{src}</code>")
+    delete_after(sent, 60)                                          # the picture disappears after 1 minute (save it before)
 
 
 # ------------------------------------------------------------------ /uv
