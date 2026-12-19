@@ -274,6 +274,28 @@ async def home(request: Request):
     }, headers={"Cache-Control": "private, no-store"})
 
 
+async def leaderboard(request: Request):
+    """Top players by points. ?period=week (last 7 days) or all. Also returns the caller's own row/rank."""
+    uid = await authed(request)
+    limit_ip(request)
+    period = request.query_params.get("period", "week")
+    if period not in ("week", "all"):
+        raise ApiError(400, "bad_request", "period must be week or all")
+    cat = _loaded(request)
+    rows = await request.app.state.db.leaderboard(7 if period == "week" else None, 100)
+    out, me = [], None
+    for i, r in enumerate(rows, 1):
+        top = [{"slug": g, "name": c["name"], "emoji": c.get("emoji", ""), "thumbnail": c.get("thumbnail", "")}
+               for g in r["top"] if cat.is_eligible(g) for c in [cat.card(g)]]
+        item = {"rank": i, "id": r["id"], "name": r["name"], "photo_url": r["photo_url"], "points": r["points"], "sessions": r["sessions"],
+                "games_played": r["games_played"], "minutes": r["seconds"] // 60, "top_games": top, "me": r["id"] == uid}
+        out.append(item)
+        if item["me"]:
+            me = item
+    return JSONResponse({"period": period, "players": out[:50], "me": me,
+                         "scoring": {"session": 10, "minute": 1, "minute_cap_per_session": 30, "new_game": 20}})
+
+
 async def games(request: Request):
     limit_ip(request)
     await authed(request)
@@ -469,6 +491,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/bot-profile", bot_profile, methods=["GET"]),
         Route("/api/me", patch_me, methods=["PATCH"]),
         Route("/api/home", home, methods=["GET"]),
+        Route("/api/leaderboard", leaderboard, methods=["GET"]),
         Route("/api/games", games, methods=["GET"]),
         Route("/api/games/{slug}", game_detail, methods=["GET"]),
         Route("/api/favorites/{slug}", favorite, methods=["PUT", "DELETE"]),

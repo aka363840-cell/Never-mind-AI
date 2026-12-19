@@ -2,7 +2,7 @@
 import { h } from "./dom.js";
 import { tg } from "./tg.js";
 
-const DEFAULT_MS = 3300;
+const DEFAULT_MS = 3600;
 let audio = null;
 let audioPlayed = false;
 let unlockArmed = false;
@@ -141,13 +141,13 @@ export function playIntro() {
   const el = h("div", { class: "intro", role: "presentation", "aria-label": "Ella Gaming intro" },
     h("div", { class: "intro-veil" }),
     h("div", { class: "intro-stage" },
-      h("div", { class: "intro-orbit" }),
+      h("div", { class: "intro-orbit" }), h("i", { class: "intro-ring r1" }), h("i", { class: "intro-ring r2" }),
       h("div", { class: "intro-mark" }, h("span", { class: "intro-mark-glow" }), h("img", { src: "assets/logo.svg", alt: "" })),
-      h("div", { class: "intro-word" },
-        h("span", { class: "intro-main" }, letters("ELLA")),
+      h("div", { class: "intro-word" }, h("span", { class: "intro-shine" }),
+        h("span", { class: "intro-main" }, letters("Ella")),
         h("span", { class: "intro-dot" }),
-        h("span", { class: "intro-sub" }, letters("GAMING"))),
-      h("p", { class: "intro-tagline" }, "YOUR PRIVATE ARCADE"),
+        h("span", { class: "intro-sub" }, letters("gaming"))),
+      h("span", { class: "intro-line" }),
       h("div", { class: "intro-sparks" }, ...Array.from({ length: 8 }, () => h("i", {})))),
     h("button", { class: "intro-skip", onclick: skip }, "Skip"),
     soundHint);
