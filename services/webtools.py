@@ -981,19 +981,27 @@ async def run_code(lang: str, code: str) -> dict | None:
                         return {"_error": (data or {}).get("message", "")} if r.status == 400 else None
             last_run_error = ""
             return data if isinstance(data, dict) and "run" in data else None
-        name = U.wandbox_pick(await _wandbox_compilers(), lang)
-        if not name:
+        names = U.wandbox_candidates(await _wandbox_compilers(), lang)
+        if not names:
             last_run_error = f"no Wandbox compiler for {lang}"
             return {"_error": f"I can't run {lang} here."}
+        last = None
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30), headers=hdr) as s:
-            async with s.post(f"{WANDBOX}/compile.json", json={"compiler": name, "code": code}) as r:
-                data = await r.json(content_type=None) if r.status == 200 else None
-                if data is None:
-                    last_run_error = f"Wandbox HTTP {r.status}"
-                    log.warning("wandbox -> %s", last_run_error)
-                    return None
-        last_run_error = ""
-        return U.wandbox_to_piston(data) if isinstance(data, dict) else None
+            for name in names[:3]:                          # a broken build on their side ("failed to exec") -> next one
+                async with s.post(f"{WANDBOX}/compile.json", json={"compiler": name, "code": code}) as r:
+                    data = await r.json(content_type=None) if r.status == 200 else None
+                    if data is None:
+                        last_run_error = f"Wandbox HTTP {r.status} ({name})"
+                        log.warning("wandbox -> %s", last_run_error)
+                        continue
+                text = ((data.get("program_error") or "") + (data.get("compiler_error") or "")).lower() if isinstance(data, dict) else ""
+                last = data
+                if "failed to exec" in text or "catatonit" in text:
+                    last_run_error = f"broken Wandbox build {name}"
+                    continue
+                last_run_error = ""
+                return U.wandbox_to_piston(data)
+        return U.wandbox_to_piston(last) if isinstance(last, dict) else None
     except Exception as e:
         last_run_error = f"{type(e).__name__}: {str(e)[:150]}"
         log.warning("code runner failed: %s", last_run_error)

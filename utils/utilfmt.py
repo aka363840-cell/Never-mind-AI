@@ -343,22 +343,33 @@ _WB_PREFER = {"c++": ("gcc-head",), "c": ("gcc-head-c",), "python": ("cpython-he
               "csharp": ("mono-head",), "ruby": ("ruby-head",), "go": ("go-head",), "rust": ("rust-head",), "php": ("php-head",), "perl": ("perl-head",)}
 
 
-def wandbox_pick(compilers: list[dict], lang: str) -> str | None:
-    """Wandbox list.json -> the compiler name to use for `lang` (preferred names first, else any 'head' build, else the last listed)."""
+def wandbox_candidates(compilers: list[dict], lang: str) -> list[str]:
+    """Wandbox list.json -> compiler names to try for `lang`, best first: newest released versions (the 'head' builds are often broken
+    on their servers), then the preferred head build, then any other head."""
+    import re
     want = _WB_LANG.get(lang)
     if not want:
-        return None
-    rows = [c for c in compilers if str(c.get("language", "")).lower() in want]
-    if not rows:
-        return None
-    names = [c.get("name") for c in rows]
-    for pref in _WB_PREFER.get(lang, ()):
-        if pref in names:
-            return pref
-    for c in rows:
-        if "head" in str(c.get("name", "")) or str(c.get("version", "")) == "head":
-            return c["name"]
-    return rows[-1]["name"]
+        return []
+    rows = [c for c in compilers if str(c.get("language", "")).lower() in want and c.get("name")]
+
+    def ver(c) -> tuple:
+        return tuple(int(x) for x in re.findall(r"\d+", str(c.get("version", ""))))
+
+    def is_head(c) -> bool:
+        return "head" in str(c.get("name", "")) or str(c.get("version", "")) == "head"
+    prefer = _WB_PREFER.get(lang, ())
+    stable = sorted((c for c in rows if not is_head(c) and ver(c)), key=ver, reverse=True)
+    heads = sorted((c for c in rows if is_head(c)), key=lambda c: (c["name"] not in prefer, c["name"]))
+    out: list[str] = []
+    for c in stable + heads + rows:
+        if c["name"] not in out:
+            out.append(c["name"])
+    return out
+
+
+def wandbox_pick(compilers: list[dict], lang: str) -> str | None:
+    c = wandbox_candidates(compilers, lang)
+    return c[0] if c else None
 
 
 def wandbox_to_piston(d: dict) -> dict:

@@ -256,7 +256,8 @@ def test_wandbox_pick_and_mapping():
     lst = [{"name": "gcc-4.9", "language": "C++", "version": "4.9"}, {"name": "clang-head", "language": "C++", "version": "head"},
            {"name": "gcc-head", "language": "C++", "version": "head"}, {"name": "cpython-3.8", "language": "Python", "version": "3.8"},
            {"name": "cpython-head", "language": "Python", "version": "head"}, {"name": "ruby-3.1", "language": "Ruby", "version": "3.1"}]
-    assert U.wandbox_pick(lst, "c++") == "gcc-head" and U.wandbox_pick(lst, "python") == "cpython-head"
+    assert U.wandbox_pick(lst, "c++") == "gcc-4.9" and U.wandbox_pick(lst, "python") == "cpython-3.8"
+    assert U.wandbox_candidates(lst, "python") == ["cpython-3.8", "cpython-head"] and U.wandbox_candidates(lst, "c++")[1] == "gcc-head"
     assert U.wandbox_pick(lst, "ruby") == "ruby-3.1" and U.wandbox_pick(lst, "go") is None and U.wandbox_pick(lst, "cobol") is None
     ok = U.wandbox_to_piston({"status": "0", "program_output": "4\n"})
     assert "✅" in U.run_text("python", ok) and "<pre>4</pre>" in U.run_text("python", ok)
