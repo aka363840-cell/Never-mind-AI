@@ -1,7 +1,8 @@
 import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
-import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=7";
+import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
+import { playIntro } from "./intro.js?v=1";
 
 const $ = (s) => document.querySelector(s);
 const view = $("#view"), nav = $("#nav"), root = $("#overlay-root"), toastEl = $("#toast");
@@ -27,6 +28,17 @@ function ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
   if (s < 90) return "just now"; if (s < 3600) return Math.round(s / 60) + " min ago";
   if (s < 86400) return Math.round(s / 3600) + " h ago"; return Math.round(s / 86400) + " d ago";
+}
+function fmtDuration(sec) {
+  const s = Math.max(0, Number(sec) || 0);
+  if (s < 60) return Math.round(s) + "s";
+  const m = Math.round(s / 60);
+  if (m < 60) return m + "m";
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? h + "h " + r + "m" : h + "h";
+}
+function statTile(label, value, ico) {
+  return h("div", { class: "stat" }, h("span", { class: "stat-ico" }, icon(ico)), h("b", {}, String(value)), h("small", {}, label));
 }
 function errMsg(e) {
   if (!(e instanceof ApiError)) return "Something went wrong.";
@@ -83,7 +95,8 @@ function card(g, kind = "grid") {
     t.append(h("div", { class: "shade" }, h("span", { class: "pill" }, catName(g)), h("div", { class: "name" }, g.name)));
     hit.append(t);
   } else {
-    hit.append(thumb(g), h("div", { class: "meta" }, h("div", { class: "name" }, g.name), h("div", { class: "sub" }, catName(g))));
+    const sub = g.last_played_at ? `${ago(g.last_played_at)}${g.play_count ? " · " + g.play_count + " play" + (g.play_count === 1 ? "" : "s") : ""}` : catName(g);
+    hit.append(thumb(g), h("div", { class: "meta" }, h("div", { class: "name" }, g.name), h("div", { class: "sub" }, sub)));
   }
   return h("div", { class: "card " + (kind === "grid" ? "" : kind === "feat" ? "feat" : "sm") }, hit, heartBtn(g.slug));
 }
@@ -127,8 +140,9 @@ function greeting() {
 }
 function topbar() {
   return h("div", { class: "topbar" },
-    h("div", { class: "brand" }, h("img", { src: "assets/logo.svg", alt: "" }), h("span", {}, "Ella ", h("b", {}, "Gaming"))),
-    h("button", { "aria-label": "Profile", onclick: () => setTab("profile") }, avatar(S.player)));
+    h("div", { class: "brand" }, h("img", { src: "assets/logo.svg", alt: "" }),
+      h("span", { class: "brand-copy" }, h("b", {}, "Ella Gaming"), h("small", {}, "Premium arcade"))),
+    h("button", { class: "top-avatar", "aria-label": "Profile", onclick: () => setTab("profile") }, avatar(S.player)));
 }
 function searchBox(value, onInput, onEnter, autofocus = false) {
   const input = h("input", { type: "search", placeholder: "Search games", "aria-label": "Search games", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false", maxlength: "60", value: value || "" });
@@ -166,6 +180,41 @@ async function renderHome() {
     body.replaceChildren(stateBox("offline", "Can't load games", errMsg(e), h("button", { class: "btn", onclick: renderHome }, icon("refresh"), "Try again")));
   }
 }
+function homeHero(d) {
+  const name = (S.player && S.player.display_name) || "player";
+  const count = d.total_games || 0;
+  return h("section", { class: "home-hero" },
+    h("span", { class: "kicker" }, greeting()),
+    h("h1", {}, "Welcome back, ", h("em", {}, name)),
+    h("p", { class: "hero-line" }, "A hand-picked arcade for quick breaks, long sessions and everything in between."),
+    h("div", { class: "hero-chips" },
+      h("span", { class: "hero-chip" }, icon("sparkle"), `${count} games`),
+      h("span", { class: "hero-chip" }, icon("shield"), "Hand-checked"),
+      h("span", { class: "hero-chip" }, icon("heart"), `${(d.stats && d.stats.favorites) ?? (d.favorites || []).length} saved`)));
+}
+function deckStat(label, value, ico) {
+  return h("div", { class: "deck-stat" }, h("span", { class: "deck-ico" }, icon(ico)), h("b", { class: "deck-value" }, String(value)), h("small", { class: "deck-label" }, label));
+}
+function deckCard(d) {
+  const s = d.stats || {}, last = (d.recent || [])[0];
+  return h("section", { class: "deck-card" },
+    h("div", { class: "deck-head" }, h("span", { class: "kicker" }, "Your play deck"), h("span", { class: "deck-status" }, "LIVE")),
+    h("div", { class: "deck-grid" },
+      deckStat("Games played", s.games_played || 0, "games"),
+      deckStat("Sessions", s.sessions || 0, "play"),
+      deckStat("Time played", fmtDuration(s.seconds), "clock")),
+    last ? h("button", { class: "deck-last", onclick: () => openSheet(last) },
+      h("span", { class: "deck-last-art" }, last.thumbnail ? h("img", { src: last.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : (last.emoji || "🎮")),
+      h("span", { class: "deck-last-copy" }, h("small", {}, "Last played"), h("b", {}, last.name),
+        h("small", {}, ago(last.last_played_at) + (last.play_count ? ` · ${last.play_count} play${last.play_count === 1 ? "" : "s"}` : ""))),
+      h("span", { class: "deck-last-cta" }, icon("play")))
+      : h("p", { class: "deck-empty" }, "Your first game is waiting. Pick one and start your collection."));
+}
+function recentRail(d) {
+  if (!d.recent || !d.recent.length) return null;
+  return section("Continue playing", rail(d.recent, "sm"), h("button", { onclick: () => setTab("profile") }, "See history"));
+}
+
 function homeSections(d) {
   const out = [];
   if (d.verifying) out.push(h("div", { class: "notice section" }, `Checking games for ads - ${d.verifying} left. More games appear as they pass.`));
@@ -200,9 +249,22 @@ function renderGames(top = false) {
   const onQuery = (q) => { if (q === g.q) return; Object.assign(g, { q, items: [], total: 0, next: 0, error: null, done: false, gen: g.gen + 1 }); redraw(); loadMore(); };
   const sticky = h("div", { class: "sticky" }, searchBox(g.q, onQuery, onQuery), chipRow);
   const results = h("div", {});
-  view.replaceChildren(...(top ? [h("p", { class: "tagline" }, "Best games, picked by quality."), premiumEntry(PCTX)] : [premiumEntry(PCTX)]), top ? searchBox(g.q, onQuery, onQuery) : sticky, results);
+  const lead = h("div", { class: "home-lead" });
+  const recentSlot = h("div", { class: "home-recent" });
+  const paintLead = (d) => {
+    if (tok !== renderToken) return;
+    lead.replaceChildren(homeHero(d), deckCard(d));
+    const recent = recentRail(d);
+    recentSlot.replaceChildren(...(recent ? [recent] : []));
+  };
+  const head = top ? [h("p", { class: "tagline" }, "Best games, picked by quality."), premiumEntry(PCTX), searchBox(g.q, onQuery, onQuery)]
+    : [topbar(), lead, premiumEntry(PCTX), recentSlot, sticky];
+  view.replaceChildren(...head, results);
   if (!top) fill();
-  if (!top && !S.cats.length) loadHome().then(() => { if (tok === renderToken) fill(); }).catch(() => {});
+  if (!top) {
+    if (S.home) { paintLead(S.home); fill(); }
+    else loadHome().then((d) => { paintLead(d); if (tok === renderToken) fill(); }).catch(() => {});
+  }
 
   function redraw() {
     const kids = [];
@@ -353,7 +415,11 @@ function openPlayer(g) {
 // ------------------------------------------------------------------ PROFILE
 async function renderProfile(quiet = false) {
   const tok = renderToken;
-  if (!quiet) view.replaceChildren(h("div", { class: "p-head" }, avatar(S.player, true), h("h1", {}, (S.player && S.player.display_name) || "Player")), h("div", { class: "section grid" }, skeletons(2)));
+  if (!quiet) view.replaceChildren(
+    h("div", { class: "p-head profile-hero" }, h("div", { class: "profile-halo" }), avatar(S.player, true),
+      h("div", { class: "profile-copy" }, h("span", { class: "kicker" }, "Player profile"),
+        h("h1", {}, (S.player && S.player.display_name) || "Player"), h("div", { class: "handle" }, "Loading your activity…"))),
+    h("div", { class: "stat-grid" }, skeletons(4, "stat-skel")));
   let d;
   try { d = await api.me(); } catch (e) {
     if (tok !== renderToken) return;
@@ -361,7 +427,7 @@ async function renderProfile(quiet = false) {
   }
   if (tok !== renderToken) return;
   S.player = d.player; S.favs = new Set(d.favorite_slugs);
-  const p = d.player;
+  const p = d.player, s = d.stats || {};
   const input = h("input", { type: "text", maxlength: "24", placeholder: "Nickname", "aria-label": "Nickname", value: p.nickname || "", autocomplete: "off" });
   const save = h("button", { class: "btn", onclick: async () => {
     save.disabled = true;
@@ -369,29 +435,46 @@ async function renderProfile(quiet = false) {
     catch (e) { toast(errMsg(e)); } finally { save.disabled = false; }
   } }, "Save");
   const hist = d.history.map((x) => {
-    const row = h("button", { class: "row" + (x.available ? "" : " off"), disabled: !x.available, onclick: () => openSheet(x.game) },
-      h("div", { class: "t" }, x.game.thumbnail ? h("img", { src: x.game.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : null),
-      h("div", { class: "grow" }, h("b", {}, x.game.name), h("small", {}, x.available ? "Played " + ago(x.started_at) : "No longer available")),
-      icon("play"));
-    row.querySelector("svg").setAttribute("width", "18");
-    return row;
+    const meta = [catName(x.game), x.duration_s ? fmtDuration(x.duration_s) : null,
+      x.available ? "Played " + ago(x.started_at) : "No longer available"].filter(Boolean).join(" · ");
+    return h("button", { class: "row history-row" + (x.available ? "" : " off"), disabled: !x.available, onclick: () => openSheet(x.game) },
+      h("div", { class: "t" }, x.game.thumbnail ? h("img", { src: x.game.thumbnail, alt: "", loading: "lazy", referrerpolicy: "no-referrer" }) : h("span", { class: "t-emoji" }, x.game.emoji || "🎮")),
+      h("div", { class: "grow" }, h("b", {}, x.game.name), h("small", {}, meta)),
+      h("span", { class: "row-play" }, icon("play")));
   });
   let bp = null;
   try { bp = await api.botProfile(); } catch (e) { bp = null; }
   if (tok !== renderToken) return;
-  const botCard = bp && bp.enabled ? h("div", { class: "empty-card", style: "display:block" },
-    bp.linked
-      ? [h("b", {}, "Your Ella bot account"), h("div", {}, "Level " + bp.level + " · XP " + bp.xp + "/" + bp.xp_need),
-         h("div", {}, "💎 " + Number(bp.diamonds).toLocaleString() + " · 🏦 " + Number(bp.bank).toLocaleString()),
-         h("div", {}, "⚔️ " + bp.kills + " kills · 🏆 " + bp.wins + " wins" + (bp.streak ? " · 🔥 " + bp.streak + "-day streak" : ""))]
-      : [h("b", {}, "Ella bot account"), h("div", {}, bp.error ? "Couldn't reach the bot right now." : "Start the bot once in Telegram to see your level and diamonds here.")]) : null;
-  view.replaceChildren(
-    h("div", { class: "p-head" }, avatar(p, true), h("h1", {}, p.display_name), p.username ? h("div", { class: "handle" }, "@" + p.username) : null),
-    botCard,
-    h("div", { class: "field" }, input, save),
+  const botCard = bp && bp.enabled ? h("div", { class: "bot-card" },
+    h("div", { class: "bot-head" }, h("span", { class: "bot-ico" }, "🤖"),
+      h("div", { class: "grow" }, h("b", {}, "Ella bot account"), h("small", {}, bp.linked ? "Linked account" : "Not linked yet"))),
+    bp.linked ? h("div", { class: "bot-grid" },
+      h("span", {}, h("small", {}, "Level"), h("b", {}, String(bp.level))),
+      h("span", {}, h("small", {}, "XP"), h("b", {}, bp.xp + " / " + bp.xp_need)),
+      h("span", {}, h("small", {}, "Diamonds"), h("b", {}, "💎 " + Number(bp.diamonds).toLocaleString())),
+      h("span", {}, h("small", {}, "Bank"), h("b", {}, "🏦 " + Number(bp.bank).toLocaleString())),
+      h("span", {}, h("small", {}, "Wins"), h("b", {}, "🏆 " + bp.wins)),
+      h("span", {}, h("small", {}, "Streak"), h("b", {}, "🔥 " + bp.streak + " days")))
+      : h("p", { class: "bot-note" }, bp.error ? "Couldn't reach the bot right now." : "Start the bot once in Telegram to see your level and diamonds here.")) : null;
+  const profileHead = h("div", { class: "p-head profile-hero" }, h("div", { class: "profile-halo" }), avatar(p, true),
+    h("div", { class: "profile-copy" }, h("span", { class: "kicker" }, "Player profile"), h("h1", {}, p.display_name),
+      p.username ? h("div", { class: "handle" }, "@" + p.username) : null,
+      h("div", { class: "profile-tags" }, h("span", { class: "profile-tag" }, "Member"),
+        h("span", { class: "profile-tag" }, `${s.games_played || 0} games played`))));
+  const statGrid = h("div", { class: "stat-grid" },
+    statTile("Games played", s.games_played || 0, "games"), statTile("Sessions", s.sessions || 0, "play"),
+    statTile("Time played", fmtDuration(s.seconds), "clock"), statTile("Favourites", s.favorites ?? d.favorites.length, "heart"));
+  view.replaceChildren(...[
+    profileHead,
+    statGrid,
+    section("Game history", hist.length ? h("div", { class: "list history-list" }, hist) : h("div", { class: "empty-card" }, icon("clock"), h("span", {}, "Your first session will appear here.")),
+      h("span", { class: "sec-note" }, hist.length ? `${hist.length} recent sessions` : "No sessions yet")),
     section("Favourites", d.favorites.length ? h("div", { class: "grid" }, d.favorites.map((g) => card(g))) : h("div", { class: "empty-card" }, icon("heart"), h("span", {}, "No favourites yet. Tap the heart on a game."))),
-    section("Recently played", hist.length ? h("div", { class: "list" }, hist) : h("div", { class: "empty-card" }, icon("clock"), h("span", {}, "Games you launch will show up here."))),
-    h("div", { class: "about" }, h("b", {}, "Ella Gaming"), " is a separate game space. Your profile, favourites and history here are stored only for Ella Gaming - they are stored only for Ella Gaming; the bot card above is read-only in the bot."));
+    botCard,
+    h("div", { class: "settings-card" }, h("div", { class: "settings-head" }, h("span", { class: "kicker" }, "Profile settings"), h("b", {}, "Display name")),
+      h("div", { class: "field" }, input, save)),
+    h("div", { class: "about" }, h("b", {}, "Ella Gaming"), " is your private game space. Your profile, favourites and play history are stored only for Ella Gaming. The bot card is read-only."),
+  ].filter(Boolean));
 }
 
 // ------------------------------------------------------------------ boot
@@ -403,6 +486,7 @@ function gate(title, text, retry) {
 async function boot() {
   tg.init();
   if (!tg.available) { gate("Open in Telegram", "Ella Gaming is a Telegram Mini App. Send /app to the bot, or tap its Ella Gaming button, to play."); return; }
+  playIntro();
   view.replaceChildren(h("div", { class: "gate" }, h("img", { src: "assets/logo.svg", alt: "" }), h("div", { class: "spinner" })));
   try {
     const r = await login();

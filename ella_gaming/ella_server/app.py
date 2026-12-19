@@ -115,6 +115,26 @@ def cards(cat: Catalogue, slugs: list[str]) -> list[dict]:
     return [cat.card(s) for s in slugs if cat.is_eligible(s)]
 
 
+def history_rows(cat: Catalogue, rows: list[dict]) -> list[dict]:
+    out = []
+    for h in rows:
+        available = cat.is_eligible(h["slug"])
+        game = cat.card(h["slug"]) if available else {"slug": h["slug"], "name": h["slug"], "emoji": "", "categories": [], "thumbnail": ""}
+        out.append({"game": game, "started_at": h["started_at"], "duration_s": h["duration_s"], "available": available})
+    return out
+
+
+def recent_cards(cat: Catalogue, rows: list[dict]) -> list[dict]:
+    out = []
+    for r in rows:
+        if cat.is_eligible(r["slug"]):
+            card = cat.card(r["slug"])
+            card["last_played_at"] = r["last_played_at"]
+            card["play_count"] = r["play_count"]
+            out.append(card)
+    return out
+
+
 # ----------------------------------------------------------------------------------------------- routes
 async def ads_txt(request: Request):
     """/ads.txt for ad partners (GamePix verifies it). ELLA_ADS_TXT (if set) wins, else the bundled ella_server/ads.txt."""
@@ -186,14 +206,15 @@ async def me(request: Request):
     if not p:
         raise ApiError(401, "unauthorized", "Unknown player")
     favs = await db.favorites(uid)
-    hist = await db.history(uid, 20)
+    hist = await db.history(uid, 30)
     recent = await db.recent(uid, 20)
+    stats = await db.stats(uid)
     return JSONResponse({
         "player": public_player(p), "favorite_slugs": favs,
         "favorites": cards(cat, favs)[:120],
-        "recent": cards(cat, [r["slug"] for r in recent])[:20],
-        "history": [{"game": cat.card(h["slug"]) if cat.is_eligible(h["slug"]) else {"slug": h["slug"], "name": h["slug"], "emoji": "", "categories": [], "thumbnail": ""},
-                    "started_at": h["started_at"], "duration_s": h["duration_s"], "available": cat.is_eligible(h["slug"])} for h in hist],
+        "recent": recent_cards(cat, recent)[:20],
+        "history": history_rows(cat, hist),
+        "stats": {**stats, "favorites": len(favs)},
     })
 
 
@@ -232,6 +253,7 @@ async def home(request: Request):
         popular = cat.featured(20, day=int(time.time() // 86400) + 1000)
     favs = await db.favorites(uid)
     recent = await db.recent(uid, 12)
+    stats = await db.stats(uid)
     sc: Scanner = request.app.state.scanner
     counts = cat.counts()
     day_rng = random.Random(int(time.time() // 86400))                    # the same shuffle all day, a fresh one tomorrow
@@ -244,7 +266,8 @@ async def home(request: Request):
         "rails": rails,
         "featured": [cat.card(s) for s in cat.featured(12)],
         "popular": [cat.card(s) for s in popular],
-        "recent": cards(cat, [r["slug"] for r in recent])[:12],
+        "recent": recent_cards(cat, recent)[:12],
+        "stats": {**stats, "favorites": len(favs)},
         "favorites": cards(cat, favs)[:12], "favorite_slugs": favs,
         "categories": [{**c, "count": counts[c["id"]]} for c in categories.CATEGORIES],
         "total_games": len(cat.eligible_slugs()) + PREMIUM_OWN, "premium_total": len(cat.top_slugs()) + PREMIUM_OWN, "verifying": sc.status()["pending"] if sc.running else 0,

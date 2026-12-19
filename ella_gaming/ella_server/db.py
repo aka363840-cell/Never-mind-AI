@@ -164,6 +164,16 @@ class Database:
                 "SELECT slug,started_at,duration_s FROM launches WHERE tg_id=? ORDER BY id DESC LIMIT ?", (uid, limit))]
         return await self.run(f)
 
+    async def stats(self, uid: int) -> dict:
+        """Lifetime activity for the profile: distinct games, sessions and measured play time."""
+        def f(c):
+            r = c.execute(
+                "SELECT COUNT(*) AS sessions, COUNT(DISTINCT slug) AS games_played, "
+                "COALESCE(SUM(duration_s), 0) AS seconds, MAX(started_at) AS last_played_at "
+                "FROM launches WHERE tg_id=?", (uid,)).fetchone()
+            return dict(r)
+        return await self.run(f)
+
     async def popularity(self, days: int = 30) -> dict[str, int]:
         since = int(time.time()) - days * 86400
 
