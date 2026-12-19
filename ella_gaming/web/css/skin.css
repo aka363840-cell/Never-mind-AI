@@ -260,9 +260,9 @@ body::before{
 .intro-mark img{position:relative;z-index:1;width:108px;height:108px;border-radius:32px;filter:drop-shadow(0 22px 40px rgba(255,155,184,.45));animation:introLogo 2.8s ease-in-out both}
 .intro-mark-glow{position:absolute;inset:-34%;border-radius:50%;background:radial-gradient(circle,rgba(255,155,184,.34),transparent 66%);filter:blur(8px);animation:introGlow 2.2s ease-in-out infinite}
 .intro-word{position:relative;display:flex;align-items:baseline;justify-content:center;gap:8px;margin-top:22px;min-height:74px;overflow:hidden}
-.intro-main{display:flex;font-family:var(--display);font-style:italic;font-weight:600;font-size:clamp(52px,16vw,78px);line-height:.9;letter-spacing:-.06em;color:#fff8f1;text-shadow:0 14px 36px rgba(0,0,0,.5)}
+.intro-main{display:flex;text-transform:none;font-family:var(--display);font-style:italic;font-weight:600;font-size:clamp(52px,16vw,78px);line-height:.9;letter-spacing:-.06em;color:#fff8f1;text-shadow:0 14px 36px rgba(0,0,0,.5)}
 .intro-dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,var(--gold),var(--rose));box-shadow:0 0 18px rgba(255,155,184,.8);align-self:center;animation:introDot 1.6s ease-in-out infinite}
-.intro-sub{display:flex;font:800 10px var(--body);letter-spacing:.32em;color:var(--gold);text-transform:uppercase;transform:translateY(-3px)}
+.intro-sub{display:flex;font:italic 500 clamp(26px,8vw,36px)/1 var(--display);letter-spacing:.01em;color:var(--gold);text-transform:none;transform:translateY(-2px);text-shadow:0 0 26px rgba(246,215,154,.45)}
 .intro-letter{display:inline-block;opacity:0;transform:translateY(22px) rotateX(45deg);transform-origin:50% 100%;animation:introLetter .72s cubic-bezier(.2,1,.3,1) forwards}
 .intro-main .intro-letter:nth-child(1){animation-delay:.42s}.intro-main .intro-letter:nth-child(2){animation-delay:.49s}.intro-main .intro-letter:nth-child(3){animation-delay:.56s}.intro-main .intro-letter:nth-child(4){animation-delay:.63s}
 .intro-sub .intro-letter:nth-child(1){animation-delay:.9s}.intro-sub .intro-letter:nth-child(2){animation-delay:.95s}.intro-sub .intro-letter:nth-child(3){animation-delay:1s}.intro-sub .intro-letter:nth-child(4){animation-delay:1.05s}.intro-sub .intro-letter:nth-child(5){animation-delay:1.1s}.intro-sub .intro-letter:nth-child(6){animation-delay:1.15s}
@@ -291,3 +291,39 @@ body::before{
 @media (prefers-reduced-motion:reduce){
   .intro,.intro-veil,.intro-orbit,.intro-mark,.intro-mark img,.intro-mark-glow,.intro-letter,.intro-dot,.intro-tagline,.intro-sparks i{animation-duration:.01ms!important;animation-delay:0s!important}
 }
+
+/* intro v2: expanding rings, a light sweep across the wordmark and a hairline that draws itself */
+.intro-ring{position:absolute;top:calc(50% - 40px);left:50%;width:108px;height:108px;margin:-54px 0 0 -54px;border-radius:50%;border:1px solid rgba(246,215,154,.5);opacity:0;pointer-events:none;animation:introRing 2.4s cubic-bezier(.2,.7,.3,1) .35s both}
+.intro-ring.r2{border-color:rgba(255,155,184,.45);animation-delay:.75s}
+.intro-shine{position:absolute;top:0;bottom:0;left:0;width:38%;z-index:2;pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);mix-blend-mode:overlay;transform:translateX(-140%) skewX(-18deg);animation:introShine 1.3s ease-in-out 1.5s both}
+.intro-line{display:block;height:1px;width:0;margin-top:20px;background:linear-gradient(90deg,transparent,var(--gold),var(--rose),transparent);box-shadow:0 0 14px rgba(246,215,154,.5);animation:introLine 1.1s cubic-bezier(.2,.8,.2,1) 1.1s forwards}
+.intro-letter{animation-name:introLetter2}
+@keyframes introLetter2{0%{opacity:0;transform:translateY(26px) scale(.9);filter:blur(10px)}100%{opacity:1;transform:none;filter:blur(0)}}
+@keyframes introRing{0%{opacity:.9;transform:scale(.6)}100%{opacity:0;transform:scale(4.2)}}
+@keyframes introShine{to{transform:translateX(360%) skewX(-18deg)}}
+@keyframes introLine{to{width:min(70vw,240px)}}
+@media (prefers-reduced-motion:reduce){.intro-ring,.intro-shine,.intro-line{animation-duration:.01ms!important;animation-delay:0s!important}}
+
+/* ---------- leaderboard ---------- */
+.lb-head{margin:6px 2px 14px}.lb-head h1{font-size:30px;font-style:italic;margin:6px 0 0}
+.seg{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--surface);border:1px solid var(--line);margin-bottom:14px}
+.seg-btn{flex:1;height:36px;border-radius:12px;font:700 12.5px var(--body);color:var(--muted);transition:background .25s,color .25s}
+.seg-btn[aria-pressed=true]{background:linear-gradient(135deg,var(--gold),var(--peach));color:#2a1908;box-shadow:0 8px 20px -12px rgba(246,215,154,.9)}
+.lb-list{display:flex;flex-direction:column;gap:8px}
+.lb-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;background:var(--surface);border:1px solid var(--line)}
+.lb-row.top1{background:linear-gradient(135deg,rgba(246,215,154,.16),rgba(255,155,184,.06));border-color:rgba(246,215,154,.38)}
+.lb-row.top2,.lb-row.top3{border-color:rgba(255,238,224,.22)}
+.lb-row.me{border-color:var(--rose);box-shadow:0 0 0 1px rgba(255,155,184,.35),0 14px 30px -18px var(--rose)}
+.lb-rank{width:28px;text-align:center;font:700 15px var(--display);color:var(--muted);flex:none}
+.lb-row.top1 .lb-rank,.lb-row.top2 .lb-rank,.lb-row.top3 .lb-rank{font-size:22px}
+.lb-row .avatar{width:42px;height:42px;flex:none}
+.lb-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lb-who b{font-size:14.5px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-who small{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-who .lb-sub{opacity:.75;font-size:10.5px}
+.lb-pts{text-align:right;flex:none}.lb-pts b{display:block;font:700 19px var(--display);color:var(--gold);line-height:1}.lb-pts small{font:800 9px var(--body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.lb-skel{height:68px;aspect-ratio:auto;border-radius:20px}
+.lb-how,.lb-note{display:flex;gap:10px;align-items:center;margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px dashed var(--line-strong);font-size:11.5px;line-height:1.45;color:var(--muted)}
+.lb-how svg{width:16px;height:16px;flex:none;color:var(--gold)}
+.lb-note{justify-content:center;border-style:solid}
+@media (max-width:390px){.lb-who .lb-sub{display:none}}

@@ -224,3 +224,17 @@ def test_frontend_served_with_no_inline_script(ella):
     import re
     assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", html), "inline scripts would be blocked by CSP"
     assert "no-cache" in h["cache-control"]
+
+
+def test_leaderboard_points_and_period(ella):
+    t, t2 = login(ella), login(ella, BOB)
+    call(ella, "POST", "/api/sessions", {"slug": "demo-001"}, token=t)
+    call(ella, "POST", "/api/sessions", {"slug": "demo-002"}, token=t)
+    call(ella, "POST", "/api/sessions", {"slug": "demo-002"}, token=t2)
+    s, b, _ = call(ella, "GET", "/api/leaderboard?period=all", token=t)
+    assert s == 200 and b["players"][0]["me"] and b["players"][0]["rank"] == 1
+    assert b["players"][0]["points"] == 2 * 10 + 2 * 20 and b["players"][0]["games_played"] == 2        # 2 sessions + 2 new games
+    assert b["players"][1]["points"] == 10 + 20 and b["me"]["rank"] == 1
+    assert call(ella, "GET", "/api/leaderboard", token=t2)[1]["me"]["rank"] == 2
+    assert call(ella, "GET", "/api/leaderboard?period=x", token=t)[0] == 400
+    assert call(ella, "GET", "/api/leaderboard")[0] == 401

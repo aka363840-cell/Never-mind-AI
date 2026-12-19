@@ -2,7 +2,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { playIntro } from "./intro.js?v=1";
+import { playIntro } from "./intro.js?v=2";
 
 const $ = (s) => document.querySelector(s);
 const view = $("#view"), nav = $("#nav"), root = $("#overlay-root"), toastEl = $("#toast");
@@ -106,7 +106,7 @@ function section(title, body, more) {
 }
 
 // ------------------------------------------------------------------ navigation
-const TABS = [["games", "Home"], ["premium", "Premium"], ["profile", "Profile"]];
+const TABS = [["games", "Home"], ["premium", "Premium"], ["leaderboard", "Leaderboard"], ["profile", "Profile"]];
 function buildNav() {
   nav.querySelectorAll(".nav-btn").forEach((b) => {
     const [id, label] = TABS.find((t) => t[0] === b.dataset.tab);
@@ -129,7 +129,7 @@ function setTab(tab) {
   S.scroll[S.tab] = window.scrollY;
   S.tab = tab; syncNav(); syncBack();
   renderToken++;
-  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), profile: renderProfile })[tab]();
+  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), leaderboard: () => renderLeaderboard(), profile: renderProfile })[tab]();
   if (tab !== "home") requestAnimationFrame(() => window.scrollTo(0, S.scroll[tab] || 0)); else window.scrollTo(0, S.scroll.home || 0);
 }
 
@@ -141,7 +141,7 @@ function greeting() {
 function topbar() {
   return h("div", { class: "topbar" },
     h("div", { class: "brand" }, h("img", { src: "assets/logo.svg", alt: "" }),
-      h("span", { class: "brand-copy" }, h("b", {}, "Ella Gaming"), h("small", {}, "Premium arcade"))),
+      h("span", { class: "brand-copy" }, h("b", {}, "Ella gaming"))),
     h("button", { class: "top-avatar", "aria-label": "Profile", onclick: () => setTab("profile") }, avatar(S.player)));
 }
 function searchBox(value, onInput, onEnter, autofocus = false) {
@@ -186,7 +186,6 @@ function homeHero(d) {
   return h("section", { class: "home-hero" },
     h("span", { class: "kicker" }, greeting()),
     h("h1", {}, "Welcome back, ", h("em", {}, name)),
-    h("p", { class: "hero-line" }, "A hand-picked arcade for quick breaks, long sessions and everything in between."),
     h("div", { class: "hero-chips" },
       h("span", { class: "hero-chip" }, icon("sparkle"), `${count} games`),
       h("span", { class: "hero-chip" }, icon("shield"), "Hand-checked"),
@@ -475,6 +474,42 @@ async function renderProfile(quiet = false) {
       h("div", { class: "field" }, input, save)),
     h("div", { class: "about" }, h("b", {}, "Ella Gaming"), " is your private game space. Your profile, favourites and play history are stored only for Ella Gaming. The bot card is read-only."),
   ].filter(Boolean));
+}
+
+// ------------------------------------------------------------------ LEADERBOARD
+const LB = { period: "week" };
+const MEDALS = ["🥇", "🥈", "🥉"];
+function lbRow(x) {
+  const top = (x.top_games || []).map((g) => g.name).join(" · ");
+  return h("div", { class: "lb-row" + (x.me ? " me" : "") + (x.rank <= 3 ? " top" + x.rank : "") },
+    h("span", { class: "lb-rank" }, x.rank <= 3 ? MEDALS[x.rank - 1] : String(x.rank)),
+    avatar({ display_name: x.name, photo_url: x.photo_url }),
+    h("div", { class: "lb-who" }, h("b", {}, x.name + (x.me ? " (you)" : "")),
+      h("small", {}, top ? "Plays " + top : `${x.games_played} game${x.games_played === 1 ? "" : "s"} played`),
+      h("small", { class: "lb-sub" }, `${x.sessions} session${x.sessions === 1 ? "" : "s"} · ${x.games_played} game${x.games_played === 1 ? "" : "s"} · ${fmtDuration(x.minutes * 60)}`)),
+    h("div", { class: "lb-pts" }, h("b", {}, Number(x.points).toLocaleString()), h("small", {}, "pts")));
+}
+async function renderLeaderboard() {
+  const tok = renderToken, period = LB.period;
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Period" },
+    ...[["week", "This week"], ["all", "All time"]].map(([id, label]) =>
+      h("button", { class: "seg-btn", "aria-pressed": String(period === id), onclick: () => { if (LB.period !== id) { LB.period = id; tg.haptic("light"); renderLeaderboard(); } } }, label)));
+  const head = [h("div", { class: "lb-head" }, h("span", { class: "kicker" }, "Leaderboard"), h("h1", {}, "Top players")), seg];
+  const body = h("div", {});
+  view.replaceChildren(...head, body);
+  body.replaceChildren(h("div", { class: "list" }, skeletons(5, "skel lb-skel")));
+  let d;
+  try { d = await api.leaderboard(period); } catch (e) {
+    if (tok !== renderToken) return;
+    body.replaceChildren(stateBox("offline", "Can't load the leaderboard", errMsg(e), h("button", { class: "btn", onclick: () => renderLeaderboard() }, icon("refresh"), "Try again"))); return;
+  }
+  if (tok !== renderToken) return;
+  const sc = d.scoring || {};
+  const how = h("div", { class: "lb-how" }, icon("sparkle"),
+    h("span", {}, `Points: ${sc.session} per session · ${sc.minute} per minute played (max ${sc.minute_cap_per_session}) · ${sc.new_game} for each new game`));
+  if (!d.players.length) { body.replaceChildren(stateBox("trophy", "No players yet", "Play any game and you'll show up here."), how); return; }
+  const mine = d.me ? null : h("div", { class: "lb-note" }, "Play a game to get on the board.");
+  body.replaceChildren(h("div", { class: "lb-list" }, d.players.map(lbRow)), ...(mine ? [mine] : []), how);
 }
 
 // ------------------------------------------------------------------ boot

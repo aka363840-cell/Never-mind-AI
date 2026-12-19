@@ -60,6 +60,7 @@ export const api = {
   me: () => call("GET", "/api/me"),
   botProfile: () => call("GET", "/api/bot-profile"),
   patchMe: (nickname) => call("PATCH", "/api/me", { nickname }),
+  leaderboard: (period) => call("GET", "/api/leaderboard?period=" + encodeURIComponent(period)),
   home: () => call("GET", "/api/home"),
   game: (slug) => call("GET", `/api/games/${encodeURIComponent(slug)}`),
   games: (params, opts) => call("GET", "/api/games?" + new URLSearchParams(params), undefined, opts),

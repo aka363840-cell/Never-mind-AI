@@ -174,6 +174,26 @@ class Database:
             return dict(r)
         return await self.run(f)
 
+    async def leaderboard(self, days: int | None, limit: int = 50) -> list[dict]:
+        """Ranking by points (days=None -> all time). Points = 10 per session + 1 per minute played (max 30 per session) + 20 per different game tried."""
+        since = 0 if days is None else int(time.time()) - days * 86400
+
+        def f(c):
+            rows = [dict(r) for r in c.execute(
+                "SELECT l.tg_id AS id, COUNT(*) AS sessions, COUNT(DISTINCT l.slug) AS games_played, "
+                "SUM(MIN(COALESCE(l.duration_s,0)/60, 30)) AS minutes, "
+                "COUNT(*)*10 + SUM(MIN(COALESCE(l.duration_s,0)/60, 30)) + COUNT(DISTINCT l.slug)*20 AS points, "
+                "SUM(COALESCE(l.duration_s,0)) AS seconds "
+                "FROM launches l WHERE l.started_at>=? GROUP BY l.tg_id ORDER BY points DESC, seconds DESC, l.tg_id LIMIT ?", (since, limit))]
+            for r in rows:
+                p = c.execute("SELECT first_name,username,nickname,photo_url FROM players WHERE tg_id=?", (r["id"],)).fetchone()
+                r["name"] = (p["nickname"] or p["first_name"] or p["username"] or "Player") if p else "Player"
+                r["photo_url"] = p["photo_url"] if p else ""
+                r["top"] = [x["slug"] for x in c.execute(
+                    "SELECT slug FROM launches WHERE tg_id=? AND started_at>=? GROUP BY slug ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 3", (r["id"], since))]
+            return rows
+        return await self.run(f)
+
     async def popularity(self, days: int = 30) -> dict[str, int]:
         since = int(time.time()) - days * 86400
 
