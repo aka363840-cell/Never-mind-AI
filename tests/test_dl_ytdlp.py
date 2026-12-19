@@ -94,3 +94,19 @@ def test_instagram_share_links_are_recognised():
 def test_resolve_share_leaves_other_urls(monkeypatch):
     import asyncio
     assert asyncio.run(insta.resolve_share("https://www.instagram.com/reel/abc/")) == "https://www.instagram.com/reel/abc/"
+
+
+def test_done_ignores_leftover_streams(tmp_path):
+    for n in ("y00001.f137.mp4.part", "y00001.f140.m4a", "y00002.f137.mp4", "cookies.txt"):
+        (tmp_path / n).write_bytes(b"x")
+    assert insta._done(str(tmp_path)) == []                       # an aborted (too big) merge leaves only streams: must not be sent as the result
+    (tmp_path / "y00001.mp4").write_bytes(b"x")
+    assert insta._done(str(tmp_path)) == ["y00001.mp4"]
+    insta._wipe(str(tmp_path))
+    assert insta._done(str(tmp_path)) == [] and (tmp_path / "cookies.txt").exists()
+
+
+def test_format_is_hd_h264_with_audio_and_ends_open():
+    f = insta._fmt(1080)
+    assert f.startswith("bv*[height<=1080][vcodec^=avc1]+ba") and "[height<=?1080]" in f and not f.endswith("/b")
+    assert insta._fmt(insta.HEIGHTS[-1]).endswith("/b")
