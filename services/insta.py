@@ -177,7 +177,9 @@ def _fix_audio(yt_dlp, url: str, folder: str, ea: dict | None, video: str) -> bo
             log.info("audio fix: audio-only failed (%s)", str(e)[:100])
     # 2) formats that already carry both
     both = sorted((f for f in fmts if real(f.get("vcodec")) and real(f.get("acodec"))), key=lambda f: -(f.get("height") or 0))
-    for f in both[:3]:
+    # Instagram's plain progressive mp4 files (formats "0","1","2": codecs unknown to yt-dlp) are picture + sound in one file
+    unknown = [f for f in fmts if not real(f.get("vcodec")) and not real(f.get("acodec")) and not f.get("height") and f.get("url")]
+    for f in (both + unknown)[:4]:
         try:
             _wipe(folder)
             o = _opts(folder, ea)
