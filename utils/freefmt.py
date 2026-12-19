@@ -174,18 +174,6 @@ def urban_text(d: dict | None, term: str) -> str | None:           # urbandictio
     return "\n\n".join(out)
 
 
-def song_text(d: dict | None) -> tuple[str, str | None] | None:     # iTunes search -> (caption, preview url)
-    rows = (d or {}).get("results") if isinstance(d, dict) else None
-    if not rows:
-        return None
-    x = rows[0]
-    secs = int(x.get("trackTimeMillis") or 0) // 1000
-    cap = "\n".join(r for r in (f"🎵 <b>{_s(x.get('trackName'))}</b>", f"🎤 {_s(x.get('artistName'))}", f"💿 {_s(x.get('collectionName'))}" if x.get("collectionName") else "",
-                                f"🎼 {_s(x.get('primaryGenreName'))} · {_s(str(x.get('releaseDate'))[:4])}" + (f" · {secs // 60}:{secs % 60:02d}" if secs else ""),
-                                f"<a href=\"{_e(str(x.get('trackViewUrl')), quote=True)}\">Open in Apple Music</a>" if str(x.get("trackViewUrl", "")).startswith("http") else "") if r)
-    return cap, (x.get("previewUrl") or None)
-
-
 def github_text(d: dict | None, repo: bool) -> str | None:
     if not isinstance(d, dict) or (not d.get("full_name") and not d.get("login")):
         return None

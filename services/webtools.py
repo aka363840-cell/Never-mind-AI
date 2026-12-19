@@ -869,7 +869,6 @@ async def probe_live() -> list[tuple[str, str]]:
         ("holidays india (calendar)", "text", "https://calendar.google.com/calendar/ical/en.indian%23holiday%40group.v.calendar.google.com/public/basic.ics", lambda d: "ok" if "BEGIN:VEVENT" in d else None),
         ("urban dictionary", "json", "https://api.urbandictionary.com/v0/define?term=lol", lambda d: "ok" if isinstance(d, dict) and d.get("list") else None),
         ("meme", "json", "https://meme-api.com/gimme", lambda d: d.get("subreddit") if isinstance(d, dict) and d.get("url") else None),
-        ("song (iTunes)", "json", "https://itunes.apple.com/search?term=kesariya&entity=song&limit=1&country=IN", lambda d: ((d.get("results") or [{}])[0]).get("trackName") if isinstance(d, dict) else None),
         ("github", "json", "https://api.github.com/users/torvalds", lambda d: d.get("login") if isinstance(d, dict) else None),
         ("name (agify)", "json", "https://api.agify.io?name=rahul", lambda d: d.get("age") if isinstance(d, dict) and d.get("age") else None),
         ("wandbox (/runcode)", "json", "https://wandbox.org/api/list.json", lambda d: f"{len(d)} compilers" if isinstance(d, list) and d else None),

@@ -210,33 +210,6 @@ async def meme_cmd(m: Message):
     await m.reply("😕 Couldn't get a meme right now. Try again in a moment.")
 
 
-@router.message(Command("song", "music", "itunes"))
-async def song_cmd(m: Message, command: CommandObject):
-    q = (command.args or "").strip()
-    if not q or len(q) > 100:
-        return await m.reply("🎵 <code>/song kesariya</code> — song info + 30-second preview")
-    if not await _cool(m, 6):
-        return
-    try:
-        got = F.song_text(await webtools.free_json(f"https://itunes.apple.com/search?term={quote(q)}&entity=song&limit=1&country=IN"))
-    except Exception:
-        return await m.reply(_BUSY)
-    if not got:
-        return await m.reply("❌ I couldn't find that song.")
-    cap, prev = got
-    audio = None
-    if prev:
-        try:
-            audio = await webtools.fetch_bytes(prev, 6_000_000)
-        except Exception:
-            audio = None
-    if audio:
-        import re as _re
-        title = _re.sub(r"<[^>]+>", "", cap.split("\n")[0])[2:].strip()
-        return await m.reply_audio(BufferedInputFile(audio, "preview.m4a"), caption=cap, title=title[:60])
-    await m.reply(cap, disable_web_page_preview=True)
-
-
 def _gh(x: str) -> str:
     return x.strip().removeprefix("https://").removeprefix("http://").removeprefix("www.").removeprefix("github.com/").strip("/")
 

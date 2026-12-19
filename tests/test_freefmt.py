@@ -43,9 +43,6 @@ def test_more_tools_formatters():
     assert F.ics_holidays(ics) == [{"date": "2026-12-25", "name": "Christmas", "localName": ""}]
     u = F.urban_text({"list": [{"word": "rizz", "definition": "[charisma] and style", "example": "He has [rizz]", "thumbs_up": 5, "thumbs_down": 1}]}, "rizz")
     assert "charisma and style" in u and "[" not in u and "👍 5" in u and F.urban_text({"list": []}, "x") is None
-    cap, prev = F.song_text({"results": [{"trackName": "Kesariya", "artistName": "Arijit", "collectionName": "Brahmastra", "primaryGenreName": "Bollywood", "releaseDate": "2022-07-17T07:00:00Z",
-                                         "trackTimeMillis": 268000, "previewUrl": "https://a.m4a", "trackViewUrl": "https://music.apple.com/x"}]})
-    assert "Kesariya" in cap and "4:28" in cap and prev == "https://a.m4a" and F.song_text({"results": []}) is None
     assert "⭐ 1,000" in F.github_text({"full_name": "a/b", "html_url": "https://github.com/a/b", "description": "d", "stargazers_count": 1000, "forks_count": 1, "open_issues_count": 2, "language": "C", "license": {"spdx_id": "MIT"}, "pushed_at": "2026-01-01T00:00:00Z"}, True)
     assert "Linus" in F.github_text({"login": "torvalds", "name": "Linus", "html_url": "https://github.com/torvalds", "public_repos": 5, "followers": 10, "following": 0, "created_at": "2011-01-01"}, False)
     assert F.github_text({"message": "Not Found"}, False) is None
