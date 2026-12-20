@@ -102,7 +102,7 @@ def _caption(user) -> dict:
 
 
 def parse(data) -> list[dict]:
-    """Up to 5 songs out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
+    """Up to 8 songs (identical title/artist/length shown once) out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
     res = (((data or {}).get("data") or {}).get("results")) or []
     out = []
     for r in res:
@@ -123,8 +123,11 @@ def parse(data) -> list[dict]:
             dur = int(float(r.get("duration") or 0))
         except (TypeError, ValueError):
             dur = 0
-        out.append({"title": html.unescape(str(r.get("name") or "Unknown"))[:100], "artist": html.unescape(artists or "Unknown")[:100], "duration": dur, "url": link})
-        if len(out) >= 5:
+        sg = {"title": html.unescape(str(r.get("name") or "Unknown"))[:100], "artist": html.unescape(artists or "Unknown")[:100], "duration": dur, "url": link}
+        if any((o["title"], o["artist"], o["duration"]) == (sg["title"], sg["artist"], sg["duration"]) for o in out):
+            continue
+        out.append(sg)
+        if len(out) >= 8:
             break
     return out
 
@@ -134,7 +137,7 @@ async def search(query: str) -> list[dict]:
         return []
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
-            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 5}, headers={"User-Agent": "Mozilla/5.0"}) as r:
+            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 10}, headers={"User-Agent": "Mozilla/5.0"}) as r:
                 if r.status != 200:
                     log.info("saavn search HTTP %s", r.status)
                     return []
@@ -154,7 +157,8 @@ def build_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup
     for n, sg in enumerate(songs, 1):
         d = f" ({sg['duration'] // 60}:{sg['duration'] % 60:02d})" if sg["duration"] else ""
         lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}")
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(1, len(songs) + 1)]])
+    btns = [InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(1, len(songs) + 1)]
+    kb = InlineKeyboardMarkup(inline_keyboard=[btns[i:i + 4] for i in range(0, len(btns), 4)])
     return "\n".join(lines), kb
 
 
