@@ -1,2 +1,2 @@
-"""/getsong <song> - music search + audio delivery (see services/vkmusic.py for the setup variables)."""
-from services.vkmusic import relay_router, router  # noqa: F401
+"""/getsong <song> - music search + audio delivery (see services/getsong.py)."""
+from services.getsong import router  # noqa: F401

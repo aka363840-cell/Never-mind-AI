@@ -1090,21 +1090,11 @@ async def probe_extra() -> list[tuple[str, str]]:
                     out.append(("cobalt (/dl)", "✅ answers" if r.status < 500 else f"❌ HTTP {r.status}"))
         except Exception as e:  # noqa: BLE001
             out.append(("cobalt (/dl)", f"❌ {type(e).__name__}: {str(e)[:50]}"))
-    # ---- /getsong music accounts
+    # ---- /getsong (JioSaavn)
     try:
-        from services import vkmusic as V
-        if not V.configured():
-            out.append(("music accounts (/getsong)", "➖ VK_SESSION / TELEGRAM_API_ID / TELEGRAM_API_HASH not set"))
-        for a in V.ACCOUNTS:
-            if a.get("dead"):
-                out.append((f"music {a['label']}", "❌ not authorised (make a new session)"))
-                continue
-            try:
-                c = await asyncio.wait_for(V.get_pooled_client(a["session"]), 20)
-                ok = await asyncio.wait_for(c.is_user_authorized(), 10)
-                out.append((f"music {a['label']}", "✅ logged in" if ok else "❌ not authorised (make a new session)"))
-            except Exception as e:  # noqa: BLE001
-                out.append((f"music {a['label']}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+        from services import getsong as G
+        songs = await G.search("kesariya")
+        out.append(("getsong (JioSaavn)", f"✅ {songs[0]['title'][:40]!r}" if songs else "❌ no result (the API is down or its answer changed)"))
     except Exception as e:  # noqa: BLE001
-        out.append(("music accounts (/getsong)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+        out.append(("getsong (JioSaavn)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     return out

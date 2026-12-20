@@ -204,7 +204,7 @@ def test_fix_audio_tries_unknown_codec_progressive_formats(monkeypatch, tmp_path
 
 
 def test_vk_env_str_survives_a_leading_equals(monkeypatch):
-    from services import vkmusic
+    from services import getsong as vkmusic
     monkeypatch.setenv("VK_DELETE_AFTER", "=300")
     assert vkmusic.env_str("VK_DELETE_AFTER", "60") == "300"
     monkeypatch.setenv("VK_DELETE_AFTER", '"=45"')

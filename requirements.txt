@@ -13,6 +13,3 @@ tzdata>=2024.1
 yt-dlp[default,curl-cffi]>=2025.11
 deno>=2.0
 ddgs>=9.0
-cryptg>=0.4
-mutagen>=1.47
-imageio-ffmpeg>=0.5

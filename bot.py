@@ -121,7 +121,6 @@ def build_dispatcher(ai=None) -> Dispatcher:
     if mod_head is not None:
         routers.insert(0, mod_head)                  # group moderation commands win over same-named game commands (groups only)
         routers.insert(routers.index(ai_chat.router), mod_tail)     # AI-isolation guard sits right before the AI chat
-    routers.insert(0, getsong_h.relay_router)        # the track a music account forwards to the bot is taken before any other audio/document handler
     for r in routers:
         dp.include_router(r)
     return dp
@@ -270,10 +269,10 @@ async def main() -> None:
         log.exception("Mini App link API could not start (continuing)")
     brand.update(await bot.get_me())                              # live display name, used everywhere
     try:
-        from services import vkmusic as _vk
-        await _vk.setup(bot)                                      # /getsong accounts (needs VK_SESSION; otherwise it does nothing)
+        from services import getsong as _gs
+        await _gs.setup(bot)                                      # /getsong needs the bot object for sending
     except Exception:
-        log.exception("vkmusic could not start (continuing)")
+        log.exception("getsong could not start (continuing)")
     from services import wordlive as _wordlive
     tasks = [asyncio.create_task(_wordlive.refresh_loop()), asyncio.create_task(brand_loop(bot)), asyncio.create_task(maintenance_loop(bot)), asyncio.create_task(events.events_loop(bot)),
              asyncio.create_task(announce.levelup_loop(bot)),
