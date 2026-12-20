@@ -201,3 +201,11 @@ def test_fix_audio_tries_unknown_codec_progressive_formats(monkeypatch, tmp_path
     mod = types.ModuleType("yt_dlp"); mod.YoutubeDL = YDL
     assert insta._fix_audio(mod, "https://x", folder, None, str(tmp_path / "y00001.mp4")) is True
     assert got == ["0"]
+
+
+def test_vk_env_str_survives_a_leading_equals(monkeypatch):
+    from services import vkmusic
+    monkeypatch.setenv("VK_DELETE_AFTER", "=300")
+    assert vkmusic.env_str("VK_DELETE_AFTER", "60") == "300"
+    monkeypatch.setenv("VK_DELETE_AFTER", '"=45"')
+    assert float(vkmusic.env_str("VK_DELETE_AFTER", "60")) == 45.0
