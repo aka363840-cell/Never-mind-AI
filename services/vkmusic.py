@@ -212,14 +212,14 @@ def _spawn(coro) -> None:
 
 
 def _close_list(msg) -> None:
-    """The results list closes itself after VK_LIST_CLOSE seconds (default 5 min)."""
+    """The results list is deleted after VK_LIST_CLOSE seconds (default 5 min)."""
     if not LIST_CLOSE_AFTER or msg is None:
         return
 
     async def _later():
         await asyncio.sleep(LIST_CLOSE_AFTER)
         try:
-            await msg.edit_text("⌛ This list is closed. Send /getsong <song name> again.", reply_markup=None, parse_mode=None)
+            await msg.delete()
         except Exception:
             pass
     _spawn(_later())
