@@ -320,23 +320,23 @@ async def _mirror(url: str, folder: str) -> list[Media]:
         raise InstaError("not an Instagram post link")
     kind = "reel" if "/reel" in url else "p"
     bot_ua = "TelegramBot (like TwitterBot)"
-    err = "no mirror answered"
+    errs: list[str] = []
     async with _session() as s:
         for host in ("kkinstagram.com", "ddinstagram.com"):
             try:
                 async with s.get(f"https://{host}/{kind}/{code}/", headers={"User-Agent": bot_ua, "Accept-Language": "en"}, allow_redirects=False) as r:
                     if r.status != 200:
-                        err = f"{host} HTTP {r.status}"
+                        errs.append(f"{host} HTTP {r.status}")
                         continue
                     page = await r.text(errors="ignore")
                 v = _meta(page, "og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream")
                 if v:
                     v = v if v.startswith("http") else f"https://{host}{v}"
                     return [await _save(s, v, folder, "m1", {"User-Agent": bot_ua})]
-                err = f"{host}: no video in page"
+                errs.append(f"{host}: no video in page")
             except (InstaError, aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
-                err = f"{host}: {str(e) or type(e).__name__}"
-    raise InstaError(err)
+                errs.append(f"{host}: {(str(e) or type(e).__name__)[:50]}")
+    raise InstaError("; ".join(errs) or "no mirror answered")
 
 
 # ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
