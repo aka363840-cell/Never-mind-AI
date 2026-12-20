@@ -102,6 +102,7 @@ SEND_MAX_TRIES = max(1, min(8, int(env_str("SEND_MAX_TRIES", "4") or 4)))
 SEND_MAX_WAIT = max(5.0, float(env_str("SEND_MAX_WAIT", "180") or 180))
 
 bot = None                       # set by setup(bot) at start-up
+_tasks: list = []
 router = Router(name="getsong")  # /getsong + its buttons
 relay_router = Router(name="getsong_relay")   # must be FIRST in the dispatcher (see _is_relay)
 
@@ -185,6 +186,26 @@ async def _lane_take():
         await asyncio.sleep(min(2.0, max(0.05, soonest if soonest is not None else 0.05)))
 
 
+DELETE_AFTER = max(0.0, float(env_str("VK_DELETE_AFTER", "60") or 60))     # seconds; 0 = keep the song
+
+
+def _expire(sent) -> None:
+    """The song message removes itself after VK_DELETE_AFTER seconds (default 60)."""
+    if not DELETE_AFTER or sent is None or bot is None:
+        return
+    chat_id, msg_id = sent.chat.id, sent.message_id
+
+    async def _later():
+        await asyncio.sleep(DELETE_AFTER)
+        try:
+            await bot.delete_message(chat_id, msg_id)
+        except Exception:
+            pass
+    t = asyncio.create_task(_later())
+    _tasks.append(t)
+    t.add_done_callback(lambda x: _tasks.remove(x) if x in _tasks else None)
+
+
 async def deliver(factory):
     """Run one Bot API send on a lane, honouring that lane's own retry_after.
 
@@ -198,6 +219,7 @@ async def deliver(factory):
         try:
             sent = await factory()
             lane.sends += 1
+            _expire(sent)
             return sent
         except (TelegramRetryAfter, FloodWaitError) as e:
             wait = float(getattr(e, "retry_after", None) or getattr(e, "seconds", None) or 30)
@@ -2423,9 +2445,6 @@ async def janitor():
             log.warning("cache flush failed", exc_info=True)
 
 
-_tasks: list = []
-
-
 async def setup(the_bot) -> None:
     """Called once at start-up: hands over the bot and starts the background jobs. Does nothing without VK_SESSION."""
     global bot
@@ -2461,3 +2480,38 @@ async def warm_accounts():
             log.warning("account %s warmup failed: %s", acc["label"], e)
 
 
+
+
+def status_text() -> str:
+    """Owner-only report: how the work is split between the accounts + the caps that are set."""
+    now = time.time()
+    lanes = lane_stats()
+    cache = cache_stats()
+    lines = [
+        f"👥 Music accounts: {len(ACCOUNTS)}  (pool {'ON' if len(ACCOUNTS) > 1 else 'off - one account'})",
+        f"🚦 {MAX_PARALLEL} at a time · {ACC_MIN_INTERVAL:g}s between taps per account",
+        f"🐢 Caps per user: {SEARCH_LIMIT} searches/{int(SEARCH_WINDOW)}s ({SEARCH_GAP:g}s apart) · {TAP_LIMIT} taps/{int(TAP_WINDOW)}s · 1 job at a time"
+        + (f" · bot-wide {GLOBAL_LIMIT}/{int(GLOBAL_WINDOW)}s" if GLOBAL_LIMIT else " · no bot-wide cap"),
+        f"📤 Send lanes: {lanes['lanes']} · " + (f"{lanes['cooling']} cooling" if lanes["cooling"] else "all clear") + f" · {lanes['floods']} throttle(s)",
+        f"💾 Cache: {cache['entries']} tracks · {cache['rate']:.0f}% hits",
+        f"🗑 Song message deletes itself after {int(DELETE_AFTER)}s" if DELETE_AFTER else "🗑 Songs are kept (auto-delete off)",
+    ]
+    total = sum(a["jobs"] for a in ACCOUNTS) or 0
+    for a in ACCOUNTS:
+        if a.get("dead"):
+            state = "❌ not authorised"
+        else:
+            left = int(max(0, a["cooldown_until"] - now))
+            state = f"⏳ cooling {left // 60}m{left % 60:02d}s" if left else "✅ ready"
+        share = f"{100 * a['jobs'] // total}%" if total else "-"
+        lines.append(f"• {a['label']}: {state} · {a['jobs']} jobs ({share}) · {a['floods']} flood(s)")
+    return "\n".join(lines)
+
+
+@router.message(Command("vkstatus"))
+async def cmd_vkstatus(message: Message):
+    """Secret, owner only: silent for everybody else."""
+    from services import admin as admin_svc
+    if not message.from_user or admin_svc.role(message.from_user.id) != "owner":
+        return
+    await message.reply(status_text() if configured() else "VK_SESSION is not set.")

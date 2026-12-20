@@ -1,6 +1,6 @@
 """Owner request: in a private chat the bot's commands do nothing (no /kiss, /kill, calculator, translate ...).
 
-Only /start, /menu, /help, /about and /rules answer in a DM (they just show pages, like the menu buttons). The owner keeps every
+Only /start, /menu, /help, /about, /rules and /getsong answer in a DM (they just show pages, like the menu buttons). The owner keeps every
 command (admin tools). Plain text, buttons and inline mode are not touched. The message is dropped silently - no reply."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from aiogram.types import Message, TelegramObject
 
 from services import admin as admin_svc
 
-DM_OK = frozenset({"start", "menu", "help", "about", "rules", "rule", "guide", "inbox", "mail"})
+DM_OK = frozenset({"start", "menu", "help", "about", "rules", "rule", "guide", "inbox", "mail", "getsong"})
 
 
 def command_of(m: Message) -> str | None:
