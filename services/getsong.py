@@ -179,30 +179,31 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
         await bot.send_chat_action(chat_id=chat_id, action="upload_voice")
     except Exception:
         pass
-    try:
-        sent = await _send_audio(chat_id=chat_id, audio=sg["url"], **meta)
+    sent = None
+    path = os.path.join(DOWNLOAD_DIR, uuid.uuid4().hex + ".m4a")
+    try:                                         # upload the bytes ourselves: with a bare link Telegram made a plain "xxx_320.mp4.m4a" document (no title, no player)
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as sess:
+            async with sess.get(sg["url"], headers={"User-Agent": "Mozilla/5.0"}) as r:
+                if r.status != 200:
+                    raise RuntimeError(f"file HTTP {r.status}")
+                size = 0
+                with open(path, "wb") as f:
+                    async for chunk in r.content.iter_chunked(256 * 1024):
+                        size += len(chunk)
+                        if size > 45 * 1024 * 1024:
+                            raise RuntimeError("file too big")
+                        f.write(chunk)
+        name = (re.sub(r'[\\/*?:"<>|]', "", f"{sg['artist']} - {sg['title']}").strip()[:80] or "audio") + ".m4a"
+        sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), **meta)
     except Exception:
-        log.info("getsong: Telegram could not fetch the link, uploading the bytes")
-        path = os.path.join(DOWNLOAD_DIR, uuid.uuid4().hex + ".m4a")
+        log.info("getsong: upload failed, trying the link", exc_info=True)
+    finally:
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as sess:
-                async with sess.get(sg["url"], headers={"User-Agent": "Mozilla/5.0"}) as r:
-                    if r.status != 200:
-                        raise RuntimeError(f"file HTTP {r.status}")
-                    size = 0
-                    with open(path, "wb") as f:
-                        async for chunk in r.content.iter_chunked(256 * 1024):
-                            size += len(chunk)
-                            if size > 45 * 1024 * 1024:
-                                raise RuntimeError("file too big")
-                            f.write(chunk)
-            name = (re.sub(r'[\\/*?:"<>|]', "", f"{sg['artist']} - {sg['title']}").strip()[:80] or "audio") + ".m4a"
-            sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), **meta)
-        finally:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
+            os.remove(path)
+        except OSError:
+            pass
+    if sent is None:
+        sent = await _send_audio(chat_id=chat_id, audio=sg["url"], **meta)
     _delete_later(sent.chat.id, sent.message_id, DELETE_AFTER,
                   "🗑 Song removed (copyright / keeping the chat clean). Send /getsong <song name> to get it again.")
     return sent
