@@ -577,9 +577,7 @@ def fun_help() -> tuple[str, InlineKeyboardMarkup]:
 
 
 def music_help() -> tuple[str, InlineKeyboardMarkup]:
-    return (f"{brand.line()}\n\n🎵 <b>Music</b>\n\n/play <i>song</i> — play a song or add it to the queue\n/startplay <i>song or link</i> — start a song or YouTube/streaming link\n/playforce <i>song</i> — play it right now, overriding the current song and queue\n"
-            "/queue — the current queue\n/pause · /resume — pause or resume\n/skip · /previous — next or previous song\n"
-            "/shuffle — shuffle the queue · /loop — repeat on/off\n/seek <i>time</i> — jump to a timestamp\n/radio <i>station</i> — play live radio\n/effects <i>name</i> — sound effects (bass, nightcore, 8D…)\n/lyrics — lyrics of the current song\n/autoplay — keep playing similar songs when the queue ends (on/off)\n/stopplay — stop and clear the queue"), kb([back()])
+    return (f"{brand.line()}\n\n🎵 <b>Music</b>\n\n/getsong <i>song name</i> — find a song and get it as an audio file 🎧"), kb([back()])
 
 
 def group_tools() -> tuple[str, InlineKeyboardMarkup]:

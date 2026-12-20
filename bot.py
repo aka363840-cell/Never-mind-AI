@@ -116,10 +116,12 @@ def build_dispatcher(ai=None) -> Dispatcher:
     except Exception:
         log.exception("moderation module failed to load - continuing without it")
     # order matters: admin & game routers first, free-form AI chat last
-    routers = [admin.router, selftest_h.router, rosefilters_h.router, start.router, economy.router, casino.router, pets_h.router, events_h.router, realm_h.router, consent_h.router, fun.router, combat.router, shop_h.router, market_h.router, season_h.router, birthday_h.router, giveaway_h.router, rank.router, welcome.router, extras_h.router, life_h.router, family_h.router, arcade_h.router, romance_h.router, waifu_h.router, couple_h.router, afk_h.router, whisper_h.router, tagall_h.router, members_h.router, quote_h.router, tools_h.router, utilities_h.router, freeapis_h.router, cal_h.router, whois_h.router, stickers_h.router, jumble_h.router, wordgames_h.router, wordchain_h.router, charades_h.router, dick_h.router, ella_app_h.router, premium_h.router, wordseek_h.router, *academy_routers.routers(), ai_chat.router]
+    from handlers import getsong as getsong_h        # /getsong (music search)
+    routers = [admin.router, getsong_h.router, selftest_h.router, rosefilters_h.router, start.router, economy.router, casino.router, pets_h.router, events_h.router, realm_h.router, consent_h.router, fun.router, combat.router, shop_h.router, market_h.router, season_h.router, birthday_h.router, giveaway_h.router, rank.router, welcome.router, extras_h.router, life_h.router, family_h.router, arcade_h.router, romance_h.router, waifu_h.router, couple_h.router, afk_h.router, whisper_h.router, tagall_h.router, members_h.router, quote_h.router, tools_h.router, utilities_h.router, freeapis_h.router, cal_h.router, whois_h.router, stickers_h.router, jumble_h.router, wordgames_h.router, wordchain_h.router, charades_h.router, dick_h.router, ella_app_h.router, premium_h.router, wordseek_h.router, *academy_routers.routers(), ai_chat.router]
     if mod_head is not None:
         routers.insert(0, mod_head)                  # group moderation commands win over same-named game commands (groups only)
         routers.insert(routers.index(ai_chat.router), mod_tail)     # AI-isolation guard sits right before the AI chat
+    routers.insert(0, getsong_h.relay_router)        # the track a music account forwards to the bot is taken before any other audio/document handler
     for r in routers:
         dp.include_router(r)
     return dp
@@ -267,6 +269,11 @@ async def main() -> None:
     except Exception:
         log.exception("Mini App link API could not start (continuing)")
     brand.update(await bot.get_me())                              # live display name, used everywhere
+    try:
+        from services import vkmusic as _vk
+        await _vk.setup(bot)                                      # /getsong accounts (needs VK_SESSION; otherwise it does nothing)
+    except Exception:
+        log.exception("vkmusic could not start (continuing)")
     from services import wordlive as _wordlive
     tasks = [asyncio.create_task(_wordlive.refresh_loop()), asyncio.create_task(brand_loop(bot)), asyncio.create_task(maintenance_loop(bot)), asyncio.create_task(events.events_loop(bot)),
              asyncio.create_task(announce.levelup_loop(bot)),
