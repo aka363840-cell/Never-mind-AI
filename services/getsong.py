@@ -256,20 +256,13 @@ async def on_button(cb: CallbackQuery):
         await cb.answer(why[:200], show_alert=True)
         return
     await cb.answer("⏬")
-    status = None
     try:
-        status = await cb.message.answer(f"⏬ {sg['title']}…", parse_mode=None)
         await send_song(cb.message.chat.id, sg, cb.from_user)
     except Exception as e:  # noqa: BLE001
         log.exception("getsong send failed")
         await cb.message.answer(f"❌ Could not send it: {type(e).__name__}", parse_mode=None)
     finally:
         _busy.discard(cb.from_user.id)
-        if status is not None:
-            try:
-                await status.delete()
-            except Exception:
-                pass
 
 
 async def setup(the_bot) -> None:
