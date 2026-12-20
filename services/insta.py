@@ -348,6 +348,9 @@ def _apify_pick(item) -> str | None:
     """The download link inside one dataset item (the Actor's output field names are not documented, so look at the likely ones first)."""
     if not isinstance(item, dict):
         return None
+    for k, v in item.items():                                     # the Actor's field: best_combined_... (video + audio together)
+        if k.startswith("best_combined") and isinstance(v, str) and v.startswith("http"):
+            return v
     for k in _URL_KEYS:
         v = item.get(k)
         if isinstance(v, str) and v.startswith("http"):
@@ -375,6 +378,13 @@ async def _apify(url: str, folder: str) -> list[Media]:
             items = await r.json(content_type=None)
         for it in items if isinstance(items, list) else []:
             link = _apify_pick(it)
+            if link and re.search(r"manifest|\.m3u8", link, re.I):        # YouTube gives a stream manifest, not a file: ffmpeg joins it into one mp4
+                out = os.path.join(folder, "a1.mp4")
+                r2 = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", link, "-c", "copy", "-fs", str(MAX_BYTES), "-movflags", "+faststart", out],
+                                             capture_output=True, text=True, timeout=100)
+                if r2.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 8192:
+                    return [Media(out, "video")]
+                raise InstaError("apify: could not join the stream")
             if link:
                 return [await _save(s, link, folder, "a1")]
     raise InstaError("apify: the run gave no download link")
