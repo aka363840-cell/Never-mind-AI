@@ -42,7 +42,8 @@ log = logging.getLogger("vkmusic")
 
 
 def env_str(name: str, default: str = "") -> str:
-    return (os.getenv(name) or default).strip().strip('"').strip("'")
+    v = (os.getenv(name) or default).strip().strip('"').strip("'")
+    return v.lstrip("= ").strip()            # a value pasted as "=300" must not crash the bot at start-up
 
 
 OWNER_SESSION = env_str("VK_SESSION")
