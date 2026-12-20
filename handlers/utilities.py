@@ -386,4 +386,18 @@ async def livetest_cmd(m: Message):
         return
     wait = await m.reply("🔎 Testing the live sources…")
     rows = await webtools.probe_live()
-    await wait.edit_text("\n".join(f"{n}: {r}" for n, r in rows)[:3900], parse_mode=None)
+    try:
+        rows += await webtools.probe_extra()                     # Apify tokens, Instagram mirrors, cobalt, /getsong accounts
+    except Exception as e:  # noqa: BLE001
+        rows.append(("extra checks", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    chunks, cur = [], ""
+    for n, r in rows:
+        line = f"{n}: {r}\n"
+        if len(cur) + len(line) > 3800:
+            chunks.append(cur)
+            cur = ""
+        cur += line
+    chunks.append(cur)
+    await wait.edit_text(chunks[0].rstrip(), parse_mode=None)
+    for c in chunks[1:]:
+        await m.answer(c.rstrip(), parse_mode=None)

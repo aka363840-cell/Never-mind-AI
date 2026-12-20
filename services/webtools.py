@@ -1055,3 +1055,64 @@ async def run_code(lang: str, code: str) -> dict | None:
         last_run_error = f"{type(e).__name__}: {str(e)[:150]}"
         log.warning("code runner failed: %s", last_run_error)
         return None
+
+
+async def probe_extra() -> list[tuple[str, str]]:
+    """Owner test, part 2: the keyed / account based services (/dl engines, /getsong accounts). Never prints a token or session."""
+    import os
+    out: list[tuple[str, str]] = []
+    # ---- Apify tokens
+    from services import insta as I
+    toks = I._apify_tokens()
+    if not toks:
+        out.append(("apify (/dl)", "➖ no APIFY_TOKEN / APIFY_TOKENS set"))
+    for n, t in enumerate(toks, 1):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+                async with s.get("https://api.apify.com/v2/users/me/limits", headers={"Authorization": f"Bearer {t}"}) as r:
+                    if r.status != 200:
+                        out.append((f"apify token {n}", f"❌ HTTP {r.status}"))
+                        continue
+                    d = (await r.json(content_type=None)).get("data") or {}
+            used = (d.get("current") or {}).get("monthlyUsageUsd")
+            cap = (d.get("limits") or {}).get("maxMonthlyUsageUsd")
+            out.append((f"apify token {n}", f"✅ ${used:.2f} of ${cap:.2f} used this month" if isinstance(used, (int, float)) and isinstance(cap, (int, float)) else "✅ token works"))
+        except Exception as e:  # noqa: BLE001
+            out.append((f"apify token {n}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    # ---- Instagram link-preview mirrors
+    for host in ("kkinstagram.com", "ddinstagram.com"):
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as s:
+                async with s.get(f"https://{host}/", headers={"User-Agent": "TelegramBot (like TwitterBot)"}, allow_redirects=False) as r:
+                    out.append((f"mirror {host}", "✅ reachable" if r.status < 500 else f"❌ HTTP {r.status}"))
+        except Exception as e:  # noqa: BLE001
+            out.append((f"mirror {host}", f"❌ {type(e).__name__}: {str(e)[:50]}"))
+    # ---- cobalt
+    base = os.environ.get("COBALT_API_URL", "").strip()
+    if not base:
+        out.append(("cobalt (/dl)", "➖ COBALT_API_URL not set"))
+    else:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as s:
+                async with s.get(base) as r:
+                    out.append(("cobalt (/dl)", "✅ answers" if r.status < 500 else f"❌ HTTP {r.status}"))
+        except Exception as e:  # noqa: BLE001
+            out.append(("cobalt (/dl)", f"❌ {type(e).__name__}: {str(e)[:50]}"))
+    # ---- /getsong music accounts
+    try:
+        from services import vkmusic as V
+        if not V.configured():
+            out.append(("music accounts (/getsong)", "➖ VK_SESSION / TELEGRAM_API_ID / TELEGRAM_API_HASH not set"))
+        for a in V.ACCOUNTS:
+            if a.get("dead"):
+                out.append((f"music {a['label']}", "❌ not authorised (make a new session)"))
+                continue
+            try:
+                c = await asyncio.wait_for(V.get_pooled_client(a["session"]), 20)
+                ok = await asyncio.wait_for(c.is_user_authorized(), 10)
+                out.append((f"music {a['label']}", "✅ logged in" if ok else "❌ not authorised (make a new session)"))
+            except Exception as e:  # noqa: BLE001
+                out.append((f"music {a['label']}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    except Exception as e:  # noqa: BLE001
+        out.append(("music accounts (/getsong)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    return out
