@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import aiohttp
 import time
 import uuid
 
@@ -2233,9 +2234,6 @@ async def send_audio_result(chat_id: int, result: dict, cache_k: str = None):
 async def cmd_search(message: Message, command: CommandObject):
     if not message.from_user:
         return
-    if not configured():
-        await message.reply("🎵 Music search is not set up yet.", parse_mode=None)
-        return
 
     # Front door: one user, one job, and no more than the window allows. This
     # runs before the cache, so even instant hits cannot be used to flood chat.
@@ -2278,6 +2276,19 @@ async def _search_job(message: Message, command: CommandObject):
     _requester(message.from_user)
     status = await message.reply(f"🔍 Searching: {query}", parse_mode=None)
 
+    songs = await saavn_search(query)                    # JioSaavn first ...
+    if songs:
+        body, kb = saavn_list(query, songs)
+        try:
+            await status.edit_text(body, reply_markup=kb, parse_mode=None)
+            _close_list(status)
+        except Exception:
+            _close_list(await message.answer(body, reply_markup=kb, parse_mode=None))
+        return
+    if not configured():                                 # ... the VK accounts only when JioSaavn gave nothing
+        await status.edit_text("❌ Nothing found right now. Try again in a minute.", parse_mode=None)
+        return
+
     try:
         result = await vk_search_any(query)
 
@@ -2318,6 +2329,148 @@ async def _search_job(message: Message, command: CommandObject):
             await status.edit_text(f"❌ Search failed: {e}", parse_mode=None)
         except Exception:
             pass
+
+
+
+# ================= JioSaavn first (SAAVN_API), the VK accounts are the fallback =================
+SAAVN_API = env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").rstrip("/")
+saavn_registry: dict = {}        # key -> {"songs": [...], "ts": time}
+
+
+def saavn_parse(data) -> list[dict]:
+    """Up to 5 songs out of a /search/songs answer (both the old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
+    res = (((data or {}).get("data") or {}).get("results")) or []
+    out = []
+    for r in res:
+        if not isinstance(r, dict):
+            continue
+        link = None
+        for d in reversed(r.get("downloadUrl") or []):               # the last entry is the best quality (320 kbps)
+            if isinstance(d, dict):
+                link = d.get("link") or d.get("url")
+            elif isinstance(d, str):
+                link = d
+            if link:
+                break
+        if not link:
+            continue
+        artists = r.get("primaryArtists")
+        if not isinstance(artists, str) or not artists:
+            prim = ((r.get("artists") or {}).get("primary")) or []
+            artists = ", ".join(str(a.get("name")) for a in prim if isinstance(a, dict) and a.get("name"))
+        try:
+            dur = int(float(r.get("duration") or 0))
+        except (TypeError, ValueError):
+            dur = 0
+        out.append({"title": html.unescape(str(r.get("name") or "Unknown"))[:100], "artist": html.unescape(artists or "Unknown")[:100], "duration": dur, "url": link})
+        if len(out) >= 5:
+            break
+    return out
+
+
+async def saavn_search(query: str) -> list[dict]:
+    """[] when JioSaavn is down / has nothing - the caller then uses the VK accounts."""
+    if not SAAVN_API:
+        return []
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
+            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 5}, headers={"User-Agent": "Mozilla/5.0"}) as r:
+                if r.status != 200:
+                    log.info("saavn search HTTP %s", r.status)
+                    return []
+                data = await r.json(content_type=None)
+        return saavn_parse(data)
+    except Exception as e:  # noqa: BLE001
+        log.info("saavn search failed: %s", e)
+        return []
+
+
+def saavn_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup]:
+    key = uuid.uuid4().hex[:8]
+    saavn_registry[key] = {"songs": songs, "ts": time.time()}
+    for k in [k for k, v in saavn_registry.items() if time.time() - v["ts"] > 1800]:
+        saavn_registry.pop(k, None)
+    lines = [f"🎵 {query}", ""]
+    for n, sg in enumerate(songs, 1):
+        d = f" ({sg['duration'] // 60}:{sg['duration'] % 60:02d})" if sg["duration"] else ""
+        lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(1, len(songs) + 1)]])
+    return "\n".join(lines), kb
+
+
+async def saavn_send(chat_id: int, sg: dict):
+    """Telegram fetches the file from the link itself; if it refuses, the bytes are downloaded and uploaded."""
+    cap = _caption()
+    meta = dict(title=sg["title"], performer=sg["artist"], duration=sg["duration"] or None, **cap)
+    try:
+        await bot.send_chat_action(chat_id=chat_id, action="upload_voice")
+    except Exception:
+        pass
+    try:
+        return await deliver(lambda: bot.send_audio(chat_id=chat_id, audio=sg["url"], **meta))
+    except DeliveryBusy:
+        raise
+    except Exception:
+        log.info("saavn: Telegram could not fetch the link, uploading the bytes")
+    path = os.path.join(DOWNLOAD_DIR, uuid.uuid4().hex + ".m4a")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as sess:
+            async with sess.get(sg["url"], headers={"User-Agent": "Mozilla/5.0"}) as r:
+                if r.status != 200:
+                    raise RuntimeError(f"file HTTP {r.status}")
+                size = 0
+                with open(path, "wb") as f:
+                    async for chunk in r.content.iter_chunked(256 * 1024):
+                        size += len(chunk)
+                        if size > 45 * 1024 * 1024:
+                            raise RuntimeError("file too big")
+                        f.write(chunk)
+        name = sanitize_filename(f"{sg['artist']} - {sg['title']}")[:80] + ".m4a"
+        return await deliver(lambda: bot.send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), **meta))
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+@router.callback_query(F.data.startswith("js|"))
+async def on_saavn_button(cb: CallbackQuery):
+    if not cb.message:
+        await cb.answer()
+        return
+    try:
+        _, key, idx = cb.data.split("|")
+        sg = saavn_registry[key]["songs"][int(idx)]
+    except (ValueError, KeyError, IndexError):
+        await cb.answer("Expired. Search again.", show_alert=True)
+        return
+    if not may_use(cb.from_user.id):
+        await cb.answer("🔒 Not allowed.", show_alert=True)
+        return
+    lim = allow("tap", cb.from_user.id)
+    if lim is not None:
+        text = notice_for(cb.from_user.id, lim)
+        await cb.answer(text[:200], show_alert=True) if text else await cb.answer()
+        return
+    await cb.answer("⏬")
+    _requester(cb.from_user)
+    status = None
+    try:
+        status = await cb.message.answer(f"⏬ {sg['title']}…", parse_mode=None)
+        await saavn_send(cb.message.chat.id, sg)
+    except DeliveryBusy as e:
+        await cb.message.answer(busy_text(e.wait), parse_mode=None)
+    except Exception as e:  # noqa: BLE001
+        log.exception("saavn send failed")
+        await cb.message.answer(f"❌ Could not send it: {type(e).__name__}", parse_mode=None)
+    finally:
+        end_job(cb.from_user.id)
+        if status is not None:
+            try:
+                await status.delete()
+            except Exception:
+                pass
 
 
 # ================= PROXY BUTTONS =================
