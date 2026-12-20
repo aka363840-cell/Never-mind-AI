@@ -9,7 +9,9 @@ Everything is optional and secret-free in the code. Railway -> Variables:
     TELEGRAM_API_ID, TELEGRAM_API_HASH   the same two variables the member-list module uses
 Without VK_SESSION the command just says it is not set up and nothing else changes."""
 import asyncio
+import contextvars
 import hashlib
+import html
 import json
 import logging
 import os
@@ -187,11 +189,47 @@ async def _lane_take():
         await asyncio.sleep(min(2.0, max(0.05, soonest if soonest is not None else 0.05)))
 
 
+_REQ: contextvars.ContextVar = contextvars.ContextVar("vk_requester", default=None)
+LIST_CLOSE_AFTER = max(0.0, float(env_str("VK_LIST_CLOSE", "300") or 300))      # seconds the result list stays open
+
+
+def _requester(user) -> None:
+    """Remember who asked, for the 'Requested by' line under the song (same task = same context)."""
+    _REQ.set((user.id, user.full_name) if user else None)
+
+
+def _caption() -> dict:
+    r = _REQ.get()
+    if not r:
+        return {}
+    return {"caption": f'🎧 Requested by <a href="tg://user?id={int(r[0])}">{html.escape((r[1] or "User")[:40])}</a>', "parse_mode": "HTML"}
+
+
+def _spawn(coro) -> None:
+    t = asyncio.create_task(coro)
+    _tasks.append(t)
+    t.add_done_callback(lambda x: _tasks.remove(x) if x in _tasks else None)
+
+
+def _close_list(msg) -> None:
+    """The results list closes itself after VK_LIST_CLOSE seconds (default 5 min)."""
+    if not LIST_CLOSE_AFTER or msg is None:
+        return
+
+    async def _later():
+        await asyncio.sleep(LIST_CLOSE_AFTER)
+        try:
+            await msg.edit_text("⌛ This list is closed. Send /getsong <song name> again.", reply_markup=None, parse_mode=None)
+        except Exception:
+            pass
+    _spawn(_later())
+
+
 DELETE_AFTER = max(0.0, float(env_str("VK_DELETE_AFTER", "60") or 60))     # seconds; 0 = keep the song
 
 
 def _expire(sent) -> None:
-    """The song message removes itself after VK_DELETE_AFTER seconds (default 60)."""
+    """The song message is removed after VK_DELETE_AFTER seconds (default 60) and a short note takes its place."""
     if not DELETE_AFTER or sent is None or bot is None:
         return
     chat_id, msg_id = sent.chat.id, sent.message_id
@@ -201,10 +239,14 @@ def _expire(sent) -> None:
         try:
             await bot.delete_message(chat_id, msg_id)
         except Exception:
+            return
+        try:
+            await bot.send_message(
+                chat_id, "🗑 Song removed (copyright / keeping the chat clean). Send /getsong <song name> to get it again.",
+                parse_mode=None)
+        except Exception:
             pass
-    t = asyncio.create_task(_later())
-    _tasks.append(t)
-    t.add_done_callback(lambda x: _tasks.remove(x) if x in _tasks else None)
+    _spawn(_later())
 
 
 async def deliver(factory):
@@ -1700,7 +1742,7 @@ async def send_cached_audio(chat_id: int, entry: dict):
         title=(entry.get("title") or "")[:100] or None,
         performer=(entry.get("performer") or "")[:100] or None,
         duration=int(entry.get("duration") or 0),
-        **kwargs,
+        **kwargs, **_caption(),
     ))
 
 
@@ -2066,7 +2108,7 @@ async def send_audio_result(chat_id: int, result: dict, cache_k: str = None):
                 # Telegram copies the document server-side: no bytes travel from
                 # us, so both the wait and the quality loss disappear.
                 sent = await deliver(
-                    lambda: bot.send_audio(chat_id=chat_id, audio=result["file_id"])
+                    lambda: bot.send_audio(chat_id=chat_id, audio=result["file_id"], **_caption())
                 )
                 log.info("delivered by file_id in %.0f ms (no transfer)",
                          (time.time() - t_fast) * 1000)
@@ -2154,6 +2196,7 @@ async def send_audio_result(chat_id: int, result: dict, cache_k: str = None):
                     performer=performer,
                     duration=duration,
                     thumbnail=FSInputFile(thumb_path) if thumb_path else None,
+                    **_caption(),
                 )
             )
         except DeliveryBusy:
@@ -2165,6 +2208,7 @@ async def send_audio_result(chat_id: int, result: dict, cache_k: str = None):
                     chat_id=chat_id,
                     document=FSInputFile(playable, filename=name),
                     thumbnail=FSInputFile(thumb_path) if thumb_path else None,
+                    **_caption(),
                 )
             )
         log.info("uploaded in %.0f ms (%d bytes)", (time.time() - t_up) * 1000,
@@ -2231,6 +2275,7 @@ async def _search_job(message: Message, command: CommandObject):
         except Exception:
             log.warning("cached audio failed, searching fresh")
 
+    _requester(message.from_user)
     status = await message.reply(f"🔍 Searching: {query}", parse_mode=None)
 
     try:
@@ -2240,8 +2285,9 @@ async def _search_job(message: Message, command: CommandObject):
             body = f"🎵 {query}\n\n{result['text'] or 'No results.'}"
             try:
                 await status.edit_text(body, reply_markup=result.get("keyboard"), parse_mode=None)
+                _close_list(status)
             except Exception:
-                await message.answer(body, reply_markup=result.get("keyboard"), parse_mode=None)
+                _close_list(await message.answer(body, reply_markup=result.get("keyboard"), parse_mode=None))
 
         elif result["kind"] == "audio":
             await status.edit_text(f"⏬ Sending: {result['title']}...", parse_mode=None)
@@ -2311,6 +2357,7 @@ async def on_vk_button(cb: CallbackQuery):
 
 
 async def _tap_job(cb: CallbackQuery, entry: dict):
+    _requester(cb.from_user)
     # A tap must run on the account that received this list, otherwise the
     # message id is not visible to it.
     acc = account_of(entry.get("session")) or (ACCOUNTS[0] if ACCOUNTS else None)
