@@ -312,33 +312,6 @@ async def _insta_embed(url: str, folder: str) -> list[Media]:
     raise InstaError("embed page has no media (private post, or Instagram blocked the server)")
 
 
-# ------------------------------------------------------------------------------------------------ engine 2b: link-preview mirrors
-async def _mirror(url: str, folder: str) -> list[Media]:
-    """ddinstagram.com / kkinstagram.com serve the reel's video in their preview tags to link-preview bots (the trick Discord/Telegram embeds use)."""
-    code = instagram_code(url)
-    if not code:
-        raise InstaError("not an Instagram post link")
-    kind = "reel" if "/reel" in url else "p"
-    bot_ua = "TelegramBot (like TwitterBot)"
-    errs: list[str] = []
-    async with _session() as s:
-        for host in ("kkinstagram.com", "ddinstagram.com"):
-            try:
-                async with s.get(f"https://{host}/{kind}/{code}/", headers={"User-Agent": bot_ua, "Accept-Language": "en"}, allow_redirects=False) as r:
-                    if r.status != 200:
-                        errs.append(f"{host} HTTP {r.status}")
-                        continue
-                    page = await r.text(errors="ignore")
-                v = _meta(page, "og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream")
-                if v:
-                    v = v if v.startswith("http") else f"https://{host}{v}"
-                    return [await _save(s, v, folder, "m1", {"User-Agent": bot_ua})]
-                errs.append(f"{host}: no video in page")
-            except (InstaError, aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
-                errs.append(f"{host}: {(str(e) or type(e).__name__)[:50]}")
-    raise InstaError("; ".join(errs) or "no mirror answered")
-
-
 # ------------------------------------------------------------------------------------------------ engine 2c: Apify actor (optional, APIFY_TOKEN)
 APIFY_ACTOR = os.environ.get("APIFY_ACTOR", "convertfleetdotonline~video-downloader").strip()
 _URL_KEYS = ("downloadUrl", "download_url", "videoUrl", "video_url", "fileUrl", "file_url", "mediaUrl", "url", "link")
@@ -520,7 +493,6 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))
-        engines.append(("mirror", lambda: _mirror(url, folder)))
     if os.environ.get("COBALT_API_URL"):
         engines.append(("cobalt", lambda: _cobalt(url, folder)))
     engines.append(("page", lambda: _og(url, folder, site)))
