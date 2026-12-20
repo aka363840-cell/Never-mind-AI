@@ -365,29 +365,53 @@ def _apify_pick(item) -> str | None:
     return None
 
 
+_apify_off: dict[str, float] = {}        # token -> time until which it is skipped (its monthly credit is used up / it is refused)
+
+
+def _apify_tokens() -> list[str]:
+    """APIFY_TOKENS (comma / space / newline separated) and/or the single APIFY_TOKEN."""
+    raw = os.environ.get("APIFY_TOKENS", "") + "," + os.environ.get("APIFY_TOKEN", "")
+    out: list[str] = []
+    for t in re.split(r"[\s,;]+", raw):
+        t = t.strip().strip('"').strip("'")
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
 async def _apify(url: str, folder: str) -> list[Media]:
-    token = os.environ.get("APIFY_TOKEN", "").strip()
-    if not token:
+    tokens = _apify_tokens()
+    if not tokens:
         raise InstaError("apify not configured")
     body = {"videoUrls": [url], "proxyConfiguration": {"useApifyProxy": True}, "cookies": os.environ.get("APIFY_COOKIES", "")}
     api = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items"
+    now = time.time()
+    live = [t for t in tokens if _apify_off.get(t, 0) <= now] or tokens        # all marked? try them all again
+    last = "apify: no token worked"
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=110)) as s:
-        async with s.post(api, params={"timeout": 100}, json=body, headers={"Authorization": f"Bearer {token}"}) as r:
-            if r.status not in (200, 201):
-                raise InstaError(f"apify HTTP {r.status}")
-            items = await r.json(content_type=None)
-        for it in items if isinstance(items, list) else []:
-            link = _apify_pick(it)
-            if link and re.search(r"manifest|\.m3u8", link, re.I):        # YouTube gives a stream manifest, not a file: ffmpeg joins it into one mp4
-                out = os.path.join(folder, "a1.mp4")
-                r2 = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", link, "-c", "copy", "-fs", str(MAX_BYTES), "-movflags", "+faststart", out],
-                                             capture_output=True, text=True, timeout=100)
-                if r2.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 8192:
-                    return [Media(out, "video")]
-                raise InstaError("apify: could not join the stream")
-            if link:
-                return [await _save(s, link, folder, "a1")]
-    raise InstaError("apify: the run gave no download link")
+        for tok in live:
+            async with s.post(api, params={"timeout": 100}, json=body, headers={"Authorization": f"Bearer {tok}"}) as r:
+                if r.status in (401, 402, 403, 429):                          # bad token / credit used up: next token, skip this one for 3 hours
+                    _apify_off[tok] = time.time() + 3 * 3600
+                    last = f"apify HTTP {r.status}"
+                    log.warning("apify token #%d refused (HTTP %s) - trying the next one", tokens.index(tok) + 1, r.status)
+                    continue
+                if r.status not in (200, 201):
+                    raise InstaError(f"apify HTTP {r.status}")
+                items = await r.json(content_type=None)
+            for it in items if isinstance(items, list) else []:
+                link = _apify_pick(it)
+                if link and re.search(r"manifest|\.m3u8", link, re.I):        # YouTube gives a stream manifest, not a file: ffmpeg joins it into one mp4
+                    out = os.path.join(folder, "a1.mp4")
+                    r2 = await asyncio.to_thread(subprocess.run, ["ffmpeg", "-v", "error", "-y", "-i", link, "-c", "copy", "-fs", str(MAX_BYTES), "-movflags", "+faststart", out],
+                                                 capture_output=True, text=True, timeout=100)
+                    if r2.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 8192:
+                        return [Media(out, "video")]
+                    raise InstaError("apify: could not join the stream")
+                if link:
+                    return [await _save(s, link, folder, "a1")]
+            raise InstaError("apify: the run gave no download link")
+    raise InstaError(last)
 
 
 # ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
@@ -492,7 +516,7 @@ async def resolve_share(url: str) -> str:
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     url = await resolve_share(url)
     engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
-    if os.environ.get("APIFY_TOKEN"):
+    if _apify_tokens():
         engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))
