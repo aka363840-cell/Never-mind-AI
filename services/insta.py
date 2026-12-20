@@ -339,6 +339,47 @@ async def _mirror(url: str, folder: str) -> list[Media]:
     raise InstaError("; ".join(errs) or "no mirror answered")
 
 
+# ------------------------------------------------------------------------------------------------ engine 2c: Apify actor (optional, APIFY_TOKEN)
+APIFY_ACTOR = os.environ.get("APIFY_ACTOR", "convertfleetdotonline~video-downloader").strip()
+_URL_KEYS = ("downloadUrl", "download_url", "videoUrl", "video_url", "fileUrl", "file_url", "mediaUrl", "url", "link")
+
+
+def _apify_pick(item) -> str | None:
+    """The download link inside one dataset item (the Actor's output field names are not documented, so look at the likely ones first)."""
+    if not isinstance(item, dict):
+        return None
+    for k in _URL_KEYS:
+        v = item.get(k)
+        if isinstance(v, str) and v.startswith("http"):
+            return v
+    for v in item.values():
+        if isinstance(v, str) and v.startswith("http") and re.search(r"\.(mp4|webm|mkv|mov|m4a|mp3|jpg|jpeg|png)(\?|$)|apify|googleusercontent|storage", v, re.I):
+            return v
+        if isinstance(v, dict):
+            got = _apify_pick(v)
+            if got:
+                return got
+    return None
+
+
+async def _apify(url: str, folder: str) -> list[Media]:
+    token = os.environ.get("APIFY_TOKEN", "").strip()
+    if not token:
+        raise InstaError("apify not configured")
+    body = {"videoUrls": [url], "proxyConfiguration": {"useApifyProxy": True}, "cookies": os.environ.get("APIFY_COOKIES", "")}
+    api = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items"
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=110)) as s:
+        async with s.post(api, params={"timeout": 100}, json=body, headers={"Authorization": f"Bearer {token}"}) as r:
+            if r.status not in (200, 201):
+                raise InstaError(f"apify HTTP {r.status}")
+            items = await r.json(content_type=None)
+        for it in items if isinstance(items, list) else []:
+            link = _apify_pick(it)
+            if link:
+                return [await _save(s, link, folder, "a1")]
+    raise InstaError("apify: the run gave no download link")
+
+
 # ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
 async def _cobalt(url: str, folder: str) -> list[Media]:
     base = os.environ.get("COBALT_API_URL", "").strip()
@@ -441,6 +482,8 @@ async def resolve_share(url: str) -> str:
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     url = await resolve_share(url)
     engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
+    if os.environ.get("APIFY_TOKEN"):
+        engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))
         engines.append(("mirror", lambda: _mirror(url, folder)))
@@ -453,7 +496,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         if left < 5:
             break
         try:
-            out = await asyncio.wait_for(run(), min(left, 110 if name == "yt-dlp" else 30))
+            out = await asyncio.wait_for(run(), min(left, 110 if name in ("yt-dlp", "apify") else 30))
             if out:
                 for m in out:
                     if m.kind == "video":
