@@ -2189,7 +2189,7 @@ async def cmd_search(message: Message, command: CommandObject):
     if not message.from_user:
         return
     if not configured():
-        await message.reply("🎵 Music search is not set up yet.")
+        await message.reply("🎵 Music search is not set up yet.", parse_mode=None)
         return
 
     # Front door: one user, one job, and no more than the window allows. This
@@ -2198,7 +2198,7 @@ async def cmd_search(message: Message, command: CommandObject):
     if lim is not None:
         text = notice_for(message.from_user.id, lim)
         if text:
-            await message.reply(text)
+            await message.reply(text, parse_mode=None)
         return
 
     # The slot is ours from here. It is handed back whatever happens below, so
@@ -2212,11 +2212,11 @@ async def cmd_search(message: Message, command: CommandObject):
 async def _search_job(message: Message, command: CommandObject):
     query = (command.args or "").strip()
     if not query:
-        await message.reply("Use: /getsong song name")
+        await message.reply("Use: /getsong song name", parse_mode=None)
         return
 
     if not may_use(message.from_user.id):
-        await message.reply("🔒 You are not allowed to use this bot.")
+        await message.reply("🔒 You are not allowed to use this bot.", parse_mode=None)
         return
     # A direct hit we already uploaded before: instant.
     cached = cache_get("q|" + normalize_query(query))
@@ -2225,12 +2225,12 @@ async def _search_job(message: Message, command: CommandObject):
             await send_cached_audio(message.chat.id, cached)
             return
         except DeliveryBusy as e:
-            await message.reply(busy_text(e.wait))
+            await message.reply(busy_text(e.wait), parse_mode=None)
             return
         except Exception:
             log.warning("cached audio failed, searching fresh")
 
-    status = await message.reply(f"🔍 Searching: {query}")
+    status = await message.reply(f"🔍 Searching: {query}", parse_mode=None)
 
     try:
         result = await vk_search_any(query)
@@ -2238,12 +2238,12 @@ async def _search_job(message: Message, command: CommandObject):
         if result["kind"] == "list":
             body = f"🎵 {query}\n\n{result['text'] or 'No results.'}"
             try:
-                await status.edit_text(body, reply_markup=result.get("keyboard"))
+                await status.edit_text(body, reply_markup=result.get("keyboard"), parse_mode=None)
             except Exception:
-                await message.answer(body, reply_markup=result.get("keyboard"))
+                await message.answer(body, reply_markup=result.get("keyboard"), parse_mode=None)
 
         elif result["kind"] == "audio":
-            await status.edit_text(f"⏬ Sending: {result['title']}...")
+            await status.edit_text(f"⏬ Sending: {result['title']}...", parse_mode=None)
             await send_audio_result(
                 message.chat.id, result, "q|" + normalize_query(query)
             )
@@ -2253,21 +2253,22 @@ async def _search_job(message: Message, command: CommandObject):
         mins = max(1, int(e.wait // 60) + 1)
         try:
             await status.edit_text(
-                f"⏳ All music accounts are rate-limited right now (~{mins} min). Try again shortly."
-            )
+                f"⏳ All music accounts are rate-limited right now (~{mins} min). Try again shortly.",
+            parse_mode=None,
+        )
         except Exception:
             pass
 
     except DeliveryBusy as e:
         try:
-            await status.edit_text(busy_text(e.wait))
+            await status.edit_text(busy_text(e.wait), parse_mode=None)
         except Exception:
             pass
 
     except Exception as e:
         log.exception("search failed")
         try:
-            await status.edit_text(f"❌ Search failed: {e}")
+            await status.edit_text(f"❌ Search failed: {e}", parse_mode=None)
         except Exception:
             pass
 
@@ -2336,7 +2337,7 @@ async def _tap_job(cb: CallbackQuery, entry: dict):
             except DeliveryBusy as e:
                 release_account(acc)
                 await cb.answer()
-                await cb.message.answer(busy_text(e.wait))
+                await cb.message.answer(busy_text(e.wait), parse_mode=None)
                 return
             except Exception:
                 log.warning("cached audio failed, fetching fresh")
@@ -2352,7 +2353,7 @@ async def _tap_job(cb: CallbackQuery, entry: dict):
         if track_key and track_key.count("|") >= 2:
             hint = track_key.split("|")[1]
         try:
-            status = await cb.message.answer(f"⏬ {hint}…" if hint else "⏬ Getting it…")
+            status = await cb.message.answer(f"⏬ {hint}…" if hint else "⏬ Getting it…", parse_mode=None)
         except Exception:
             status = None
 
@@ -2370,7 +2371,7 @@ async def _tap_job(cb: CallbackQuery, entry: dict):
         if kind == "audio":
             if status is not None:
                 try:
-                    await status.edit_text(f"⚙️ Sending: {result.get('title') or 'track'}…")
+                    await status.edit_text(f"⚙️ Sending: {result.get('title') or 'track'}…", parse_mode=None)
                 except Exception:
                     pass
             await send_audio_result(chat_id, result, track_key if is_number else None)
@@ -2380,7 +2381,7 @@ async def _tap_job(cb: CallbackQuery, entry: dict):
             text = f"🎵 {query_key}\n\n{result.get('text') or 'Updated'}"
             kb = result.get("keyboard")
             try:
-                await cb.message.edit_text(text, reply_markup=kb)
+                await cb.message.edit_text(text, reply_markup=kb, parse_mode=None)
             except Exception:
                 # "message is not modified" etc. - nothing more to do
                 log.info("edit skipped", exc_info=True)
@@ -2394,22 +2395,23 @@ async def _tap_job(cb: CallbackQuery, entry: dict):
         # kind == "none": button had no visible effect, stay quiet
 
     except TimeoutError:
-        await cb.message.answer("⏱ Timed out, tap again.")
+        await cb.message.answer("⏱ Timed out, tap again.", parse_mode=None)
     except FloodWaitError as e:
         wait = int(getattr(e, "seconds", 60) or 60)
         mins = max(1, wait // 60 + 1)
         await cb.message.answer(
             f"⏳ This account hit a Telegram rate limit (~{mins} min). "
-            "Search the song again instead — the search will go out on another account."
+            "Search the song again instead — the search will go out on another account.",
+            parse_mode=None,
         )
     except SourceBusy as e:
         mins = max(1, int(e.wait // 60) + 1)
-        await cb.message.answer(f"⏳ All accounts are rate-limited right now (~{mins} min).")
+        await cb.message.answer(f"⏳ All accounts are rate-limited right now (~{mins} min).", parse_mode=None)
     except DeliveryBusy as e:
-        await cb.message.answer(busy_text(e.wait))
+        await cb.message.answer(busy_text(e.wait), parse_mode=None)
     except Exception as e:
         log.exception("button action failed")
-        await cb.message.answer(f"❌ Button action failed: {type(e).__name__}: {e}")
+        await cb.message.answer(f"❌ Button action failed: {type(e).__name__}: {e}", parse_mode=None)
     finally:
         release_account(acc)
         if status is not None:
@@ -2514,4 +2516,4 @@ async def cmd_vkstatus(message: Message):
     from services import admin as admin_svc
     if not message.from_user or admin_svc.role(message.from_user.id) != "owner":
         return
-    await message.reply(status_text() if configured() else "VK_SESSION is not set.")
+    await message.reply(status_text() if configured() else "VK_SESSION is not set.", parse_mode=None)
