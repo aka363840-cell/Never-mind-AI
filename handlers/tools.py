@@ -455,6 +455,33 @@ _busy: set[int] = set()                     # users with a download running (one
 _tasks: set = set()
 
 
+DL_DELETE_MIN = float(os.getenv("DL_DELETE_MIN", "10") or 10)     # downloaded videos / photos delete themselves after this many minutes (0 = keep)
+
+
+def _expire_media(bot, chat_id: int, ids: list[int]) -> None:
+    """Group or DM: the downloaded media is removed after DL_DELETE_MIN minutes and one short copyright note takes its place."""
+    if not DL_DELETE_MIN or not ids:
+        return
+
+    async def _later():
+        await asyncio.sleep(DL_DELETE_MIN * 60)
+        gone = False
+        for i in ids:
+            try:
+                await bot.delete_message(chat_id, i)
+                gone = True
+            except Exception:
+                pass
+        if gone:
+            try:
+                await bot.send_message(chat_id, "🗑 Removed (copyright / keeping the chat clean). Send the link again to download it again.", parse_mode=None)
+            except Exception:
+                pass
+    t = asyncio.create_task(_later())
+    _tasks.add(t)
+    t.add_done_callback(_tasks.discard)
+
+
 async def _send_media(m: Message, site: str, url: str) -> None:
     wait = None
     try:
@@ -465,14 +492,16 @@ async def _send_media(m: Message, site: str, url: str) -> None:
     try:
         async with _slots:
             files = await insta_svc.fetch_media(url, site, folder)
+        sent = []
         for f in files:
             if f.kind == "photo" and os.path.getsize(f.path) <= 10 * 1024 * 1024:
-                await m.reply_photo(FSInputFile(f.path), caption="📥 via Ella")
+                sent.append(await m.reply_photo(FSInputFile(f.path), caption="📥 via Ella"))
             elif f.kind == "photo":
-                await m.reply_document(FSInputFile(f.path), caption="📥 via Ella")
+                sent.append(await m.reply_document(FSInputFile(f.path), caption="📥 via Ella"))
             else:
-                await m.reply_video(FSInputFile(f.path), caption="📥 via Ella", supports_streaming=True)
+                sent.append(await m.reply_video(FSInputFile(f.path), caption="📥 via Ella", supports_streaming=True))
         await wait.delete()
+        _expire_media(m.bot, m.chat.id, [x.message_id for x in sent])
     except insta_svc.InstaError as e:
         log.warning("download failed (%s): %s", site, e)
         await wait.edit_text("❌ I couldn't download that. The post must be public, and some sites block bots at times.\n<i>" + html.escape(str(e))[:240] + "</i>")
@@ -515,12 +544,12 @@ async def dl_cmd(m: Message, command: CommandObject):
 
 
 class LinkMiddleware(BaseMiddleware):
-    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a GROUP is downloaded without any command.
+    """Outer middleware (the core middleware drops unaddressed group chatter): a supported link pasted in a group or in a DM is downloaded without any command.
     Never blocks or changes the message; the download runs in the background."""
 
     async def __call__(self, handler, event, data):
         try:
-            if isinstance(event, Message) and event.chat.type in ("group", "supergroup") and event.from_user and not event.from_user.is_bot:
+            if isinstance(event, Message) and event.chat.type in ("group", "supergroup", "private") and event.from_user and not event.from_user.is_bot:
                 text = event.text or event.caption or ""
                 if text and not text.startswith("/"):
                     found = insta_u.find_link(text)

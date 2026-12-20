@@ -25,6 +25,7 @@ import aiohttp
 from utils.insta import instagram_code
 
 log = logging.getLogger(__name__)
+MAX_MINUTES = max(1, int(os.environ.get("DL_MAX_MINUTES", "20") or 20))      # longest video that is downloaded (DL_MAX_MINUTES)
 MAX_BYTES = 49 * 1024 * 1024               # Telegram bots can upload up to 50 MB
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif_"}
 VIDEO_EXT = {".mp4", ".mov", ".webm", ".mkv", ".m4v", ".gif"}
@@ -34,6 +35,10 @@ FB_UA = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.ph
 
 class InstaError(Exception):
     pass
+
+
+class TooLong(InstaError):
+    """The video is longer than the cap (DL_MAX_MINUTES): no engine is tried after this."""
 
 
 class NoAudio(InstaError):
@@ -87,10 +92,17 @@ def _fmt(h: int) -> str:
             f"/bv*[height<=?{h}]+ba/b[height<=?{h}]" + ("/b" if h == HEIGHTS[-1] else ""))
 
 
+def _too_long_filter(info, *, incomplete=False):
+    d = (info or {}).get("duration")
+    if d and d > MAX_MINUTES * 60:
+        return f"too long ({int(d // 60)} min)"
+    return None
+
+
 def _opts(folder: str, extractor_args: dict | None = None, height: int = HEIGHTS[0]) -> dict:
     opts = {"outtmpl": os.path.join(folder, "y%(autonumber)s.%(ext)s"), "noplaylist": True, "quiet": True, "no_warnings": True,
             "max_filesize": MAX_BYTES, "socket_timeout": 20, "retries": 1, "extractor_retries": 2, "concurrent_fragment_downloads": 4,
-            "format": _fmt(height), "merge_output_format": "mp4"}
+            "format": _fmt(height), "merge_output_format": "mp4", "match_filter": _too_long_filter}
     if extractor_args:
         opts["extractor_args"] = extractor_args
     runtimes = {n: {} for n in ("deno", "node", "bun") if shutil.which(n)}      # YouTube needs a JS runtime (deno comes from requirements.txt)
@@ -222,6 +234,16 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
                 log.info("yt-dlp attempt %s blocked: %s", ea, last[:100])
         if not last:
             made = _done(folder)
+            if not made:
+                try:                                                  # nothing came down: was it the length cap?
+                    with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True}) as y:
+                        d = (y.extract_info(url, download=False) or {}).get("duration")
+                    if d and d > MAX_MINUTES * 60:
+                        raise TooLong(f"the video is {int(d // 60)} min long - the limit is {MAX_MINUTES} min")
+                except TooLong:
+                    raise
+                except Exception:
+                    pass
             if not made or any(os.path.getsize(os.path.join(folder, f)) > MAX_BYTES for f in made):
                 _wipe(folder)                                         # too big for Telegram (yt-dlp skips such a download without raising): go lower
                 last, too_big = "larger than max-filesize", True
@@ -437,6 +459,8 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
                     if m.kind == "video":
                         m.path = await asyncio.to_thread(_normalize, m.path)
                 return out
+        except TooLong:
+            raise
         except NoAudio as e:                                          # keep it, but let the other engines try for a version with sound
             muted = muted or e.media
             log.warning("engine %s gave a video without sound - trying the next engine", name)

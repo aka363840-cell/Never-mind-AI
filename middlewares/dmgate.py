@@ -11,7 +11,7 @@ from aiogram.types import Message, TelegramObject
 
 from services import admin as admin_svc
 
-DM_OK = frozenset({"start", "menu", "help", "about", "rules", "rule", "guide", "inbox", "mail", "getsong"})
+DM_OK = frozenset({"start", "menu", "help", "about", "rules", "rule", "guide", "inbox", "mail", "getsong", "dl", "download"})
 
 
 def command_of(m: Message) -> str | None:
