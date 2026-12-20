@@ -290,6 +290,33 @@ async def _insta_embed(url: str, folder: str) -> list[Media]:
     raise InstaError("embed page has no media (private post, or Instagram blocked the server)")
 
 
+# ------------------------------------------------------------------------------------------------ engine 2b: link-preview mirrors
+async def _mirror(url: str, folder: str) -> list[Media]:
+    """ddinstagram.com / kkinstagram.com serve the reel's video in their preview tags to link-preview bots (the trick Discord/Telegram embeds use)."""
+    code = instagram_code(url)
+    if not code:
+        raise InstaError("not an Instagram post link")
+    kind = "reel" if "/reel" in url else "p"
+    bot_ua = "TelegramBot (like TwitterBot)"
+    err = "no mirror answered"
+    async with _session() as s:
+        for host in ("kkinstagram.com", "ddinstagram.com"):
+            try:
+                async with s.get(f"https://{host}/{kind}/{code}/", headers={"User-Agent": bot_ua, "Accept-Language": "en"}, allow_redirects=False) as r:
+                    if r.status != 200:
+                        err = f"{host} HTTP {r.status}"
+                        continue
+                    page = await r.text(errors="ignore")
+                v = _meta(page, "og:video:secure_url", "og:video:url", "og:video", "twitter:player:stream")
+                if v:
+                    v = v if v.startswith("http") else f"https://{host}{v}"
+                    return [await _save(s, v, folder, "m1", {"User-Agent": bot_ua})]
+                err = f"{host}: no video in page"
+            except (InstaError, aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
+                err = f"{host}: {str(e) or type(e).__name__}"
+    raise InstaError(err)
+
+
 # ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
 async def _cobalt(url: str, folder: str) -> list[Media]:
     base = os.environ.get("COBALT_API_URL", "").strip()
@@ -394,6 +421,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))
+        engines.append(("mirror", lambda: _mirror(url, folder)))
     if os.environ.get("COBALT_API_URL"):
         engines.append(("cobalt", lambda: _cobalt(url, folder)))
     engines.append(("page", lambda: _og(url, folder, site)))
