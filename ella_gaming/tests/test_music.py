@@ -48,3 +48,21 @@ def test_home_dead_upstream(monkeypatch):
         raise AssertionError("must raise")
     except RuntimeError:
         pass
+
+
+def test_fetch_falls_over_to_the_next_api(monkeypatch):
+    calls = []
+
+    def fake_get(url, headers=None, timeout=0, max_bytes=0):
+        calls.append(url)
+        if "dead.example" in url:
+            return 402, {}, b"payment required"
+        return 200, {}, b'{"data": {"results": []}}'
+    monkeypatch.setattr(music, "http_get", fake_get)
+    monkeypatch.setattr(music, "APIS", ["https://dead.example", "https://ok.example/api"])
+    music._bad.clear(); music._cache.clear()
+    assert asyncio.run(music.fetch("/search/songs", query="x")) == {"data": {"results": []}}
+    assert calls[0].startswith("https://dead.example") and calls[1].startswith("https://ok.example/api/search/songs")
+    calls.clear(); music._cache.clear()
+    asyncio.run(music.fetch("/search/songs", query="y"))
+    assert len(calls) == 1 and calls[0].startswith("https://ok.example")            # the dead host is skipped for a while

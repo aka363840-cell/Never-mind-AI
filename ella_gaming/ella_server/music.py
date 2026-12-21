@@ -15,7 +15,9 @@ from .catalogue import http_get
 
 log = logging.getLogger("ella.music")
 
-API = os.getenv("ELLA_SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").strip().rstrip("/")
+_DEFAULT_APIS = "https://jiosaavn-api-privatecvc2.vercel.app,https://saavn.dev/api"
+APIS = [a.strip().rstrip("/") for a in (os.getenv("ELLA_SAAVN_APIS") or os.getenv("ELLA_SAAVN_API") or _DEFAULT_APIS).split(",") if a.strip()]
+_bad: dict[str, float] = {}               # api -> skip it until (a dead / over-quota host, e.g. HTTP 402, is retried every 5 min)
 TTL = 1800
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -112,16 +114,29 @@ async def fetch(path: str, **params) -> dict:
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < TTL:
         return hit[1]
-    url = f"{API}{path}?{urlencode(params)}" if params else f"{API}{path}"
-    try:
-        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}, 12, 4 * 1024 * 1024)
-        if status != 200:
-            raise RuntimeError(f"HTTP {status}")
-        data = json.loads(body.decode("utf-8", "replace"))
-    except Exception as e:  # noqa: BLE001
+    now = time.time()
+    order = [a for a in APIS if _bad.get(a, 0) <= now] or list(APIS)        # healthy hosts first, in the configured order
+    err = "no music source configured"
+    data = None
+    for api in order:
+        url = f"{api}{path}?{urlencode(params)}" if params else f"{api}{path}"
+        try:
+            status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}, 12, 4 * 1024 * 1024)
+            if status != 200:
+                raise RuntimeError(f"HTTP {status}")
+            data = json.loads(body.decode("utf-8", "replace"))
+            if not isinstance(data, dict):
+                raise RuntimeError("bad answer")
+            _bad.pop(api, None)
+            break
+        except Exception as e:  # noqa: BLE001
+            err = f"{api.split('//')[-1].split('/')[0]}: {str(e)[:60]}"
+            _bad[api] = time.time() + 300
+            log.warning("music source %s failed: %s", api, e)
+    if data is None:
         if hit:
             return hit[1]                                        # stale is better than nothing
-        raise RuntimeError(f"music source unavailable: {str(e)[:100]}") from None
+        raise RuntimeError(f"music source unavailable: {err}")
     if len(_cache) > 400:
         for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
             _cache.pop(k, None)

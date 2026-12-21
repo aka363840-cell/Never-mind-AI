@@ -41,7 +41,8 @@ def _num(name: str, default: float, low: float = 0.0) -> float:
         return default
 
 
-SAAVN_API = env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").rstrip("/")
+SAAVN_APIS = [a.strip().rstrip("/") for a in env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app,https://saavn.dev/api").split(",") if a.strip()]
+SAAVN_API = SAAVN_APIS[0] if SAAVN_APIS else ""
 DELETE_AFTER = _num("VK_DELETE_AFTER", 60)
 LIST_CLOSE_AFTER = _num("VK_LIST_CLOSE", 300)
 SEARCH_LIMIT, SEARCH_WINDOW, SEARCH_GAP = int(_num("SEARCH_LIMIT", 5, 1)), _num("SEARCH_WINDOW", 180, 5), _num("SEARCH_GAP", 5)
@@ -132,21 +133,20 @@ def parse(data) -> list[dict]:
 
 
 async def search(query: str) -> list[dict]:
-    if not SAAVN_API:
-        return []
-    try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
-            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 30}, headers={"User-Agent": "Mozilla/5.0"}) as r:
-                if r.status != 200:
-                    log.info("saavn search HTTP %s", r.status)
-                    return []
-                return parse(await r.json(content_type=None))
-    except Exception as e:  # noqa: BLE001
-        log.info("saavn search failed: %s", e)
-        return []
-
-
-PAGE = 10                                    # songs per page
+    """Tries every configured API in order (a host that is down / over quota, e.g. HTTP 402, just hands over to the next)."""
+    for api in SAAVN_APIS:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
+                async with sess.get(f"{api}/search/songs", params={"query": query, "limit": 10}, headers={"User-Agent": "Mozilla/5.0"}) as r:
+                    if r.status != 200:
+                        log.info("saavn %s HTTP %s", api, r.status)
+                        continue
+                    songs = parse(await r.json(content_type=None))
+            if songs:
+                return songs
+        except Exception as e:  # noqa: BLE001
+            log.info("saavn %s failed: %s", api, e)
+    return []
 
 
 def build_list(query: str, songs: list[dict], page: int = 0, key: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
