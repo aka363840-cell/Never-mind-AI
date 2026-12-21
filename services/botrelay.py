@@ -7,7 +7,7 @@ The link is sent to the bot from the account, the media the bot answers with is 
 the bare video: no caption, no username, no buttons of the other bot. If anything fails (no session, bot silent, file over 50 MB) the caller just
 tries its next engine (yt-dlp, Apify ...).
 
-Env (Railway Variables ONLY, never in git): RELAY_SESSION (Telethon StringSession of the account), TELEGRAM_API_ID, TELEGRAM_API_HASH.
+Env (Railway Variables ONLY, never in git): RELAY_SESSION (Telethon StringSession of the account; VK_SESSION is used when it is not set), TELEGRAM_API_ID, TELEGRAM_API_HASH.
 Optional: RELAY_IG_BOT, RELAY_ALL_BOT, RELAY_WAIT (seconds to wait for a bot, default 35), RELAY_PER_MIN (default 8). RELAY_OFF=1 switches it off.
 Use a spare account, not your main one: a user account that talks to bots automatically can get limited by Telegram."""
 from __future__ import annotations
@@ -38,8 +38,12 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def _session() -> str:
+    return _env("RELAY_SESSION") or _env("VK_SESSION")          # the account already used for the old VK music part works too
+
+
 def configured() -> bool:
-    return bool(_env("RELAY_SESSION") and _env("TELEGRAM_API_ID").isdigit() and _env("TELEGRAM_API_HASH")) and _env("RELAY_OFF") not in ("1", "true", "yes")
+    return bool(_session() and _env("TELEGRAM_API_ID").isdigit() and _env("TELEGRAM_API_HASH")) and _env("RELAY_OFF") not in ("1", "true", "yes")
 
 
 def bots_for(site: str) -> list[str]:
@@ -82,7 +86,7 @@ async def client():
             return _client
         from telethon import TelegramClient
         from telethon.sessions import StringSession
-        c = TelegramClient(StringSession(_env("RELAY_SESSION")), int(_env("TELEGRAM_API_ID")), _env("TELEGRAM_API_HASH"))
+        c = TelegramClient(StringSession(_session()), int(_env("TELEGRAM_API_ID")), _env("TELEGRAM_API_HASH"))
         await c.connect()
         if not await c.is_user_authorized():
             await c.disconnect()
