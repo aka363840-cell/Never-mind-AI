@@ -168,11 +168,22 @@ export async function openBedroom(ctx, opt) {
             const d = await call("GET", "/api/music/search?type=songs&q=" + encodeURIComponent(q));
             if (my !== seq) return;
             const songs = d.songs || [];
-            res.replaceChildren(...(songs.length ? songs.map((s) => h("div", { class: "m-row" },
+            const rowOf = (s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: () => { send({ t: "add", song: s }); ctx.toast("Added to the room"); } }, art(s.image, "sm"),
                 h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
-              h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: () => { send({ t: "add", song: s, now: true }); ctx.toast("Playing now"); } }, "▶"))) :
-              [h("div", { class: "state" }, h("p", {}, "No results"))]));
+              h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: () => { send({ t: "add", song: s, now: true }); ctx.toast("Playing now"); } }, "▶"));
+            const list = h("div", { class: "m-list" }, songs.map(rowOf));
+            const more = d.more ? h("button", { class: "m-more", type: "button", onclick: async (ev) => {      // second catalogue: only on tap (it costs API credits)
+              const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Searching…";
+              try {
+                const r = await call("GET", "/api/music/search?type=songs&src=extra&q=" + encodeURIComponent(q));
+                if (my !== seq) return;
+                const add = r.songs || [];
+                add.forEach((x) => list.append(rowOf(x)));
+                if (add.length) btn.remove(); else { btn.textContent = "No more songs found"; btn.disabled = true; }
+              } catch (e) { btn.disabled = false; btn.textContent = "Couldn't load - tap to retry"; }
+            } }, "More songs") : null;
+            res.replaceChildren(...(songs.length || more ? [list, more] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
           } catch (e) { if (my === seq) res.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
         };
         input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => run(input.value.trim()), 400); });
