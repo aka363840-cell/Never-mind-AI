@@ -1,6 +1,6 @@
 """Extra song catalogue next to JioSaavn (Listen tab + Bedroom): a bigger library that JioSaavn alone does not have.
 
-Search  : GET {EXTRA_API_URL}/api/search?query=..   (key in EXTRA_API_KEY, sent as X-API-Key; the key never goes to the browser)
+Search  : GET {EXTRA_API_URL}/api/search?query=..   (key(s) in EXTRA_API_KEY, comma separated, sent as X-API-Key; the key never goes to the browser)
 Audio   : GET {EXTRA_API_URL}/api/track?url=..  -> a file link: either a normal https link or a Telegram message link (t.me/<channel>/<id>).
           The server fetches the file once (Telegram links through the bot account: needs TELEGRAM_API_ID / TELEGRAM_API_HASH), keeps it in a
           small disk cache and serves it as an ordinary audio file with Range support (seek + background play work like any <audio>).
@@ -30,30 +30,60 @@ _used = {"day": "", "n": 0}
 _cache: dict[str, tuple[float, list]] = {}
 
 
-def _budget() -> bool:
-    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800 - 3600))     # the plan resets at 01:00 IST
-    if _used["day"] != day:
-        _used.update(day=day, n=0)
-    if _used["n"] >= DAILY_MAX:
-        return False
-    _used["n"] += 1
-    return True
+def keys() -> list[str]:
+    return [k.strip() for k in re.split(r"[,\s;]+", os.getenv("EXTRA_API_KEY") or "") if k.strip()]
+
+
+_used: dict[str, int] = {}          # key -> calls today
+_dead: set[str] = set()             # keys the API refused today (limit reached / invalid)
+
+
+def _today() -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800 - 3600))     # the plan resets at 01:00 IST
+
+
+def _pick() -> str | None:
+    """The key with the fewest calls today that is still usable (spreads the load over all keys)."""
+    day = _today()
+    if _used.get("_day") != day:
+        _used.clear(); _dead.clear(); _used["_day"] = day
+    ok = [k for k in keys() if k not in _dead and _used.get(k, 0) < DAILY_MAX]
+    if not ok:
+        return None
+    k = min(ok, key=lambda x: _used.get(x, 0))
+    _used[k] = _used.get(k, 0) + 1
+    return k
+
+
+def calls_today() -> int:
+    return sum(v for k, v in _used.items() if k != "_day")
+
+
+async def _get(path: str, params: dict, timeout: float):
+    """GET on the API with the next free key; a key the API refuses (401/402/403/429) is set aside for today and the next one is tried."""
+    import httpx
+    last = None
+    for _ in range(max(1, len(keys()))):
+        k = _pick()
+        if not k:
+            break
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as c:
+            r = await c.get(api_url() + path, params=params, headers={"X-API-Key": k, "User-Agent": "Ella/1.0"})
+        if r.status_code in (401, 402, 403, 429):
+            _dead.add(k)
+            last = r
+            continue
+        r.raise_for_status()
+        return r
+    raise RuntimeError("no usable key" if last is None else f"all keys refused ({last.status_code})")
 
 
 def api_url() -> str:
     return (os.getenv("EXTRA_API_URL") or "https://api.onegrab.fun").strip().rstrip("/")
 
 
-def api_key() -> str:
-    return (os.getenv("EXTRA_API_KEY") or "").strip()
-
-
 def enabled() -> bool:
-    return bool(api_key())
-
-
-def _hdr() -> dict:
-    return {"X-API-Key": api_key(), "User-Agent": "Ella/1.0"}
+    return bool(keys())
 
 
 def _clean_title(t: str) -> str:
@@ -82,20 +112,14 @@ async def search(q: str, limit: int = 8) -> list[dict]:
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 43200:
         return hit[1][:limit]
-    if not _budget():
-        log.warning("extra search skipped: daily budget used (%d)", _used["n"])
-        return []
-    import httpx
     try:
-        async with httpx.AsyncClient(timeout=8) as c:
-            r = await c.get(api_url() + "/api/search", params={"query": q, "limit": limit}, headers=_hdr())
-            r.raise_for_status()
-            rows = r.json().get("results") or []
+        r = await _get("/api/search", {"query": q, "limit": limit}, 8)
+        rows = r.json().get("results") or []
     except Exception as e:  # noqa: BLE001
         log.warning("extra search failed: %s: %s", type(e).__name__, str(e)[:120])
         return []
     out = [s for s in (_to_song(x) for x in rows if isinstance(x, dict) and (x.get("duration") or 0) <= 1200) if s]   # skip 20 min+ (mixes, films)
-    log.warning("extra search %r -> %d songs (calls today: %d)", q[:40], len(out), _used["n"])
+    log.warning("extra search %r -> %d songs (calls today: %d)", q[:40], len(out), calls_today())
     if len(_cache) > 500:
         _cache.clear()
     _cache[key] = (time.time(), out)
@@ -129,11 +153,8 @@ async def _telegram():
 async def _fetch(vid: str) -> Path:
     import httpx
     CACHE.mkdir(parents=True, exist_ok=True)
-    if not _budget():
-        raise RuntimeError("daily budget used")
+    r = await _get("/api/track", {"url": "https://www.youtube.com/watch?v=" + vid}, 30)
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
-        r = await c.get(api_url() + "/api/track", params={"url": "https://www.youtube.com/watch?v=" + vid}, headers=_hdr())
-        r.raise_for_status()
         link = str(r.json().get("cdnurl") or "")
         if not link:
             raise RuntimeError("no file link")

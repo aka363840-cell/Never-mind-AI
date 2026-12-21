@@ -196,3 +196,17 @@ def test_extra_catalogue(ella, monkeypatch, tmp_path):
     assert get(ta)[0] == 200 and get(ta, "bytes=5-14") == (206, f.read_bytes()[5:15]) and get("nope")[0] == 401
     monkeypatch.setattr(extra, "audio_file", bad)
     assert get(ta)[0] == 502
+
+
+def test_extra_keys_rotate(monkeypatch):
+    from ella_server import extra
+    monkeypatch.setenv("EXTRA_API_KEY", " k1 , k2,k3 ")
+    extra._used.clear(); extra._dead.clear()
+    assert extra.keys() == ["k1", "k2", "k3"] and extra.enabled()
+    seen = [extra._pick() for _ in range(6)]
+    assert sorted(seen) == ["k1", "k1", "k2", "k2", "k3", "k3"]        # load spread evenly
+    extra._dead.update({"k1", "k2"})
+    assert extra._pick() == "k3"
+    extra._dead.add("k3")
+    assert extra._pick() is None
+    extra._used.clear(); extra._dead.clear()
