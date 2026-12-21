@@ -159,3 +159,24 @@ def test_own_room_limit(ella):
     for _ in range(2):
         assert call(ella, "POST", "/api/bedroom/rooms", {}, ta)[0] == 200
     assert call(ella, "POST", "/api/bedroom/rooms", {}, ta)[0] == 409
+
+
+def test_youtube_songs_mix_and_bedroom(ella, monkeypatch):
+    from ella_server import bedroom, music, ytaudio
+    yt = [{"id": "yt:aaaaaaaaaaa", "yt": "aaaaaaaaaaa", "title": "Yt One", "artist": "Chan", "duration": 100, "image": "", "url": "yt:aaaaaaaaaaa", "hq": "yt:aaaaaaaaaaa"}]
+    jio = [{"id": "j1", "title": "Jio One", "artist": "A", "duration": 90, "image": "", "url": "https://x.saavncdn.com/1.mp4", "hq": "https://x.saavncdn.com/1.mp4"}]
+
+    async def fs(q, n=10): return yt
+    async def fj(q, n=20, page=1): return jio
+    monkeypatch.setattr(ytaudio, "search", fs); monkeypatch.setattr(music, "songs_for", fj)
+    ta = login(ella, ADA)
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
+    assert s == 200 and [x["id"] for x in b["songs"]] == ["j1", "yt:aaaaaaaaaaa"]
+    s = bedroom.clean_song({"yt": "aaaaaaaaaaa", "title": "T", "url": "https://evil.example/x"}, "Ada")
+    assert s["url"] == "yt:aaaaaaaaaaa" and s["yt"] == "aaaaaaaaaaa"
+    assert bedroom.clean_song({"yt": "../etc", "title": "T"}, "Ada") is None
+    ytfail = []
+
+    async def boom(q, n=10): return ytfail
+    monkeypatch.setattr(ytaudio, "search", boom)
+    assert [x["id"] for x in call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)[1]["songs"]] == ["j1"]    # YouTube down: Jio still answers
