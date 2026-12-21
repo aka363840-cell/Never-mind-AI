@@ -251,7 +251,7 @@ function showMini() {
 // ------------------------------------------------------------------ full player
 function openFull(ctx) {
   if (fullOpen || !cur()) return;
-  let closed = false, drag = false, showQueue = false;
+  let closed = false, drag = false, showQueue = false, showLyr = false, lyr = null, lyrFor = "", lyrIdx = -2;
   const bg = h("div", { class: "fp-bg" });
   const cover = h("div", { class: "fp-cover" });
   const title = h("h2", {}), artist = h("p", {});
@@ -262,8 +262,10 @@ function openFull(ctx) {
   bShuf.textContent = "⤮"; bPrev.textContent = "⏮"; bNext.textContent = "⏭";
   const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: () => { showQueue = !showQueue; paint(); } }, "☰");
   const queueEl = h("div", { class: "fp-queue", hidden: true });
-  const main = h("div", { class: "fp-main" }, cover, h("div", { class: "fp-info" }, title, artist),
-    h("div", { class: "fp-seekrow" }, t0, seek, t1), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep));
+  const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
+  const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
+  const main = h("div", { class: "fp-main" }, cover, h("div", { class: "fp-info" }, title, artist), lyrEl,
+    h("div", { class: "fp-seekrow" }, t0, seek, t1), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep), bLyr);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
     bg, h("div", { class: "p-bar" }, h("button", { class: "back", onclick: close }, icon("back"), "Close"), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
   function paint() {
@@ -278,6 +280,9 @@ function openFull(ctx) {
     bShuf.classList.toggle("on", Q.shuffle);
     bRep.textContent = Q.repeat === "one" ? "↻¹" : "↻"; bRep.classList.toggle("on", Q.repeat !== "off");
     main.hidden = showQueue; queueEl.hidden = !showQueue;
+    cover.hidden = showLyr; bLyr.setAttribute("aria-pressed", String(showLyr)); bLyr.classList.toggle("on", showLyr);
+    lyrEl.hidden = !showLyr; main.classList.toggle("with-lyrics", showLyr);
+    if (showLyr && lyrFor !== s.id) loadLyrics();
     if (showQueue) {
       queueEl.replaceChildren(h("h3", {}, "Up next"), ...Q.order.map((idx, p) => {
         const q = Q.songs[idx];
@@ -285,7 +290,31 @@ function openFull(ctx) {
       }));
     }
   }
+  async function loadLyrics() {
+    const s = cur(); if (!s || lyrFor === s.id) return;
+    lyrFor = s.id; lyr = null; lyrIdx = -2;
+    lyrEl.replaceChildren(h("div", { class: "fp-lyr-note" }, "Finding lyrics…"));
+    try {
+      const d = await api.music(`lyrics?t=${encodeURIComponent(s.title)}&a=${encodeURIComponent(s.artist)}&d=${s.duration || 0}`);
+      if (closed || lyrFor !== s.id) return;
+      if (!d.lines || !d.lines.length) { lyrEl.replaceChildren(h("div", { class: "fp-lyr-note" }, "No lyrics found for this song.")); return; }
+      lyr = d;
+      lyrEl.replaceChildren(h("div", { class: "fp-lyr-pad" }), ...d.lines.map((l, i) => h("button", { class: "fp-line" + (d.synced ? "" : " plain"), "data-i": String(i), onclick: () => { if (d.synced) { audio.currentTime = l.t; if (audio.paused) audio.play().catch(() => {}); } } }, l.x || "♪")), h("div", { class: "fp-lyr-pad" }));
+      if (!d.synced) lyrEl.prepend(h("div", { class: "fp-lyr-note" }, "Lyrics aren't timed for this song."));
+    } catch (e) { if (!closed && lyrFor === s.id) { lyrFor = ""; lyrEl.replaceChildren(h("div", { class: "fp-lyr-note" }, "Can't load lyrics right now.")); } }
+  }
+  function lyrSync() {
+    if (!lyr || !lyr.synced || lyrEl.hidden) return;
+    let i = -1; const t = audio.currentTime + 0.25;
+    for (let k = 0; k < lyr.lines.length; k++) { if (lyr.lines[k].t <= t) i = k; else break; }
+    if (i === lyrIdx) return;
+    lyrIdx = i;
+    const kids = lyrEl.querySelectorAll(".fp-line");
+    kids.forEach((n, k) => { n.classList.toggle("now", k === i); n.classList.toggle("past", k < i); });
+    const n = kids[i]; if (n) lyrEl.scrollTo({ top: n.offsetTop - lyrEl.clientHeight / 2 + n.clientHeight / 2, behavior: "smooth" });
+  }
   const tick = () => {
+    lyrSync();
     const d = audio.duration || (cur() && cur().duration) || 0;
     t0.textContent = fmt(audio.currentTime); t1.textContent = fmt(d);
     if (!drag && d) seek.value = String(Math.round((audio.currentTime / d) * 1000));

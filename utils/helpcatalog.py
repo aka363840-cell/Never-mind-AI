@@ -254,7 +254,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('heist', '🎭 Pull a group heist (groups)'),
     ('cd', '⏱ All your cooldowns at a glance'),
     ('arcade', '🕹 Arcade & social hub (all new games)'),
-    ('app', '🎮 Open Ella Gaming - free ad-free HTML5 games in a Mini App (separate from the bot)'),
+    ('app', '🎮 Open Ella Gaming - free ad-free HTML5 games + 🎧 music with lyrics in a Mini App (separate from the bot)'),
     ('scratch', '🎟 Scratch card (win up to 3,000)'),
     ('ttt', '⭕ Tic-tac-toe with a friend'),
     ('achievements', '🏅 Badges & progress'),

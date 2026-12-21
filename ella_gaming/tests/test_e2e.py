@@ -475,6 +475,10 @@ def test_listen_tab(browser, stack, monkeypatch):
             return {"data": {"name": "Top Mix", "songs": [sng(7), sng(8)]}}
         return {"data": {}}
     monkeypatch.setattr(music, "fetch", fake)
+
+    async def fake_lyrics(t, a, d=0):
+        return {"synced": True, "lines": [{"t": 0, "x": "First line"}, {"t": 1, "x": "Second line"}]}
+    monkeypatch.setattr(music, "lyrics_for", fake_lyrics)
     ella, _ = stack
     page = new_page(browser, ella)
     page.route(re.compile(r"https://.*saavncdn\.com/.*"), lambda r: r.fulfill(status=200, body=_wav(), content_type="audio/wav"))
@@ -492,6 +496,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".mini-main").click()                                  # full player
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 1")
     _shot(page, "listen_player")
+    page.locator(".fp .fp-pill").click()                                # lyrics
+    expect(page.locator(".fp .fp-line")).to_have_count(2)
+    expect(page.locator(".fp .fp-line.now")).to_have_count(1)
+    page.locator(".fp .fp-pill").click()
     page.locator(".fp .fp-btn.big").click()                             # pause
     expect(page.locator(".fp .fp-btn.big svg")).to_be_visible()
     page.locator(".fp .fp-btn", has_text="⏭").click()

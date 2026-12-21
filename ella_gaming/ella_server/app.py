@@ -288,6 +288,17 @@ async def music_search(request: Request):
     raise ApiError(400, "bad_param", "type")
 
 
+async def music_lyrics(request: Request):
+    limit_ip(request)
+    await authed(request)
+    qp = request.query_params
+    try:
+        dur = int(float(qp.get("d", "0") or 0))
+    except ValueError:
+        dur = 0
+    return JSONResponse(await music.lyrics_for(qp.get("t", "")[:100], qp.get("a", "")[:100], dur), headers={"Cache-Control": "private, max-age=3600"})
+
+
 async def music_category(request: Request):
     limit_ip(request)
     await authed(request)
@@ -575,6 +586,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
+        Route("/api/music/lyrics", music_lyrics, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),
         Route("/api/music/{kind}/{cid}", music_collection, methods=["GET"]),
         Route("/api/admin/report", admin_report, methods=["GET"]),

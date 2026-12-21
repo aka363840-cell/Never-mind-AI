@@ -66,3 +66,17 @@ def test_fetch_falls_over_to_the_next_api(monkeypatch):
     calls.clear(); music._cache.clear()
     asyncio.run(music.fetch("/search/songs", query="y"))
     assert len(calls) == 1 and calls[0].startswith("https://ok.example")            # the dead host is skipped for a while
+
+
+def test_lrc_parse_and_lyrics_lookup(monkeypatch):
+    import asyncio
+    from ella_server import music
+    lines = music._parse_lrc("[00:12.50] Hello\n[01:02.00]World\n[00:05.00][00:30.00]Again\njunk")
+    assert [l["t"] for l in lines] == [5.0, 12.5, 30.0, 62.0] and lines[1]["x"] == "Hello"
+    body = b'{"syncedLyrics":"[00:01.00] a\\n[00:02.00] b","plainLyrics":"a\\nb","duration":200}'
+    monkeypatch.setattr(music, "http_get", lambda *a, **k: (200, {}, body))
+    r = asyncio.run(music.lyrics_for("Kesariya (From Brahmastra)", "Arijit Singh, Pritam", 200))
+    assert r["synced"] and [l["x"] for l in r["lines"]] == ["a", "b"]
+    monkeypatch.setattr(music, "http_get", lambda *a, **k: (404, {}, b""))
+    r = asyncio.run(music.lyrics_for("zzz nothing", "nobody", 0))
+    assert r == {"synced": False, "lines": []}

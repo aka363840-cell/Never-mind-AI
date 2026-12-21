@@ -69,3 +69,40 @@
 .q-row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 6px;border-radius:14px;text-align:left}.q-row.on{background:rgba(255,143,177,.12)}
 .m-rail,.m-chips{scroll-padding-left:18px}
 @media (max-width:480px){.nav-btn{gap:0}.nav-btn span{display:none}.nav-btn[aria-current=page]{flex:2.1;gap:6px}.nav-btn[aria-current=page] span{display:inline}}
+/* ---- premium pass: ambient glow, glass, bigger first rail, lyrics ---- */
+.m-head::before{content:"";position:absolute;left:-30px;right:-30px;top:-40px;height:260px;z-index:-1;pointer-events:none;background:radial-gradient(60% 70% at 18% 0%,rgba(255,143,177,.28),transparent 70%),radial-gradient(50% 60% at 90% 10%,rgba(198,181,255,.2),transparent 70%)}
+.m-head{position:relative}
+.m-head h1{font-size:40px;font-style:italic;background:linear-gradient(120deg,#fff,var(--rose) 60%,var(--peach));-webkit-background-clip:text;background-clip:text;color:transparent}
+.m-search{background:rgba(255,232,243,.07);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);height:52px;border-radius:18px;transition:border-color .2s,box-shadow .2s}
+.m-search:focus-within{border-color:rgba(255,143,177,.7);box-shadow:0 0 0 4px rgba(255,143,177,.14)}
+.m-chip{background:rgba(255,232,243,.06);transition:background .2s,border-color .2s}
+.m-chip:active,.m-chip:hover{background:linear-gradient(135deg,rgba(255,143,177,.25),rgba(255,207,160,.18));border-color:rgba(255,143,177,.45)}
+.m-art{box-shadow:0 16px 30px -14px #000,inset 0 0 0 1px rgba(255,255,255,.07)}
+.m-card:first-child .m-art.md{box-shadow:0 18px 34px -14px rgba(255,143,177,.45),inset 0 0 0 1px rgba(255,255,255,.1)}
+.m-card b{letter-spacing:-.005em}
+.m-row{transition:background .2s}.m-row:active{background:var(--surface)}
+.m-row.on{background:linear-gradient(90deg,rgba(255,143,177,.14),transparent)}
+.m-hero{padding:16px;border-radius:24px;background:linear-gradient(135deg,rgba(255,143,177,.16),rgba(198,181,255,.1) 60%,transparent);border:1px solid var(--line)}
+.m-hero h2{font-size:26px}
+.m-play{box-shadow:0 14px 28px -14px var(--rose)}
+.mini{background:linear-gradient(135deg,rgba(52,28,62,.9),rgba(28,18,40,.94));border-color:rgba(255,190,215,.22);box-shadow:0 20px 44px -16px #000,0 0 0 1px rgba(255,143,177,.06)}
+.mini-bar{height:2px}.mini-art .m-art{box-shadow:0 6px 14px -6px #000}
+.fp-bg{filter:blur(60px) saturate(1.5) brightness(.5)}
+.fp::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(12,8,17,.1),rgba(12,8,17,.7))}
+.fp>*{z-index:1}
+.fp-cover{border-radius:30px;box-shadow:0 40px 70px -24px #000,0 0 80px -30px var(--rose),inset 0 0 0 1px rgba(255,255,255,.1)}
+.fp-info h2{font-size:26px;font-style:italic}
+.fp-seek{height:22px}
+.fp-btn.big{box-shadow:0 18px 36px -12px var(--rose)}
+.fp-pill{height:36px;padding:0 20px;border-radius:99px;font-weight:700;font-size:13px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);color:rgba(255,255,255,.85);backdrop-filter:blur(10px)}
+.fp-pill.on{background:linear-gradient(135deg,var(--rose),var(--peach));color:#2a0f1b;border-color:transparent}
+.fp-main.with-lyrics{justify-content:flex-start;gap:12px}
+.fp-main.with-lyrics .fp-info{text-align:left}.fp-main.with-lyrics .fp-info h2{font-size:20px}.fp-main.with-lyrics .fp-info p{font-size:13px}
+.fp-lyrics{flex:1;min-height:0;width:100%;overflow-y:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 85%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 85%,transparent);overscroll-behavior:contain}
+.fp-lyrics::-webkit-scrollbar{display:none}
+.fp-line{display:block;width:100%;text-align:left;padding:7px 2px;font:600 24px/1.3 var(--display);color:rgba(255,255,255,.38);transition:color .35s,transform .35s;transform-origin:left center}
+.fp-line.past{color:rgba(255,255,255,.52)}
+.fp-line.now{color:#fff;transform:scale(1.03);text-shadow:0 0 28px rgba(255,143,177,.55)}
+.fp-line.plain{font-size:19px;color:rgba(255,255,255,.82);padding:4px 2px}
+.fp-lyr-pad{height:34%}.fp-lyr-note{padding:24px 4px;text-align:center;color:rgba(255,255,255,.65);font-size:14px}
+@media (prefers-reduced-motion:reduce){.fp-line,.fp-cover{transition:none}}

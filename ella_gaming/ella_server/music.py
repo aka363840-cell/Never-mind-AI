@@ -202,3 +202,62 @@ async def _safe(coro):
         return await coro
     except Exception:  # noqa: BLE001
         return []
+
+
+# ------------------------------------------------------------------ lyrics (LRCLIB: free, no key; synced lines when it has them)
+import re
+
+_LRC = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+_lyr: dict[str, tuple[float, dict]] = {}
+
+
+def _parse_lrc(text: str) -> list[dict]:
+    out = []
+    for ln in (text or "").splitlines():
+        stamps = _LRC.findall(ln)
+        body = _LRC.sub("", ln).strip()
+        for m, sec in stamps:
+            out.append({"t": round(int(m) * 60 + float(sec), 2), "x": body[:200]})
+    out.sort(key=lambda r: r["t"])
+    return out
+
+
+async def lyrics_for(title: str, artist: str, duration: int = 0) -> dict:
+    """{'synced': bool, 'lines': [{'t': seconds, 'x': text}]}; plain lyrics come with t = -1. Never raises: empty lines = none found."""
+    title = re.sub(r"\s*[\(\[].*?[\)\]]", "", title or "").strip()[:100]
+    artist = (artist or "").split(",")[0].strip()[:80]
+    key = f"{title}|{artist}|{duration}".lower()
+    hit = _lyr.get(key)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+    res = {"synced": False, "lines": []}
+    hdr = {"Accept": "application/json", "User-Agent": "EllaGaming/1.0 (Telegram Mini App)"}
+    cands: list = []
+    try:
+        for url in (f"https://lrclib.net/api/get?{urlencode({'track_name': title, 'artist_name': artist, **({'duration': duration} if duration else {})})}",
+                    f"https://lrclib.net/api/search?{urlencode({'track_name': title, 'artist_name': artist})}",
+                    f"https://lrclib.net/api/search?{urlencode({'q': (title + ' ' + artist).strip()})}"):
+            status, _h, body = await asyncio.to_thread(http_get, url, hdr, 10, 1024 * 1024)
+            if status != 200:
+                continue
+            d = json.loads(body.decode("utf-8", "replace"))
+            cands = [d] if isinstance(d, dict) else [x for x in d if isinstance(x, dict)]
+            if any(c.get("syncedLyrics") or c.get("plainLyrics") for c in cands):
+                break
+    except Exception as e:  # noqa: BLE001
+        log.warning("lyrics lookup failed: %s", e)
+    cands.sort(key=lambda c: (not c.get("syncedLyrics"), abs((c.get("duration") or 0) - duration) if duration else 0))
+    for c in cands:
+        if c.get("syncedLyrics"):
+            lines = _parse_lrc(c["syncedLyrics"])
+            if lines:
+                res = {"synced": True, "lines": lines}
+                break
+        if c.get("plainLyrics"):
+            res = {"synced": False, "lines": [{"t": -1, "x": x.strip()[:200]} for x in c["plainLyrics"].splitlines()][:300]}
+            break
+    if res["lines"] or True:
+        if len(_lyr) > 300:
+            _lyr.clear()
+        _lyr[key] = (time.time() if res["lines"] else time.time() - 82800, res)   # misses are retried after an hour
+    return res

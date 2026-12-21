@@ -111,7 +111,7 @@ async def hub(uid: int) -> tuple[str, InlineKeyboardMarkup]:
             [B(text="🤔 Would you rather", callback_data="ar:wy")],
             [B(text="👑 UNO · Ludo · Chess", callback_data="ar:pg"), B(text="🍆 Dick game", callback_data="ar:dk")],
             [B(text="🎟 Solo & daily fun ➡️", callback_data="ar:solo")],
-            [B(text="🎮 Ella Gaming (free games app)", callback_data="ella:app")],
+            [B(text="🎮 Ella Gaming (games + music app)", callback_data="ella:app")],
             back()]
     return text, kb(rows)
 
