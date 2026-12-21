@@ -102,7 +102,7 @@ def _caption(user) -> dict:
 
 
 def parse(data) -> list[dict]:
-    """Up to 10 songs (all of them, like the other bot) out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
+    """Up to 30 songs (the API's maximum; all of them) out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
     res = (((data or {}).get("data") or {}).get("results")) or []
     out = []
     for r in res:
@@ -125,7 +125,7 @@ def parse(data) -> list[dict]:
             dur = 0
         sg = {"title": html.unescape(str(r.get("name") or "Unknown"))[:100], "artist": html.unescape(artists or "Unknown")[:100], "duration": dur, "url": link}
         out.append(sg)
-        if len(out) >= 10:
+        if len(out) >= 30:
             break
     return out
 
@@ -135,7 +135,7 @@ async def search(query: str) -> list[dict]:
         return []
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
-            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 10}, headers={"User-Agent": "Mozilla/5.0"}) as r:
+            async with sess.get(f"{SAAVN_API}/search/songs", params={"query": query, "limit": 30}, headers={"User-Agent": "Mozilla/5.0"}) as r:
                 if r.status != 200:
                     log.info("saavn search HTTP %s", r.status)
                     return []
@@ -146,6 +146,8 @@ async def search(query: str) -> list[dict]:
 
 
 def build_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup]:
+    while len(songs) > 1 and sum(len(f"{n}. {x['title']} - {x['artist']} (0:00)\n") for n, x in enumerate(songs, 1)) > 3900:
+        songs = songs[:-1]                       # a Telegram message holds 4096 characters
     key = uuid.uuid4().hex[:8]
     now = time.time()
     registry[key] = {"songs": songs, "ts": now}
