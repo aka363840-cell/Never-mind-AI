@@ -107,7 +107,7 @@ function section(title, body, more) {
 }
 
 // ------------------------------------------------------------------ navigation
-const TABS = [["games", "Home"], ["premium", "Premium"], ["listen", "Listen"], ["leaderboard", "Leaderboard"], ["profile", "Profile"]];
+const TABS = [["games", "Home"], ["premium", "Premium"], ["listen", "Listen"], ["profile", "Profile"]];
 function buildNav() {
   nav.querySelectorAll(".nav-btn").forEach((b) => {
     const [id, label] = TABS.find((t) => t[0] === b.dataset.tab);

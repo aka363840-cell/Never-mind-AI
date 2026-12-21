@@ -107,7 +107,7 @@ def test_home_and_navigation(browser, stack):
     expect(page.locator(".search input").first).to_be_visible()
     # bottom navigation: exactly Home / Premium / Profile
     btns = page.locator("#nav .nav-btn")
-    assert btns.count() == 3 and [t.strip() for t in btns.all_inner_texts()] == ["Home", "Premium", "Profile"]
+    assert btns.evaluate_all("els => els.map(e => e.dataset.tab)") == ["games", "premium", "listen", "profile"]
     body = page.locator("body").inner_text().lower()
     assert "leaderboard" not in body and "stats" not in body
     assert page.evaluate("window.__ready && window.__expanded")
@@ -479,7 +479,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     page = new_page(browser, ella)
     page.route(re.compile(r"https://.*saavncdn\.com/.*"), lambda r: r.fulfill(status=200, body=_wav(), content_type="audio/wav"))
     page.goto(ella.url)
-    expect(page.locator(".nav-btn")).to_have_count(5)
+    expect(page.locator(".nav-btn")).to_have_count(4)
     tab(page, "listen")
     expect(page.locator(".m-head h1")).to_have_text("Listen")
     expect(page.locator(".m-rail .m-card").first).to_be_visible(timeout=8000)
