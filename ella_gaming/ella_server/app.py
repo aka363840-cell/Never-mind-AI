@@ -396,7 +396,6 @@ async def api_not_found(request: Request):
 # ----------------------------------------------------------------------------------------------- middleware
 def csp(st: Settings) -> str:
     frames = " ".join(f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts)
-    frames += " https://omnitools.app https://itch.io https://*.itch.io https://*.itch.zone"       # the "Tools" and "New Games" entries (web/js/extras.js)
     api = " ".join(st.allowed_origins) if not st.serve_frontend else ""
     imgs = " ".join([f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts] + [f"https://{h}" for h in st.image_hosts])
     return "; ".join([

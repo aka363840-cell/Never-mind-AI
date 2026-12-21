@@ -2,7 +2,6 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { extrasEntry } from "./extras.js?v=1";
 import { playIntro } from "./intro.js?v=2";
 
 const $ = (s) => document.querySelector(s);
@@ -168,7 +167,6 @@ async function renderHome() {
     h("div", { class: "greet" }, h("small", {}, greeting() + ","), h("h1", {}, h("span", {}, name))),
     h("p", { class: "tagline" }, "Free games to play."),
     premiumEntry(PCTX),
-    extrasEntry(PCTX),
     searchBox("", null, (q) => goGames({ q }))];
   const body = h("div", {});
   view.replaceChildren(...head, body);
@@ -259,7 +257,7 @@ function renderGames(top = false) {
     recentSlot.replaceChildren(...(recent ? [recent] : []));
   };
   const head = top ? [h("p", { class: "tagline" }, "Best games, picked by quality."), premiumEntry(PCTX), searchBox(g.q, onQuery, onQuery)]
-    : [topbar(), lead, premiumEntry(PCTX), extrasEntry(PCTX), recentSlot, sticky];
+    : [topbar(), lead, premiumEntry(PCTX), recentSlot, sticky];
   view.replaceChildren(...head, results);
   if (!top) fill();
   if (!top) {

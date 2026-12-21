@@ -1,7 +1,0 @@
-.xrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 18px}
-.xcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 14px 15px;border-radius:20px;text-align:left;color:#fff;background:rgba(255,246,236,.06);border:1px solid rgba(255,238,224,.12)}
-.xcard:active{transform:scale(.98)}
-.xemo{font-size:26px;line-height:1}
-.xcard b{font:600 17px var(--display)}
-.xcard small{color:rgba(255,255,255,.65);font-size:12px;line-height:1.3}
-.xhint{position:absolute;left:12px;right:12px;bottom:calc(var(--safe-b, 0px) + 14px);padding:10px 12px;border-radius:14px;background:rgba(10,7,15,.92);border:1px solid rgba(255,238,224,.14);color:#fff;font-size:13px;text-align:center;z-index:2}
