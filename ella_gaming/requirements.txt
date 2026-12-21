@@ -3,8 +3,6 @@ starlette>=0.37,<2
 uvicorn>=0.30
 websockets>=12      # WebSocket transport for Bedroom (uvicorn cannot serve /ws without it)
 python-dotenv>=1.0
-# YouTube song search for Listen / Bedroom (ella_server/ytaudio.py); playback is YouTube's embedded player in the phone
-ytmusicapi>=1.8
 # Runtime ad check in a headless Chromium (ELLA_SCAN_BROWSER=1, the default). After installing run:  playwright install --with-deps chromium
 # Without it the server still runs, but any game that is not provably ad-free stays hidden (see README "Ad verification").
 playwright>=1.45

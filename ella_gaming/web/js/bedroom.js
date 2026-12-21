@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf } from "./music.js?v=4";
+import { audio, hooks, art, fmt } from "./music.js?v=2";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -199,7 +199,7 @@ export async function openBedroom(ctx, opt) {
       const s = cur();
       if (!s) { if (lastSrc) { audio.pause(); audio.removeAttribute("src"); audio.load(); lastSrc = ""; lastIdx = -2; } return; }
       if (lastSrc !== s.url || lastIdx !== room.idx) {
-        lastSrc = s.url; lastIdx = room.idx; audio.src = srcOf(s); setLock(s);
+        lastSrc = s.url; lastIdx = room.idx; audio.src = s.url;
         const t = target();
         const seekTo = () => { audio.removeEventListener("loadedmetadata", seekTo); if (t > 0.5) try { audio.currentTime = target(); } catch {} };
         audio.addEventListener("loadedmetadata", seekTo);
@@ -215,16 +215,6 @@ export async function openBedroom(ctx, opt) {
       const s = cur(), d = (s && s.duration) || audio.duration || 0, t = room ? Math.min(d || 1e9, Math.max(0, target())) : 0;
       if (!drag) { seek.value = d ? String(Math.round((t / d) * 1000)) : "0"; t0.textContent = fmt(t); }
     };
-    // lock-screen / notification controls (the room keeps playing with the screen off)
-    function setLock(s) {
-      if (!("mediaSession" in navigator) || !s) return;
-      try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist, album: "Bedroom", artwork: s.image ? [{ src: s.image, sizes: "512x512" }] : [] });
-        navigator.mediaSession.setActionHandler("play", () => send({ t: "play" })); navigator.mediaSession.setActionHandler("pause", () => send({ t: "pause" }));
-        navigator.mediaSession.setActionHandler("nexttrack", () => send({ t: "next" })); navigator.mediaSession.setActionHandler("previoustrack", () => send({ t: "prev" }));
-        navigator.mediaSession.setActionHandler("seekto", (d) => { if (d.seekTime != null) send({ t: "seek", pos: d.seekTime }); });
-      } catch {}
-    }
     const onEnded = () => { if (room) send({ t: "ended", i: room.idx }); };
     const onErr = () => { if (cur()) ctx.toast("That song won't play. Skip it?"); };
     audio.addEventListener("ended", onEnded); audio.addEventListener("error", onErr); audio.addEventListener("timeupdate", tick);

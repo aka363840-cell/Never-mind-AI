@@ -21,7 +21,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, music, premium, ytaudio
+from . import auth, bedroom, categories, music, premium
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -253,16 +253,6 @@ async def music_home(request: Request):
         raise ApiError(503, "music_unavailable", str(e))
 
 
-def mix_songs(jio: list, yt: list) -> list:
-    """Interleave the two sources (best of each first); a YouTube copy of a song JioSaavn already has is dropped."""
-    seen = {(x["title"].lower(), x["artist"].lower().split(",")[0]) for x in jio}
-    yt = [y for y in yt if (y["title"].lower(), y["artist"].lower().split(",")[0]) not in seen]
-    out = []
-    for i in range(max(len(jio), len(yt))):
-        out += jio[i:i + 1] + yt[i:i + 1]
-    return out
-
-
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -273,13 +263,6 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            if page == 1:                                    # JioSaavn and YouTube side by side: nothing is missed
-                jio, yt = await asyncio.gather(music.songs_for(q, 20, page), ytaudio.search(q, 10), return_exceptions=True)
-                if isinstance(jio, BaseException):
-                    if not yt or isinstance(yt, BaseException):
-                        raise jio
-                    jio = []
-                return JSONResponse({"songs": mix_songs(jio, [] if isinstance(yt, BaseException) else yt)})
             return JSONResponse({"songs": await music.songs_for(q, 20, page)})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
@@ -473,13 +456,13 @@ def csp(st: Settings) -> str:
     ws = (f"wss://{host}" + (f" ws://{host}" if st.dev else "")) if host else ""     # Bedroom WebSocket (older Safari does not map 'self' to ws)
     return "; ".join([
         "default-src 'none'",
-        "script-src 'self' https://telegram.org https://www.youtube.com",
+        "script-src 'self' https://telegram.org",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
-        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://i.ytimg.com https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com {imgs}",
+        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com {imgs}",
         "media-src https://*.saavncdn.com https://*.jiosaavn.com",
         f"connect-src 'self' {ws} {api}".strip(),
-        f"frame-src {frames} https://www.youtube.com https://www.youtube-nocookie.com",
+        f"frame-src {frames}",
         "manifest-src 'self'",
         "base-uri 'none'", "form-action 'none'", "object-src 'none'",
         "frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org https://*.telegram.org",

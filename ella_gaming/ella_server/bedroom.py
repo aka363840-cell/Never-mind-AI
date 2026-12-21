@@ -155,14 +155,8 @@ class Room:
 def clean_song(s, by: str) -> dict | None:
     if not isinstance(s, dict):
         return None
-    yt = str(s.get("yt") or "")
-    if yt:                                                    # YouTube song: the audio comes from OUR server (see ytaudio.py), never a client-given url
-        from . import ytaudio
-        if not ytaudio.VID.match(yt):
-            return None
-        s = {**s, "url": "yt:" + yt, "hq": "yt:" + yt, "id": "yt:" + yt}
     url = str(s.get("url") or "")
-    if not (url.startswith("https://") or yt) or len(url) > 600:
+    if not url.startswith("https://") or len(url) > 600:
         return None
     img, hq = str(s.get("image") or ""), str(s.get("hq") or url)
     try:
@@ -172,7 +166,7 @@ def clean_song(s, by: str) -> dict | None:
     return {"id": str(s.get("id") or url)[:60], "title": str(s.get("title") or "Unknown")[:100], "artist": str(s.get("artist") or "")[:100],
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
-            "url": url, "hq": hq if (hq.startswith("https://") or yt) and len(hq) <= 600 else url, "by": by[:24], **({"yt": yt} if yt else {})}
+            "url": url, "hq": hq if hq.startswith("https://") and len(hq) <= 600 else url, "by": by[:24]}
 
 
 def purge() -> None:
