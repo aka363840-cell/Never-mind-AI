@@ -114,14 +114,14 @@ async def fetch(path: str, **params) -> dict:
         return hit[1]
     url = f"{API}{path}?{urlencode(params)}" if params else f"{API}{path}"
     try:
-        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json"}, 12, 4 * 1024 * 1024)
+        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}, 12, 4 * 1024 * 1024)
         if status != 200:
             raise RuntimeError(f"HTTP {status}")
         data = json.loads(body.decode("utf-8", "replace"))
     except Exception as e:  # noqa: BLE001
         if hit:
             return hit[1]                                        # stale is better than nothing
-        raise RuntimeError(f"music source unavailable ({e})") from None
+        raise RuntimeError(f"music source unavailable: {str(e)[:100]}") from None
     if len(_cache) > 400:
         for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
             _cache.pop(k, None)
@@ -162,11 +162,15 @@ async def collection_songs(kind: str, cid: str) -> dict:
 
 
 async def home() -> dict:
+    last: list[str] = []
+
     async def rail(cid):
         _id, title, emoji, q = CAT[cid]
         try:
             return {"id": cid, "title": title, "emoji": emoji, "songs": (await songs_for(q, 14))}
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            last.append(str(e)[:120])
+            log.warning("music rail %s failed: %s", cid, e)
             return {"id": cid, "title": title, "emoji": emoji, "songs": []}
     rails, playlists, albums = await asyncio.gather(
         asyncio.gather(*[rail(c) for c in HOME_RAILS]),
@@ -174,7 +178,7 @@ async def home() -> dict:
         _safe(collections_for("new hindi albums", "album", 12)))
     rails = [r for r in rails if r["songs"]]
     if not rails:
-        raise RuntimeError("music source unavailable")
+        raise RuntimeError(last[0] if last else "music source returned no songs")
     return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}
 
 
