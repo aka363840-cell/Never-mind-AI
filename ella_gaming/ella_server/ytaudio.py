@@ -46,7 +46,9 @@ def _search_sync(q: str, limit: int) -> list[dict]:
 async def search(q: str, limit: int = 10) -> list[dict]:
     """YouTube songs for a query; [] when YouTube Music is unreachable (never breaks the JioSaavn results)."""
     try:
-        return await asyncio.wait_for(asyncio.to_thread(_search_sync, q, limit), 8)
-    except Exception as e:  # noqa: BLE001
-        log.warning("youtube search failed: %s", str(e)[:100])
+        out = await asyncio.wait_for(asyncio.to_thread(_search_sync, q, limit), 8)
+        log.warning("youtube search %r -> %d songs", q[:40], len(out))          # warning level on purpose: visible in the Railway logs
+        return out
+    except BaseException as e:  # noqa: BLE001
+        log.warning("youtube search failed: %s: %s", type(e).__name__, str(e)[:160])
         return []
