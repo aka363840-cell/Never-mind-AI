@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf } from "./music.js?v=4";
+import { audio, hooks, art, fmt, srcOf, ytTag } from "./music.js?v=5";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -152,7 +152,7 @@ export async function openBedroom(ctx, opt) {
       if (!room.queue.length) { panel.replaceChildren(h("div", { class: "state" }, h("h3", {}, "Queue is empty"), h("p", {}, "Tap “Add songs” and pick the first one."))); return; }
       panel.replaceChildren(h("div", { class: "m-list" }, room.queue.map((s, i) => h("div", { class: "m-row" + (i === room.idx ? " on" : "") },
         h("button", { class: "m-row-main", onclick: () => send({ t: "jump", i }) }, art(s.image, "sm"),
-          h("span", { class: "m-meta" }, h("b", {}, (i === room.idx ? "▶ " : "") + s.title), h("small", {}, s.artist + (s.by ? " · by " + s.by : ""))), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+          h("span", { class: "m-meta" }, h("b", {}, (i === room.idx ? "▶ " : "") + s.title), h("small", {}, ytTag(s), s.artist + (s.by ? " · by " + s.by : ""))), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
         h("button", { class: "m-plus", "aria-label": "Remove", onclick: () => send({ t: "remove", i }) }, "✕")))));
     }
     let addBox = null;
@@ -170,7 +170,7 @@ export async function openBedroom(ctx, opt) {
             const songs = d.songs || [];
             res.replaceChildren(...(songs.length ? songs.map((s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: () => { send({ t: "add", song: s }); ctx.toast("Added to the room"); } }, art(s.image, "sm"),
-                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, ytTag(s), s.artist)), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: () => { send({ t: "add", song: s, now: true }); ctx.toast("Playing now"); } }, "▶"))) :
               [h("div", { class: "state" }, h("p", {}, "No results"))]));
           } catch (e) { if (my === seq) res.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
