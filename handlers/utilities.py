@@ -387,7 +387,7 @@ async def livetest_cmd(m: Message):
     wait = await m.reply("🔎 Testing the live sources…")
     rows = await webtools.probe_live()
     try:
-        rows += await webtools.probe_extra()                     # Apify tokens, cobalt, /getsong
+        rows += await webtools.probe_extra()                     # Apify tokens, /getsong
     except Exception as e:  # noqa: BLE001
         rows.append(("extra checks", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     chunks, cur = [], ""

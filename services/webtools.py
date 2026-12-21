@@ -1079,17 +1079,6 @@ async def probe_extra() -> list[tuple[str, str]]:
             out.append((f"apify token {n}", f"✅ ${used:.2f} of ${cap:.2f} used this month" if isinstance(used, (int, float)) and isinstance(cap, (int, float)) else "✅ token works"))
         except Exception as e:  # noqa: BLE001
             out.append((f"apify token {n}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
-    # ---- cobalt
-    base = os.environ.get("COBALT_API_URL", "").strip()
-    if not base:
-        out.append(("cobalt (/dl)", "➖ COBALT_API_URL not set"))
-    else:
-        try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as s:
-                async with s.get(base) as r:
-                    out.append(("cobalt (/dl)", "✅ answers" if r.status < 500 else f"❌ HTTP {r.status}"))
-        except Exception as e:  # noqa: BLE001
-            out.append(("cobalt (/dl)", f"❌ {type(e).__name__}: {str(e)[:50]}"))
     # ---- /getsong (JioSaavn)
     try:
         from services import getsong as G

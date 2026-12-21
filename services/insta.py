@@ -4,8 +4,7 @@ Several engines are tried in turn until one works (no site offers a free key-les
   1. yt-dlp            - handles most sites. Env: YTDLP_COOKIES (Netscape cookies text) and YTDLP_PROXY (e.g. a residential proxy) make Instagram / YouTube
                          far more reliable from a datacenter IP; curl_cffi (installed) lets it impersonate a browser; YouTube is retried with other player clients
   2. Instagram embed   - the public embed page of a post
-  3. cobalt            - only when COBALT_API_URL (and optionally COBALT_API_KEY) are set: your own / an allowed cobalt instance
-  4. page meta tags    - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
+  3. page meta tags    - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
 Best effort: the post must be public."""
 from __future__ import annotations
 
@@ -412,32 +411,7 @@ async def _apify(url: str, folder: str) -> list[Media]:
     raise InstaError(last)
 
 
-# ------------------------------------------------------------------------------------------------ engine 3: cobalt (optional)
-async def _cobalt(url: str, folder: str) -> list[Media]:
-    base = os.environ.get("COBALT_API_URL", "").strip()
-    if not base:
-        raise InstaError("cobalt not configured")
-    headers = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "EllaBot/1.0"}
-    key = os.environ.get("COBALT_API_KEY", "").strip()
-    if key:
-        headers["Authorization"] = f"Api-Key {key}"
-    async with _session() as s:
-        async with s.post(base, json={"url": url, "videoQuality": "720"}, headers=headers) as r:
-            try:
-                data = await r.json(content_type=None)
-            except Exception:
-                raise InstaError(f"cobalt HTTP {r.status}")
-        st = data.get("status")
-        if st in ("tunnel", "redirect") and data.get("url"):
-            return [await _save(s, data["url"], folder, "c1")]
-        if st == "picker":
-            items = [i for i in data.get("picker", []) if i.get("url")][:5]
-            if items:
-                return [await _save(s, i["url"], folder, f"c{n}") for n, i in enumerate(items, 1)]
-        raise InstaError("cobalt: " + str((data.get("error") or {}).get("code") or st or "no result")[:80])
-
-
-# ------------------------------------------------------------------------------------------------ engine 4: page meta tags
+# ------------------------------------------------------------------------------------------------ engine 3: page meta tags
 def _meta(page: str, *props: str) -> str | None:
     for p in props:
         for pat in (rf'<meta[^>]+(?:property|name)=["\']{re.escape(p)}["\'][^>]+content=["\']([^"\']+)', rf'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\']{re.escape(p)}["\']'):
@@ -518,8 +492,6 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
         engines.append(("embed", lambda: _insta_embed(url, folder)))
-    if os.environ.get("COBALT_API_URL"):
-        engines.append(("cobalt", lambda: _cobalt(url, folder)))
     engines.append(("page", lambda: _og(url, folder, site)))
     errors, t0, muted = [], time.monotonic(), None
     for name, run in engines:
