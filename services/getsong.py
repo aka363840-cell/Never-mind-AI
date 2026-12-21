@@ -90,7 +90,7 @@ def _caption(user) -> dict:
 
 
 def parse(data) -> list[dict]:
-    """Up to 8 songs (identical title/artist/length shown once) out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
+    """Up to 10 songs (all of them, like the other bot) out of a /search/songs answer (old `primaryArtists` / `link` shape and the newer `artists` / `url` one)."""
     res = (((data or {}).get("data") or {}).get("results")) or []
     out = []
     for r in res:
@@ -112,10 +112,8 @@ def parse(data) -> list[dict]:
         except (TypeError, ValueError):
             dur = 0
         sg = {"title": html.unescape(str(r.get("name") or "Unknown"))[:100], "artist": html.unescape(artists or "Unknown")[:100], "duration": dur, "url": link}
-        if any((o["title"], o["artist"], o["duration"]) == (sg["title"], sg["artist"], sg["duration"]) for o in out):
-            continue
         out.append(sg)
-        if len(out) >= 8:
+        if len(out) >= 10:
             break
     return out
 
@@ -146,7 +144,7 @@ def build_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup
         d = f" ({sg['duration'] // 60}:{sg['duration'] % 60:02d})" if sg["duration"] else ""
         lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}")
     btns = [InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(1, len(songs) + 1)]
-    kb = InlineKeyboardMarkup(inline_keyboard=[btns[i:i + 4] for i in range(0, len(btns), 4)])
+    kb = InlineKeyboardMarkup(inline_keyboard=[btns[i:i + 5] for i in range(0, len(btns), 5)])
     return "\n".join(lines), kb
 
 
