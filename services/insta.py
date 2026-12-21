@@ -1,6 +1,8 @@
 """Download a public post / reel / video from Instagram, YouTube, Facebook, Pinterest, TikTok or X.
 
 Several engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
+  0. relay             - Instagram / YouTube only, when RELAY_SESSION is set: the downloader bots @IGdownlaoderinstabot / @allsaverbot asked through a user session
+                         (services/botrelay.py); only the video is taken, never their caption or username. Any failure falls through to the engines below
   1. yt-dlp            - handles most sites. Env: YTDLP_COOKIES (Netscape cookies text) and YTDLP_PROXY (e.g. a residential proxy) make Instagram / YouTube
                          far more reliable from a datacenter IP; curl_cffi (installed) lets it impersonate a browser; YouTube is retried with other player clients
   2. Instagram embed   - the public embed page of a post
@@ -485,9 +487,27 @@ async def resolve_share(url: str) -> str:
     return url
 
 
+async def _relay(url: str, site: str, folder: str) -> list[Media]:
+    """Primary source: the two downloader bots, asked through a logged-in user session (services/botrelay.py)."""
+    from services import botrelay
+    try:
+        return [Media(p, k) for p, k in await botrelay.fetch(url, site, folder, MAX_MINUTES * 60)]
+    except botrelay.RelayError as e:
+        if str(e) == "too long":
+            raise TooLong(f"the video is longer than the {MAX_MINUTES} min limit")
+        raise InstaError(str(e))
+
+
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     url = await resolve_share(url)
-    engines: list[tuple[str, object]] = [("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
+    engines: list[tuple[str, object]] = []
+    try:
+        from services import botrelay
+        if site in ("instagram", "youtube") and botrelay.configured() and botrelay.bots_for(site):
+            engines.append(("relay", lambda: _relay(url, site, folder)))
+    except Exception:
+        pass
+    engines.append(("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder)))
     if _apify_tokens():
         engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
@@ -499,7 +519,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         if left < 5:
             break
         try:
-            out = await asyncio.wait_for(run(), min(left, 110 if name in ("yt-dlp", "apify") else 30))
+            out = await asyncio.wait_for(run(), min(left, 110 if name in ("yt-dlp", "apify") else 90 if name == "relay" else 30))
             if out:
                 for m in out:
                     if m.kind == "video":

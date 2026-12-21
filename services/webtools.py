@@ -1079,6 +1079,15 @@ async def probe_extra() -> list[tuple[str, str]]:
             out.append((f"apify token {n}", f"✅ ${used:.2f} of ${cap:.2f} used this month" if isinstance(used, (int, float)) and isinstance(cap, (int, float)) else "✅ token works"))
         except Exception as e:  # noqa: BLE001
             out.append((f"apify token {n}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    # ---- /dl relay (downloader bots through a user session)
+    try:
+        from services import botrelay as R
+        if not R.configured():
+            out.append(("dl relay (bots)", "➖ RELAY_SESSION / TELEGRAM_API_ID / TELEGRAM_API_HASH not set"))
+        else:
+            out.append(("dl relay (bots)", f"✅ session of {await asyncio.wait_for(R.whoami(), 20)} is logged in"))
+    except Exception as e:  # noqa: BLE001
+        out.append(("dl relay (bots)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     # ---- /getsong (JioSaavn)
     try:
         from services import getsong as G
