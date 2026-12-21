@@ -180,3 +180,34 @@ def test_youtube_songs_mix_and_bedroom(ella, monkeypatch):
     async def boom(q, n=10): return ytfail
     monkeypatch.setattr(ytaudio, "search", boom)
     assert [x["id"] for x in call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)[1]["songs"]] == ["j1"]    # YouTube down: Jio still answers
+
+
+def test_youtube_audio_file_endpoint(ella, monkeypatch, tmp_path):
+    import urllib.request, urllib.error
+    from ella_server import ytaudio
+    f = tmp_path / "abcdefghijk.mp3"
+    f.write_bytes(b"ID3" + bytes(range(256)) * 200)
+
+    async def ok(vid):
+        return f
+
+    async def bad(vid):
+        raise RuntimeError("no source")
+    ta = login(ella, ADA)
+
+    def get(vid, tok, rng=None):
+        rq = urllib.request.Request(f"{ella.url}/api/yt/audio/{vid}?t={tok}", headers={"Range": rng} if rng else {})
+        try:
+            with urllib.request.urlopen(rq, timeout=10) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, b"", e.headers
+    monkeypatch.setattr(ytaudio, "audio_file", ok)
+    st, data, hd = get("abcdefghijk", ta)
+    assert st == 200 and len(data) == f.stat().st_size and hd["content-type"] == "audio/mpeg"
+    st, data, hd = get("abcdefghijk", ta, "bytes=10-19")
+    assert st == 206 and data == f.read_bytes()[10:20]          # seeking works
+    assert get("abcdefghijk", "nope")[0] == 401
+    monkeypatch.setattr(ytaudio, "audio_file", bad)
+    assert get("abcdefghijk", ta)[0] == 502                      # app then falls back to the embedded player
+    assert not ytaudio.VID.match("../etc/passwd")
