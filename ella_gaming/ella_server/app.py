@@ -17,11 +17,11 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, music, premium
+from . import auth, bedroom, categories, extra, music, premium
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -253,6 +253,31 @@ async def music_home(request: Request):
         raise ApiError(503, "music_unavailable", str(e))
 
 
+def mix_songs(jio: list, ex: list) -> list:
+    """Interleave JioSaavn (best quality, first) with the extra catalogue; an extra copy of a song JioSaavn already has is dropped."""
+    seen = {(x["title"].lower(), x["artist"].lower().split(",")[0]) for x in jio}
+    ex = [y for y in ex if (y["title"].lower(), y["artist"].lower().split(",")[0]) not in seen]
+    out = []
+    for i in range(max(len(jio), len(ex))):
+        out += jio[i:i + 1] + ex[i:i + 1]
+    return out
+
+
+async def extra_audio(request: Request):
+    """A song of the extra catalogue as a plain audio file (<audio> cannot send headers, so the token is a query parameter)."""
+    limit_ip(request, 240, "xaudio")
+    try:
+        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
+    except auth.AuthError:
+        raise ApiError(401, "unauthorized", "Invalid token")
+    try:
+        path = await extra.audio_file(request.path_params["vid"])
+    except RuntimeError:
+        raise ApiError(502, "unavailable", "This song is not available right now")
+    mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".oga": "audio/ogg"}.get(path.suffix, "audio/mpeg")
+    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
+
+
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -263,6 +288,13 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
+            if page == 1 and extra.enabled():                # JioSaavn + the extra catalogue side by side; if one fails the other still answers
+                jio, ex = await asyncio.gather(music.songs_for(q, 20, page), extra.search(q, 8), return_exceptions=True)
+                if isinstance(jio, BaseException):
+                    if not ex or isinstance(ex, BaseException):
+                        raise jio
+                    jio = []
+                return JSONResponse({"songs": mix_songs(jio, [] if isinstance(ex, BaseException) else ex)})
             return JSONResponse({"songs": await music.songs_for(q, 20, page)})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
@@ -459,8 +491,8 @@ def csp(st: Settings) -> str:
         "script-src 'self' https://telegram.org",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
-        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com {imgs}",
-        "media-src https://*.saavncdn.com https://*.jiosaavn.com",
+        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://*.ytimg.com {imgs}",
+        "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com",
         f"connect-src 'self' {ws} {api}".strip(),
         f"frame-src {frames}",
         "manifest-src 'self'",
@@ -555,6 +587,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions", session_start, methods=["POST"]),
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
+        Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),

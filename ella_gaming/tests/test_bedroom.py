@@ -159,3 +159,40 @@ def test_own_room_limit(ella):
     for _ in range(2):
         assert call(ella, "POST", "/api/bedroom/rooms", {}, ta)[0] == 200
     assert call(ella, "POST", "/api/bedroom/rooms", {}, ta)[0] == 409
+
+
+def test_extra_catalogue(ella, monkeypatch, tmp_path):
+    import urllib.request, urllib.error
+    from ella_server import app as appmod, bedroom, extra
+    s = extra._to_song({"id": "vXXE9ZhXTuI", "title": "Tere Naina (Official Video) | Shah Rukh Khan", "channel": "Sony", "duration": 284,
+                        "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg"})
+    assert s["x"] == "vXXE9ZhXTuI" and s["url"] == "x:vXXE9ZhXTuI" and s["title"] == "Tere Naina" and s["artist"] == "Sony"
+    assert extra._to_song({"id": "../bad"}) is None and not extra.enabled()
+    jio = [{"title": "A", "artist": "Z"}, {"title": "B", "artist": "Z"}]
+    assert [x["title"] for x in appmod.mix_songs(jio, [{"title": "A", "artist": "Z"}, {"title": "C", "artist": "Y"}])] == ["A", "C", "B"]
+    # bedroom accepts the song, but the audio address is always ours
+    ok = bedroom.clean_song({"x": "vXXE9ZhXTuI", "title": "T", "url": "https://evil.example/a.mp3"}, "ada")
+    assert ok["url"] == "x:vXXE9ZhXTuI" and ok["x"] == "vXXE9ZhXTuI"
+    assert bedroom.clean_song({"x": "bad id", "url": "https://a/b"}, "ada") is None
+    # audio endpoint
+    f = tmp_path / "vXXE9ZhXTuI.mp3"
+    f.write_bytes(b"ID3" + bytes(range(256)) * 200)
+    ta = login(ella, ADA)
+
+    def get(tok, rng=None):
+        rq = urllib.request.Request(f"{ella.url}/api/x/audio/vXXE9ZhXTuI?t={tok}", headers={"Range": rng} if rng else {})
+        try:
+            with urllib.request.urlopen(rq, timeout=10) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, b""
+
+    async def ok_(vid):
+        return f
+
+    async def bad(vid):
+        raise RuntimeError("x")
+    monkeypatch.setattr(extra, "audio_file", ok_)
+    assert get(ta)[0] == 200 and get(ta, "bytes=5-14") == (206, f.read_bytes()[5:15]) and get("nope")[0] == 401
+    monkeypatch.setattr(extra, "audio_file", bad)
+    assert get(ta)[0] == 502
