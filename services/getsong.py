@@ -19,7 +19,7 @@ import uuid
 
 import aiohttp
 from aiogram import F, Router
-from aiogram.exceptions import TelegramRetryAfter
+from aiogram.exceptions import TelegramNetworkError, TelegramRetryAfter
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -223,7 +223,14 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
                             raise RuntimeError("file too big")
                         f.write(chunk)
         name = (re.sub(r'[\\/*?:"<>|]', "", f"{sg['artist']} - {sg['title']}").strip()[:80] or "audio") + ".m4a"
-        sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), **meta)
+        for attempt in (1, 2):                   # aiogram's default 60 s request timeout is too short for a 10 MB upload from Railway
+            try:
+                sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), request_timeout=240, **meta)
+                break
+            except TelegramNetworkError:
+                if attempt == 2:
+                    raise
+                log.info("getsong: upload timed out, retrying once")
     except _Done:
         pass
     except Exception:
