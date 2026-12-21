@@ -206,6 +206,30 @@ def _fix_audio(yt_dlp, url: str, folder: str, ea: dict | None, video: str) -> bo
     return False
 
 
+def _ig_best(yt_dlp, url: str, folder: str) -> bool:
+    """Instagram: download the real best stream (also the ones that come without metadata, see services/igbest.py). True when a Telegram-sized file
+    is in the folder; on ANY problem the folder is left clean and the normal quality ladder runs."""
+    try:
+        from services import igbest
+        if not igbest.enabled():
+            return False
+        with yt_dlp.YoutubeDL({**_opts(folder), "skip_download": True, "format": None}) as y:
+            info = y.extract_info(url, download=False) or {}
+        p = igbest.plan(info)
+        if not p:
+            return False
+        log.info("instagram best stream: %s (%s)", p[1], p[0])
+        with yt_dlp.YoutubeDL({**_opts(folder), "format": p[0]}) as y:
+            y.download([url])
+        made = _done(folder)
+        if made and all(os.path.getsize(os.path.join(folder, f)) <= MAX_BYTES for f in made):
+            return True
+    except Exception as e:
+        log.info("instagram best stream skipped: %s", str(e)[:120])
+    _wipe(folder)
+    return False
+
+
 def _ytdlp(url: str, folder: str) -> list[Media]:
     try:
         import yt_dlp
@@ -215,7 +239,8 @@ def _ytdlp(url: str, folder: str) -> list[Media]:
     if re.search(r"(?:youtube\.com|youtu\.be)", url, re.I):
         attempts += [{"youtube": {"player_client": c}} for c in YT_CLIENT_SETS]
     last, ok_ea = "", None
-    for h in HEIGHTS:                                                 # 1080p first, then lower only when the result is too big for Telegram
+    got_best = _ig_best(yt_dlp, url, folder) if re.search(r"instagram\.com|instagr\.am", url, re.I) else False
+    for h in (() if got_best else HEIGHTS):                                                 # 1080p first, then lower only when the result is too big for Telegram
         too_big = False
         for ea in attempts:
             try:
