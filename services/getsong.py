@@ -1,7 +1,7 @@
 """/getsong <song>: JioSaavn search -> numbered list with buttons -> the song as audio.
 
 Settings (Railway -> Variables, all optional):
-    SAAVN_API         base URL of the JioSaavn API (default https://jiosaavn-api-privatecvc2.vercel.app)
+    SAAVN_API         base URL(s) of the JioSaavn API, comma separated, tried in order (default: our Cloudflare worker https://jiosaavn-api.aka363840.workers.dev/api, then the old vercel one)
     VK_DELETE_AFTER   seconds until the sent song is removed (default 60, 0 = keep)
     VK_LIST_CLOSE     seconds until the result list is removed (default 300, 0 = keep)
     SEARCH_LIMIT / SEARCH_WINDOW / SEARCH_GAP / TAP_LIMIT / TAP_WINDOW / TAP_GAP   per-user caps (defaults 5/180 s/5 s and 10/120 s/1.5 s)
@@ -41,7 +41,7 @@ def _num(name: str, default: float, low: float = 0.0) -> float:
         return default
 
 
-SAAVN_APIS = [a.strip().rstrip("/") for a in env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").split(",") if a.strip()]
+SAAVN_APIS = [a.strip().rstrip("/") for a in env_str("SAAVN_API", "https://jiosaavn-api.aka363840.workers.dev/api,https://jiosaavn-api-privatecvc2.vercel.app").split(",") if a.strip()]
 SAAVN_API = SAAVN_APIS[0] if SAAVN_APIS else ""
 DELETE_AFTER = _num("VK_DELETE_AFTER", 60)
 LIST_CLOSE_AFTER = _num("VK_LIST_CLOSE", 300)
@@ -137,7 +137,7 @@ async def search(query: str) -> list[dict]:
     for api in SAAVN_APIS:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as sess:
-                async with sess.get(f"{api}/search/songs", params={"query": query, "limit": 10}, headers={"User-Agent": "Mozilla/5.0"}) as r:
+                async with sess.get(f"{api}/search/songs", params={"query": query, "limit": 30}, headers={"User-Agent": "Mozilla/5.0"}) as r:
                     if r.status != 200:
                         log.info("saavn %s HTTP %s", api, r.status)
                         continue
