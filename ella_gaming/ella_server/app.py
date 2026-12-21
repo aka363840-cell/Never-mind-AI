@@ -17,11 +17,11 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, music, premium, ytaudio
+from . import auth, bedroom, categories, music, premium
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -253,31 +253,6 @@ async def music_home(request: Request):
         raise ApiError(503, "music_unavailable", str(e))
 
 
-def mix_songs(jio: list, yt: list) -> list:
-    """Interleave the two sources (best of each first); a YouTube copy of a song JioSaavn already has is dropped."""
-    seen = {(x["title"].lower(), x["artist"].lower().split(",")[0]) for x in jio}
-    yt = [y for y in yt if (y["title"].lower(), y["artist"].lower().split(",")[0]) not in seen]
-    out = []
-    for i in range(max(len(jio), len(yt))):
-        out += jio[i:i + 1] + yt[i:i + 1]
-    return out
-
-
-async def yt_audio(request: Request):
-    """A YouTube song as a plain audio file (the <audio> element cannot send headers, so the token is a query parameter)."""
-    limit_ip(request, 240, "ytaudio")
-    try:
-        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
-    except auth.AuthError:
-        raise ApiError(401, "unauthorized", "Invalid token")
-    try:
-        path = await ytaudio.audio_file(request.path_params["vid"])
-    except RuntimeError:
-        raise ApiError(502, "unavailable", "This song cannot be streamed from the server")
-    mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg"}.get(path.suffix, "application/octet-stream")
-    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
-
-
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -288,13 +263,6 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            if page == 1:                                    # JioSaavn and YouTube side by side: nothing is missed
-                jio, yt = await asyncio.gather(music.songs_for(q, 20, page), ytaudio.search(q, 10), return_exceptions=True)
-                if isinstance(jio, BaseException):
-                    if not yt or isinstance(yt, BaseException):
-                        raise jio
-                    jio = []
-                return JSONResponse({"songs": mix_songs(jio, [] if isinstance(yt, BaseException) else yt)})
             return JSONResponse({"songs": await music.songs_for(q, 20, page)})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
@@ -488,13 +456,13 @@ def csp(st: Settings) -> str:
     ws = (f"wss://{host}" + (f" ws://{host}" if st.dev else "")) if host else ""     # Bedroom WebSocket (older Safari does not map 'self' to ws)
     return "; ".join([
         "default-src 'none'",
-        "script-src 'self' https://telegram.org https://www.youtube.com",
+        "script-src 'self' https://telegram.org",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
-        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://i.ytimg.com https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com {imgs}",
-        "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com",
+        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com {imgs}",
+        "media-src https://*.saavncdn.com https://*.jiosaavn.com",
         f"connect-src 'self' {ws} {api}".strip(),
-        f"frame-src {frames} https://www.youtube.com https://www.youtube-nocookie.com",
+        f"frame-src {frames}",
         "manifest-src 'self'",
         "base-uri 'none'", "form-action 'none'", "object-src 'none'",
         "frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org https://*.telegram.org",
@@ -587,7 +555,6 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions", session_start, methods=["POST"]),
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
-        Route("/api/yt/audio/{vid}", yt_audio, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),

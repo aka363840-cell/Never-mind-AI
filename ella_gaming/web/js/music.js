@@ -4,11 +4,11 @@
 import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, ApiError } from "./api.js";
-import { audio } from "./engine.js?v=2";
 
+const audio = new Audio();
+audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null };
-export const srcOf = (s) => s.url;
 export { audio, art, fmt };
 const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0 };
 let CTX = null, miniEl = null, fullOpen = null;
@@ -37,7 +37,7 @@ export function playList(songs, index = 0, shuffle = false) {
 function load(autoplay) {
   const s = cur();
   if (!s) return;
-  audio.src = srcOf(s);
+  audio.src = s.url;
   if (autoplay) audio.play().catch(() => { Q.playing = false; emit(); });
   setSession(s); showMini(); emit();
 }
@@ -102,11 +102,10 @@ function art(src, cls = "") {
 }
 const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}));
 
-export const ytTag = (s) => (s && s.yt ? h("span", { class: "yt-tag" }, "▶ YouTube") : null);
 function songRow(s, list, i) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); playList(list, i); } },
-      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, ytTag(s), s.artist)),
+      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)),
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -115,7 +114,7 @@ function songRow(s, list, i) {
   return row;
 }
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, ytTag(s), s.artist));
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist));
 }
 function collCard(c, ctx) {
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
