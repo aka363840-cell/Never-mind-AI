@@ -211,6 +211,7 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
         if sent is not None:
             raise _Done()
         # upload the bytes ourselves: with a bare link Telegram made a plain "xxx_320.mp4.m4a" document (no title, no player)
+        t0 = time.time()
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as sess:
             async with sess.get(sg["url"], headers={"User-Agent": "Mozilla/5.0"}) as r:
                 if r.status != 200:
@@ -222,10 +223,13 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
                         if size > 45 * 1024 * 1024:
                             raise RuntimeError("file too big")
                         f.write(chunk)
+        t1 = time.time()
+        log.info("getsong: downloaded %.1f MB in %.1fs", os.path.getsize(path) / 1e6, t1 - t0)
         name = (re.sub(r'[\\/*?:"<>|]', "", f"{sg['artist']} - {sg['title']}").strip()[:80] or "audio") + ".m4a"
         for attempt in (1, 2):                   # aiogram's default 60 s request timeout is too short for a 10 MB upload from Railway
             try:
                 sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), request_timeout=240, **meta)
+                log.info("getsong: uploaded to Telegram in %.1fs", time.time() - t1)
                 break
             except TelegramNetworkError:
                 if attempt == 2:
