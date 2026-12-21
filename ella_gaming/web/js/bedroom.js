@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt } from "./music.js?v=2";
+import { audio, hooks, art, fmt, srcOf } from "./music.js?v=7";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -199,7 +199,7 @@ export async function openBedroom(ctx, opt) {
       const s = cur();
       if (!s) { if (lastSrc) { audio.pause(); audio.removeAttribute("src"); audio.load(); lastSrc = ""; lastIdx = -2; } return; }
       if (lastSrc !== s.url || lastIdx !== room.idx) {
-        lastSrc = s.url; lastIdx = room.idx; audio.src = s.url;
+        lastSrc = s.url; lastIdx = room.idx; audio.src = srcOf(s);
         const t = target();
         const seekTo = () => { audio.removeEventListener("loadedmetadata", seekTo); if (t > 0.5) try { audio.currentTime = target(); } catch {} };
         audio.addEventListener("loadedmetadata", seekTo);
