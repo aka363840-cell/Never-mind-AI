@@ -209,3 +209,36 @@ def test_vk_env_str_survives_a_leading_equals(monkeypatch):
     assert vkmusic.env_str("VK_DELETE_AFTER", "60") == "300"
     monkeypatch.setenv("VK_DELETE_AFTER", '"=45"')
     assert float(vkmusic.env_str("VK_DELETE_AFTER", "60")) == 45.0
+
+
+def test_getsong_repeat_request_uses_file_id(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace as NS
+    from services import getsong as g
+    calls = []
+
+    class Bot:
+        async def send_chat_action(self, **k): pass
+        async def send_audio(self, **k):
+            calls.append(k["audio"] if isinstance(k["audio"], str) else "UPLOAD")
+            return NS(chat=NS(id=1), message_id=len(calls), audio=NS(file_id="FID"))
+
+    class R:
+        status = 200
+        class content:
+            @staticmethod
+            async def iter_chunked(n):
+                yield b"x" * 10
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+    class S:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        def get(self, *a, **k): return R()
+    monkeypatch.setattr(g, "bot", Bot()); monkeypatch.setattr(g.aiohttp, "ClientSession", S)
+    monkeypatch.setattr(g, "_delete_later", lambda *a, **k: None); g._file_ids.clear()
+    sg = {"title": "T", "artist": "A", "duration": 5, "url": "http://x/song_320.mp4"}
+    asyncio.run(g.send_song(1, sg, None)); asyncio.run(g.send_song(1, sg, None))
+    assert calls == ["UPLOAD", "FID"]

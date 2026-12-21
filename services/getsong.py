@@ -49,6 +49,7 @@ TAP_LIMIT, TAP_WINDOW, TAP_GAP = int(_num("TAP_LIMIT", 10, 1)), _num("TAP_WINDOW
 DOWNLOAD_DIR = os.path.join(tempfile.gettempdir(), "getsong_downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
+_file_ids: dict[str, str] = {}               # song link -> Telegram file_id of the audio we already uploaded (a repeat request is instant)
 registry: dict[str, dict] = {}               # list key -> {"songs": [...], "ts": time}
 _hits: dict[tuple[str, int], list[float]] = {}
 _busy: set[int] = set()                      # one job per user at a time
@@ -162,6 +163,10 @@ def build_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup
     return "\n".join(lines), kb
 
 
+class _Done(Exception):
+    """Already sent from the file_id cache."""
+
+
 async def _send_audio(**kw):
     try:
         return await bot.send_audio(**kw)
@@ -180,8 +185,18 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
     except Exception:
         pass
     sent = None
+    fid = _file_ids.get(sg["url"])
+    if fid:
+        try:
+            sent = await _send_audio(chat_id=chat_id, audio=fid, **meta)
+        except Exception:
+            _file_ids.pop(sg["url"], None)
+            sent = None
     path = os.path.join(DOWNLOAD_DIR, uuid.uuid4().hex + ".m4a")
-    try:                                         # upload the bytes ourselves: with a bare link Telegram made a plain "xxx_320.mp4.m4a" document (no title, no player)
+    try:
+        if sent is not None:
+            raise _Done()
+        # upload the bytes ourselves: with a bare link Telegram made a plain "xxx_320.mp4.m4a" document (no title, no player)
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as sess:
             async with sess.get(sg["url"], headers={"User-Agent": "Mozilla/5.0"}) as r:
                 if r.status != 200:
@@ -195,6 +210,8 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
                         f.write(chunk)
         name = (re.sub(r'[\\/*?:"<>|]', "", f"{sg['artist']} - {sg['title']}").strip()[:80] or "audio") + ".m4a"
         sent = await _send_audio(chat_id=chat_id, audio=FSInputFile(path, filename=name), **meta)
+    except _Done:
+        pass
     except Exception:
         log.info("getsong: upload failed, trying the link", exc_info=True)
     finally:
@@ -204,6 +221,13 @@ async def send_song(chat_id: int, sg: dict, user) -> Message:
             pass
     if sent is None:
         sent = await _send_audio(chat_id=chat_id, audio=sg["url"], **meta)
+    try:
+        if sent.audio and sent.audio.file_id:
+            if len(_file_ids) > 300:
+                _file_ids.pop(next(iter(_file_ids)))
+            _file_ids[sg["url"]] = sent.audio.file_id
+    except Exception:
+        pass
     _delete_later(sent.chat.id, sent.message_id, DELETE_AFTER,
                   "🗑 Song removed (copyright / keeping the chat clean). Send /getsong <song name> to get it again.")
     return sent
