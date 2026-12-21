@@ -1,6 +1,7 @@
 // ONE audio facade for the whole app. It behaves like an <audio> element (src, play, pause, currentTime, duration, paused, events),
 // but a src of "yt:<videoId>" is played by YouTube's embedded player instead (in the phone, from its own IP: no server, no bot check).
 // Everything else (JioSaavn urls) goes to a real <audio> element exactly as before.
+import { getToken } from "./api.js";
 const real = new Audio();
 real.preload = "auto";
 const EV = ["play", "pause", "playing", "ended", "error", "timeupdate", "loadedmetadata", "durationchange"];
@@ -11,30 +12,46 @@ class Facade extends EventTarget {
     this.mode = "real";                 // "real" | "yt"
     this.vid = "";
     this.P = null; this.apiP = null; this.state = -1; this.tickT = null; this.metaSent = false; this.wantPlay = false;
-    for (const e of EV) real.addEventListener(e, () => { if (this.mode === "real") this.dispatchEvent(new Event(e)); });
+    this.ytId = "";                     // set while a YouTube song is being played as a real audio file from our server
+    for (const e of EV) real.addEventListener(e, () => {
+      if (this.mode !== "real") return;
+      if (e === "error" && this.ytId) { this._fallback(); return; }   // server could not fetch it: use YouTube's own player instead
+      this.dispatchEvent(new Event(e));
+    });
   }
   set preload(v) { real.preload = v; }
   get preload() { return real.preload; }
-  get src() { return this.mode === "yt" ? "yt:" + this.vid : real.src; }
+  get src() { return this.ytId ? "yt:" + this.ytId : this.mode === "yt" ? "yt:" + this.vid : real.src; }
   set src(v) {
+    this._stopYt(); this.ytId = ""; this.wantPlay = false;
     if (typeof v === "string" && v.startsWith("yt:")) {
-      real.pause(); real.removeAttribute("src"); real.load();
-      this.mode = "yt"; this.vid = v.slice(3); this.metaSent = false; this.wantPlay = false; this.state = -1;
-      this._player().then((P) => { if (this.mode === "yt") P.cueVideoById(this.vid); });
+      // 1st choice: a real audio file from our server (keeps playing with the screen off / app minimised)
+      this.mode = "real"; this.vid = v.slice(3); this.ytId = this.vid;
+      real.src = "/api/yt/audio/" + this.vid + "?t=" + encodeURIComponent(getToken() || "");
     } else {
-      this._stopYt();
       this.mode = "real"; real.src = v;
     }
   }
-  removeAttribute(n) { if (n === "src") { this._stopYt(); this.mode = "real"; real.removeAttribute("src"); } }
+  _fallback() {                         // 2nd choice: YouTube's embedded player (stops when the screen is locked)
+    if (!this.ytId) return;
+    const want = this.wantPlay || !real.paused, at = real.currentTime || 0;
+    this.ytId = ""; real.pause(); real.removeAttribute("src"); real.load();
+    this.mode = "yt"; this.metaSent = false; this.state = -1; this.wantPlay = want;
+    this._player().then((P) => { if (this.mode !== "yt") return; P.cueVideoById({ videoId: this.vid, startSeconds: at }); if (want) P.playVideo(); });
+  }
+  removeAttribute(n) { if (n === "src") { this._stopYt(); this.ytId = ""; this.mode = "real"; real.removeAttribute("src"); } }
   load() { if (this.mode === "real") real.load(); }
   get paused() { return this.mode === "yt" ? !(this.state === 1 || this.state === 3) : real.paused; }
   get currentTime() { return this.mode === "yt" ? this._time() : real.currentTime; }
   set currentTime(t) { if (this.mode === "yt") { if (this.P && this.P.seekTo) this.P.seekTo(Math.max(0, t), true); } else real.currentTime = t; }
   get duration() { return this.mode === "yt" ? this._dur() : real.duration; }
   play() {
-    if (this.mode !== "yt") return real.play();
     this.wantPlay = true;
+    if (this.mode !== "yt") {
+      const pr = real.play();
+      if (!this.ytId) return pr;
+      return pr.catch((e) => { if (e && e.name === "NotAllowedError") throw e; this._fallback(); return this.mode === "yt" ? this.play() : Promise.reject(e); });
+    }
     return this._player().then((P) => new Promise((res, rej) => {
       P.playVideo();
       // autoplay can be blocked when there was no tap: report that like <audio>.play() does, so the "tap to hear" button shows
@@ -42,8 +59,8 @@ class Facade extends EventTarget {
     }));
   }
   pause() {
-    if (this.mode !== "yt") { real.pause(); return; }
     this.wantPlay = false;
+    if (this.mode !== "yt") { real.pause(); return; }
     if (this.P && this.P.pauseVideo) this.P.pauseVideo();
   }
   // ---- YouTube
