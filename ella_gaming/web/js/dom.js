@@ -13,6 +13,7 @@ export function h(tag, props = {}, ...kids) {
 }
 
 const P = {
+  listen: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   games: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-3.9 3.2l-1.6 7.5A2.5 2.5 0 0 0 3.6 19c.8 0 1.5-.4 2-1l1.5-2h9.8l1.5 2c.5.6 1.2 1 2 1a2.5 2.5 0 0 0 2.4-3.3l-1.6-7.5A4 4 0 0 0 17.3 5z"/>',
   leaderboard: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',

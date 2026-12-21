@@ -20,7 +20,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, categories, premium
+from . import auth, categories, music, premium
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -242,6 +242,59 @@ def _loaded(request: Request) -> Catalogue:
 PREMIUM_OWN = 3                                          # our own tables: UNO, Ludo, Chess (counted in the totals)
 
 
+# ----------------------------------------------------------------------------------------------- music (Listen tab)
+async def music_home(request: Request):
+    limit_ip(request)
+    await authed(request)
+    try:
+        return JSONResponse(await music.home(), headers={"Cache-Control": "private, max-age=300"})
+    except RuntimeError as e:
+        raise ApiError(503, "music_unavailable", str(e))
+
+
+async def music_search(request: Request):
+    limit_ip(request)
+    await authed(request)
+    q = request.query_params.get("q", "").strip()[:80]
+    if len(q) < 2:
+        raise ApiError(400, "bad_param", "Type at least 2 letters")
+    kind = request.query_params.get("type", "songs")
+    page = int_param(request, "page", 1, 1, 20)
+    try:
+        if kind == "songs":
+            return JSONResponse({"songs": await music.songs_for(q, 20, page)})
+        if kind in ("playlist", "album"):
+            return JSONResponse({"items": await music.collections_for(q, kind, 20)})
+    except RuntimeError as e:
+        raise ApiError(503, "music_unavailable", str(e))
+    raise ApiError(400, "bad_param", "type")
+
+
+async def music_category(request: Request):
+    limit_ip(request)
+    await authed(request)
+    c = music.CAT.get(request.path_params["cid"])
+    if not c:
+        raise ApiError(404, "not_found")
+    page = int_param(request, "page", 1, 1, 20)
+    try:
+        return JSONResponse({"title": c[1], "emoji": c[2], "songs": await music.songs_for(c[3], 30, page)})
+    except RuntimeError as e:
+        raise ApiError(503, "music_unavailable", str(e))
+
+
+async def music_collection(request: Request):
+    limit_ip(request)
+    await authed(request)
+    kind, cid = request.path_params["kind"], request.path_params["cid"]
+    if kind not in ("playlist", "album") or not cid.replace("_", "").replace("-", "").isalnum() or len(cid) > 40:
+        raise ApiError(400, "bad_param")
+    try:
+        return JSONResponse(await music.collection_songs(kind, cid))
+    except RuntimeError as e:
+        raise ApiError(503, "music_unavailable", str(e))
+
+
 async def home(request: Request):
     limit_ip(request)
     uid = await authed(request)
@@ -403,7 +456,8 @@ def csp(st: Settings) -> str:
         "script-src 'self' https://telegram.org",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
-        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe {imgs}",
+        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com {imgs}",
+        "media-src https://*.saavncdn.com https://*.jiosaavn.com",
         f"connect-src 'self' {api}".strip(),
         f"frame-src {frames}",
         "manifest-src 'self'",
@@ -498,6 +552,10 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions", session_start, methods=["POST"]),
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
+        Route("/api/music/home", music_home, methods=["GET"]),
+        Route("/api/music/search", music_search, methods=["GET"]),
+        Route("/api/music/category/{cid}", music_category, methods=["GET"]),
+        Route("/api/music/{kind}/{cid}", music_collection, methods=["GET"]),
         Route("/api/admin/report", admin_report, methods=["GET"]),
         Route("/api/admin/rescan", admin_rescan, methods=["POST"]),
         *premium.build_routes(sys.modules[__name__]),

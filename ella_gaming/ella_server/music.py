@@ -1,0 +1,185 @@
+"""Listen tab: JioSaavn (unofficial public API) proxy for the Mini App. The browser never talks to the API itself: the server
+fetches, normalises and caches (30 min), so the app keeps working with one stable shape even if the upstream changes its fields.
+Songs play straight from the CDN (CSP media-src), nothing is stored here."""
+from __future__ import annotations
+
+import asyncio
+import html
+import json
+import logging
+import os
+import time
+from urllib.parse import urlencode
+
+from .catalogue import http_get
+
+log = logging.getLogger("ella.music")
+
+API = os.getenv("ELLA_SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").strip().rstrip("/")
+TTL = 1800
+_cache: dict[str, tuple[float, object]] = {}
+
+# id -> (title, emoji, search query). The Listen tab shows them as chips and as rails on the home page.
+CATEGORIES = [
+    ("trending", "Trending", "🔥", "trending hindi songs"),
+    ("bollywood", "Bollywood", "🎬", "latest bollywood songs"),
+    ("romantic", "Romantic", "💞", "romantic hindi songs"),
+    ("punjabi", "Punjabi", "🕺", "punjabi hits"),
+    ("lofi", "Lo-fi", "🌙", "lofi hindi"),
+    ("party", "Party", "🎉", "party songs hindi"),
+    ("sad", "Sad", "💔", "sad hindi songs"),
+    ("workout", "Workout", "💪", "workout songs"),
+    ("devotional", "Devotional", "🪔", "bhajan"),
+    ("retro", "Retro", "📻", "old hindi songs evergreen"),
+    ("english", "English", "🎧", "english pop hits"),
+    ("tamil", "Tamil", "🎶", "tamil hits"),
+    ("telugu", "Telugu", "🎵", "telugu hits"),
+]
+CAT = {c[0]: c for c in CATEGORIES}
+HOME_RAILS = ("trending", "bollywood", "romantic", "punjabi", "lofi", "party")
+
+
+def _clean(v, n=120) -> str:
+    return html.unescape(str(v or "")).strip()[:n]
+
+
+def _img(v) -> str:
+    """Largest image of the answer (old shape: [{quality, link}], new shape: [{quality, url}] or a plain string)."""
+    if isinstance(v, str):
+        return v if v.startswith("https://") else ""
+    best = ""
+    if isinstance(v, list):
+        for d in v:
+            u = (d.get("link") or d.get("url")) if isinstance(d, dict) else d
+            if isinstance(u, str) and u.startswith("http"):
+                best = u
+    return best.replace("http://", "https://", 1)
+
+
+def _artists(r: dict) -> str:
+    a = r.get("primaryArtists")
+    if isinstance(a, str) and a:
+        return _clean(a)
+    prim = ((r.get("artists") or {}).get("primary")) if isinstance(r.get("artists"), dict) else None
+    if isinstance(prim, list):
+        return _clean(", ".join(str(x.get("name")) for x in prim if isinstance(x, dict) and x.get("name")))
+    return _clean(r.get("subtitle") or r.get("music") or "")
+
+
+def song(r) -> dict | None:
+    if not isinstance(r, dict):
+        return None
+    urls = []
+    for d in r.get("downloadUrl") or []:
+        u = (d.get("link") or d.get("url")) if isinstance(d, dict) else d
+        if isinstance(u, str) and u.startswith("http"):
+            urls.append(u.replace("http://", "https://", 1))
+    if not urls or not r.get("id"):
+        return None
+    try:
+        dur = int(float(r.get("duration") or 0))
+    except (TypeError, ValueError):
+        dur = 0
+    alb = r.get("album")
+    return {"id": str(r["id"])[:40], "title": _clean(r.get("name") or r.get("title") or "Unknown", 100), "artist": _artists(r) or "Unknown",
+            "album": _clean(alb.get("name") if isinstance(alb, dict) else alb, 80), "duration": dur, "image": _img(r.get("image")),
+            "url": urls[min(len(urls) - 1, 3)] if len(urls) > 3 else urls[-1], "hq": urls[-1]}      # 160 kbps to stream, 320 kbps as "hq"
+
+
+def collection(r) -> dict | None:
+    """A playlist or an album card."""
+    if not isinstance(r, dict) or not r.get("id"):
+        return None
+    kind = "album" if str(r.get("type") or "").lower() == "album" else "playlist"
+    return {"id": str(r["id"])[:40], "kind": kind, "title": _clean(r.get("name") or r.get("title") or "Untitled", 90),
+            "subtitle": _clean(r.get("subtitle") or r.get("description") or r.get("language") or "", 90), "image": _img(r.get("image"))}
+
+
+def results(data) -> list:
+    d = (data or {}).get("data") if isinstance(data, dict) else None
+    if isinstance(d, dict):
+        r = d.get("results")
+        if isinstance(r, list):
+            return r
+        s = d.get("songs")
+        if isinstance(s, list):
+            return s
+    return d if isinstance(d, list) else []
+
+
+async def fetch(path: str, **params) -> dict:
+    key = path + "?" + urlencode(sorted(params.items()))
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < TTL:
+        return hit[1]
+    url = f"{API}{path}?{urlencode(params)}" if params else f"{API}{path}"
+    try:
+        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json"}, 12, 4 * 1024 * 1024)
+        if status != 200:
+            raise RuntimeError(f"HTTP {status}")
+        data = json.loads(body.decode("utf-8", "replace"))
+    except Exception as e:  # noqa: BLE001
+        if hit:
+            return hit[1]                                        # stale is better than nothing
+        raise RuntimeError(f"music source unavailable ({e})") from None
+    if len(_cache) > 400:
+        for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
+            _cache.pop(k, None)
+    _cache[key] = (time.time(), data)
+    return data
+
+
+async def songs_for(query: str, limit: int = 20, page: int = 1) -> list[dict]:
+    data = await fetch("/search/songs", query=query, limit=limit, page=page)
+    out, seen = [], set()
+    for r in results(data):
+        s = song(r)
+        if s and (s["title"].lower(), s["artist"].lower(), s["duration"]) not in seen:
+            seen.add((s["title"].lower(), s["artist"].lower(), s["duration"]))
+            out.append(s)
+    return out
+
+
+async def collections_for(query: str, kind: str, limit: int = 12) -> list[dict]:
+    data = await fetch("/search/albums" if kind == "album" else "/search/playlists", query=query, limit=limit)
+    out = []
+    for r in results(data):
+        c = collection(r)
+        if c:
+            c["kind"] = kind
+            out.append(c)
+    return out
+
+
+async def collection_songs(kind: str, cid: str) -> dict:
+    data = await fetch("/albums" if kind == "album" else "/playlists", id=cid)
+    d = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(d, dict):
+        return {"title": "", "image": "", "songs": []}
+    songs = [s for s in (song(x) for x in (d.get("songs") or [])) if s]
+    return {"title": _clean(d.get("name") or d.get("title") or ""), "subtitle": _clean(d.get("subtitle") or d.get("description") or ""),
+            "image": _img(d.get("image")), "songs": songs}
+
+
+async def home() -> dict:
+    async def rail(cid):
+        _id, title, emoji, q = CAT[cid]
+        try:
+            return {"id": cid, "title": title, "emoji": emoji, "songs": (await songs_for(q, 14))}
+        except Exception:  # noqa: BLE001
+            return {"id": cid, "title": title, "emoji": emoji, "songs": []}
+    rails, playlists, albums = await asyncio.gather(
+        asyncio.gather(*[rail(c) for c in HOME_RAILS]),
+        _safe(collections_for("top hindi playlist", "playlist", 12)),
+        _safe(collections_for("new hindi albums", "album", 12)))
+    rails = [r for r in rails if r["songs"]]
+    if not rails:
+        raise RuntimeError("music source unavailable")
+    return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}
+
+
+async def _safe(coro):
+    try:
+        return await coro
+    except Exception:  # noqa: BLE001
+        return []

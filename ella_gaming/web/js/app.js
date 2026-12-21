@@ -2,6 +2,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
+import { renderListen, initMini } from "./music.js?v=1";
 import { playIntro } from "./intro.js?v=2";
 
 const $ = (s) => document.querySelector(s);
@@ -106,7 +107,7 @@ function section(title, body, more) {
 }
 
 // ------------------------------------------------------------------ navigation
-const TABS = [["games", "Home"], ["premium", "Premium"], ["leaderboard", "Leaderboard"], ["profile", "Profile"]];
+const TABS = [["games", "Home"], ["premium", "Premium"], ["listen", "Listen"], ["leaderboard", "Leaderboard"], ["profile", "Profile"]];
 function buildNav() {
   nav.querySelectorAll(".nav-btn").forEach((b) => {
     const [id, label] = TABS.find((t) => t[0] === b.dataset.tab);
@@ -129,7 +130,7 @@ function setTab(tab) {
   S.scroll[S.tab] = window.scrollY;
   S.tab = tab; syncNav(); syncBack();
   renderToken++;
-  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), leaderboard: () => renderLeaderboard(), profile: renderProfile })[tab]();
+  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), listen: () => renderListen({ ...PCTX, view, alive: ((t) => () => t === renderToken)(renderToken) }), leaderboard: () => renderLeaderboard(), profile: renderProfile })[tab]();
   if (tab !== "home") requestAnimationFrame(() => window.scrollTo(0, S.scroll[tab] || 0)); else window.scrollTo(0, S.scroll.home || 0);
 }
 
@@ -531,7 +532,7 @@ async function boot() {
     else gate("Can't sign in", errMsg(e), boot);
     return;
   }
-  buildNav(); setTab("games");
+  buildNav(); initMini(PCTX); setTab("games");
   const sp = startParam() || resumeParam(); if (sp) openPremium(PCTX, sp);
 }
 boot();

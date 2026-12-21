@@ -67,5 +67,6 @@ export const api = {
   setFav: (slug, on) => call(on ? "PUT" : "DELETE", `/api/favorites/${encodeURIComponent(slug)}`),
   startSession: (slug, platform) => call("POST", "/api/sessions", { slug, platform: (platform || "").toLowerCase() }),
   ping: (id) => call("POST", `/api/sessions/${id}/ping`, {}, { keepalive: true }),
+  music: (path) => call("GET", "/api/music/" + path),
   end: (id) => call("POST", `/api/sessions/${id}/end`, {}, { keepalive: true }),
 };

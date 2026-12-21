@@ -440,3 +440,75 @@ def test_premium_vs_computer(browser, stack):
     assert page.evaluate("document.querySelector('.pg').dataset.cb") == "3"
     page.get_by_role("button", name="Done").click()
     assert not page.ella_errors, [e[:300] for e in page.ella_errors]
+
+
+# ------------------------------------------------------------------ Listen tab (music source stubbed in-process, audio is a generated 30 s silent WAV)
+def _wav(seconds=30, rate=8000):
+    import struct
+    n = seconds * rate
+    return b"RIFF" + struct.pack("<I", 36 + n) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate, 1, 8) + b"data" + struct.pack("<I", n) + b"\x80" * n
+
+
+def _shot(page, name):
+    d = os.environ.get("ELLA_SHOTS")
+    if d:
+        skip = page.get_by_role("button", name="Skip")
+        if skip.count():
+            skip.first.click()
+        page.wait_for_timeout(700)
+        page.screenshot(path=f"{d}/{name}.png")
+
+
+def test_listen_tab(browser, stack, monkeypatch):
+    from ella_server import music
+
+    def sng(i):
+        return {"id": f"s{i}", "name": f"Song {i}", "primaryArtists": f"Artist {i}", "duration": "2", "image": [{"link": "https://c.saavncdn.com/a.jpg"}],
+                "downloadUrl": [{"quality": "160kbps", "link": f"https://aac.saavncdn.com/{i}.wav"}]}
+
+    async def fake(path, **p):
+        if path == "/search/songs":
+            return {"data": {"results": [sng(1), sng(2), sng(3)]}}
+        if path in ("/search/playlists", "/search/albums"):
+            return {"data": {"results": [{"id": "pl1", "name": "Top Mix", "type": "playlist", "image": []}]}}
+        if path in ("/playlists", "/albums"):
+            return {"data": {"name": "Top Mix", "songs": [sng(7), sng(8)]}}
+        return {"data": {}}
+    monkeypatch.setattr(music, "fetch", fake)
+    ella, _ = stack
+    page = new_page(browser, ella)
+    page.route(re.compile(r"https://.*saavncdn\.com/.*"), lambda r: r.fulfill(status=200, body=_wav(), content_type="audio/wav"))
+    page.goto(ella.url)
+    expect(page.locator(".nav-btn")).to_have_count(5)
+    tab(page, "listen")
+    expect(page.locator(".m-head h1")).to_have_text("Listen")
+    expect(page.locator(".m-rail .m-card").first).to_be_visible(timeout=8000)
+    expect(page.locator(".m-chip")).not_to_have_count(0)
+    _shot(page, "listen_home")
+    page.locator(".m-rail .m-card").first.click()                       # plays, mini player appears
+    expect(page.locator(".mini")).to_be_visible()
+    expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
+    expect(page.locator(".mini .pause-ico")).to_be_visible(timeout=5000)      # audio really started
+    page.locator(".mini-main").click()                                  # full player
+    expect(page.locator(".fp .fp-info h2")).to_have_text("Song 1")
+    _shot(page, "listen_player")
+    page.locator(".fp .fp-btn.big").click()                             # pause
+    expect(page.locator(".fp .fp-btn.big svg")).to_be_visible()
+    page.locator(".fp .fp-btn", has_text="⏭").click()
+    expect(page.locator(".fp .fp-info h2")).to_have_text("Song 2")
+    page.locator(".fp .p-bar .ib").click()                              # queue
+    expect(page.locator(".q-row")).to_have_count(3)
+    page.locator(".fp .p-bar .back").click()
+    expect(page.locator(".fp")).to_have_count(0)
+    page.locator(".m-search input").fill("kes")                         # search -> songs + albums & playlists
+    expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
+    page.locator(".m-rail .m-card", has_text="Top Mix").first.click()   # collection page
+    expect(page.locator(".m-ov .m-hero h2")).to_have_text("Top Mix")
+    expect(page.locator(".m-ov .m-row")).to_have_count(2)
+    _shot(page, "listen_collection")
+    page.locator(".m-ov .m-play").click()
+    expect(page.locator(".mini .m-meta b")).to_have_text("Song 7")
+    page.locator(".m-ov .p-bar .back").click()
+    tab(page, "games")
+    expect(page.locator(".mini")).to_be_visible()                       # music keeps playing while browsing
+    assert page.ella_errors == [], page.ella_errors
