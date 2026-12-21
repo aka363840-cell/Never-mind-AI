@@ -4,7 +4,7 @@ Settings (Railway -> Variables, all optional):
     SAAVN_API         base URL of the JioSaavn API (default https://jiosaavn-api-privatecvc2.vercel.app)
     VK_DELETE_AFTER   seconds until the sent song is removed (default 60, 0 = keep)
     VK_LIST_CLOSE     seconds until the result list is removed (default 300, 0 = keep)
-    SEARCH_LIMIT / SEARCH_WINDOW / SEARCH_GAP / TAP_LIMIT / TAP_WINDOW / TAP_GAP   per-user caps (defaults 5/180 s/5 s and 10/120 s/1.5 s)
+    (no per-user limits any more - removed on request)
 The old VK-account version of this feature was taken out on request (kept in a zip by the owner)."""
 from __future__ import annotations
 
@@ -55,19 +55,7 @@ _busy: set[int] = set()                      # one job per user at a time
 
 
 def allow(kind: str, uid: int) -> str | None:
-    """None = go ahead (and the user is marked busy); else a short reason."""
-    now = time.time()
-    limit, window, gap = (SEARCH_LIMIT, SEARCH_WINDOW, SEARCH_GAP) if kind == "search" else (TAP_LIMIT, TAP_WINDOW, TAP_GAP)
-    hits = [t for t in _hits.get((kind, uid), []) if now - t < window]
-    _hits[(kind, uid)] = hits
-    if uid in _busy:
-        return "⏳ Your previous song is still on its way."
-    if hits and now - hits[-1] < gap:
-        return f"⏳ Slow down - wait {int(gap - (now - hits[-1])) + 1}s."
-    if len(hits) >= limit:
-        return f"⏳ Limit reached ({limit} per {int(window)}s). Try again in {int(window - (now - hits[0])) + 1}s."
-    hits.append(now)
-    _busy.add(uid)
+    """No limits (owner request): always go ahead."""
     return None
 
 
