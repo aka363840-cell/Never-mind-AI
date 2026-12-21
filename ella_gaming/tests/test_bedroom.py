@@ -168,8 +168,6 @@ def test_extra_catalogue(ella, monkeypatch, tmp_path):
                         "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg"})
     assert s["x"] == "vXXE9ZhXTuI" and s["url"] == "x:vXXE9ZhXTuI" and s["title"] == "Tere Naina" and s["artist"] == "Sony"
     assert extra._to_song({"id": "../bad"}) is None and not extra.enabled()
-    jio = [{"title": "A", "artist": "Z"}, {"title": "B", "artist": "Z"}]
-    assert [x["title"] for x in appmod.mix_songs(jio, [{"title": "A", "artist": "Z"}, {"title": "C", "artist": "Y"}])] == ["A", "C", "B"]
     # bedroom accepts the song, but the audio address is always ours
     ok = bedroom.clean_song({"x": "vXXE9ZhXTuI", "title": "T", "url": "https://evil.example/a.mp3"}, "ada")
     assert ok["url"] == "x:vXXE9ZhXTuI" and ok["x"] == "vXXE9ZhXTuI"
@@ -210,3 +208,26 @@ def test_extra_keys_rotate(monkeypatch):
     extra._dead.add("k3")
     assert extra._pick() is None
     extra._used.clear(); extra._dead.clear()
+
+
+def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
+    import json, urllib.request
+    from ella_server import extra, music
+    calls = {"extra": 0}
+
+    async def fake_extra(q, limit=8):
+        calls["extra"] += 1
+        return [{"id": "x:vXXE9ZhXTuI", "x": "vXXE9ZhXTuI", "title": "T", "artist": "A", "url": "x:vXXE9ZhXTuI", "hq": "x:vXXE9ZhXTuI", "duration": 1, "image": "", "album": ""}]
+
+    async def fake_jio(q, n, page):
+        return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
+    monkeypatch.setattr(extra, "search", fake_extra)
+    monkeypatch.setattr(extra, "enabled", lambda: True)
+    monkeypatch.setattr(music, "songs_for", fake_jio)
+    ta = login(ella, ADA)
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
+    assert s == 200 and [x["id"] for x in b["songs"]] == ["j1"] and b["more"] is True and calls["extra"] == 0   # a plain search costs no credit
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=extra&q=hello", token=ta)
+    assert s == 200 and b["songs"][0]["x"] == "vXXE9ZhXTuI" and calls["extra"] == 1
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&page=2&q=hello", token=ta)
+    assert b["more"] is False and calls["extra"] == 1
