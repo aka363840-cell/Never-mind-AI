@@ -149,6 +149,9 @@ async def search(query: str) -> list[dict]:
     return []
 
 
+PAGE = 10                                    # songs per page
+
+
 def build_list(query: str, songs: list[dict], page: int = 0, key: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     now = time.time()
     if key is None or key not in registry:
