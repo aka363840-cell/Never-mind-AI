@@ -4,11 +4,11 @@
 import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, ApiError } from "./api.js";
+import { audio } from "./engine.js?v=1";
 
-const audio = new Audio();
-audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null };
+export const srcOf = (s) => s.url;
 export { audio, art, fmt };
 const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0 };
 let CTX = null, miniEl = null, fullOpen = null;
@@ -37,7 +37,7 @@ export function playList(songs, index = 0, shuffle = false) {
 function load(autoplay) {
   const s = cur();
   if (!s) return;
-  audio.src = s.url;
+  audio.src = srcOf(s);
   if (autoplay) audio.play().catch(() => { Q.playing = false; emit(); });
   setSession(s); showMini(); emit();
 }

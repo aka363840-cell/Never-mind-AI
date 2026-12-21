@@ -2,7 +2,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=2";
+import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=4";
 import { bedroomSection, openBedroom, bedroomParam } from "./bedroom.js?v=1";
 musicHooks.section = bedroomSection;
 import { playIntro } from "./intro.js?v=2";
