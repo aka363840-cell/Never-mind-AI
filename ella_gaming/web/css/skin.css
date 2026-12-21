@@ -364,4 +364,3 @@ body::before{
 .br-mem{display:grid;justify-items:center;gap:4px;flex:none;max-width:64px}.br-mem small{font-size:10.5px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .br-mem .br-face{width:40px;height:40px;margin:0;font-size:15px}
 .br-tabs{margin:4px 0 8px}.br-tabs .m-chip.on{background:var(--gold);color:#000}
-.yt-tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:6px;background:#ff3b3b;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.2px;vertical-align:1px}
