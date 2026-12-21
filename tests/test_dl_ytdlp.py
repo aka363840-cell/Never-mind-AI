@@ -242,3 +242,20 @@ def test_getsong_repeat_request_uses_file_id(monkeypatch):
     sg = {"title": "T", "artist": "A", "duration": 5, "url": "http://x/song_320.mp4"}
     asyncio.run(g.send_song(1, sg, None)); asyncio.run(g.send_song(1, sg, None))
     assert calls == ["UPLOAD", "FID"]
+
+
+def test_getsong_list_is_paged():
+    from services import getsong as g
+    songs = [{"title": f"S{i}", "artist": "A", "duration": 60, "url": f"u{i}"} for i in range(30)]
+    body, kb = g.build_list("q", songs)
+    assert "page 1/3" in body and "10. S9" in body and "11." not in body
+    rows = [[b.text for b in r] for r in kb.inline_keyboard]
+    assert rows[:2] == [["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "10"]] and rows[2] == ["1/3", "Next ▶"]
+    key = kb.inline_keyboard[0][0].callback_data.split("|")[1]
+    body2, kb2 = g.build_list("q", songs, 1, key)
+    assert "11. S10" in body2 and [b.text for b in kb2.inline_keyboard[2]] == ["◀ Prev", "2/3", "Next ▶"]
+    assert kb2.inline_keyboard[0][0].callback_data == f"js|{key}|10"
+    body3, kb3 = g.build_list("q", songs, 2, key)
+    assert [b.text for b in kb3.inline_keyboard[2]] == ["◀ Prev", "3/3"]
+    b4, k4 = g.build_list("q", songs[:4])
+    assert "page" not in b4 and len(k4.inline_keyboard) == 1
