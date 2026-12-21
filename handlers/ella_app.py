@@ -76,6 +76,33 @@ async def app_cmd(m: Message):
     await m.reply(page_text(private), reply_markup=markup)
 
 
+def bedroom_link(chat_id: int, bot_username: str = "") -> str:
+    """Link that opens the group's Bedroom inside the Mini App (a url button: web_app buttons are not allowed in groups)."""
+    base = direct_link() or (f"https://t.me/{bot_username}" if bot_username else "")
+    return f"{base}?startapp=br_G{abs(chat_id)}" if base else ""
+
+
+@router.message(Command("bedroom"))
+async def bedroom_cmd(m: Message):
+    if m.chat.type == "private":
+        url = app_url()
+        if not url:
+            await m.reply(NOT_READY)
+            return
+        await m.reply("🛏 <b>Bedroom</b>\nListen to music together with friends. Open the app, go to <b>Listen → Bedroom</b> and create a room, "
+                      "or send /bedroom in a group to open that group's room.", reply_markup=kb([[B(text="🛏 Open Ella Gaming", web_app=WebAppInfo(url=url))]]))
+        return
+    if not app_url():
+        await m.reply(NOT_READY)
+        return
+    link = bedroom_link(m.chat.id, (await m.bot.me()).username or "")
+    if not link:
+        await m.reply("🛏 Bedroom needs <code>ELLA_GAMING_LINK</code> to be set by the owner.")
+        return
+    await m.reply("🛏 <b>Bedroom</b>\nSame song, same moment for everyone in this group. Tap to join and add songs to the queue.",
+                  reply_markup=kb([[B(text="🛏 Open Bedroom", url=link)]]))
+
+
 @router.callback_query(F.data.in_({"ella:app", "ella:app:m"}))
 async def app_from_hub(cb: CallbackQuery):
     """The 🎮 Ella Gaming button on the Games hub: same page as /app, edited in place with a way back to the hub."""

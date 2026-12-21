@@ -9,6 +9,7 @@ import sys
 import os
 import random
 import time
+from urllib.parse import urlparse
 from pathlib import Path
 from datetime import datetime
 
@@ -20,7 +21,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, categories, music, premium
+from . import auth, bedroom, categories, music, premium
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -451,6 +452,8 @@ def csp(st: Settings) -> str:
     frames = " ".join(f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts)
     api = " ".join(st.allowed_origins) if not st.serve_frontend else ""
     imgs = " ".join([f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts] + [f"https://{h}" for h in st.image_hosts])
+    host = urlparse(st.public_url).netloc
+    ws = (f"wss://{host}" + (f" ws://{host}" if st.dev else "")) if host else ""     # Bedroom WebSocket (older Safari does not map 'self' to ws)
     return "; ".join([
         "default-src 'none'",
         "script-src 'self' https://telegram.org",
@@ -458,7 +461,7 @@ def csp(st: Settings) -> str:
         "font-src https://fonts.gstatic.com",
         f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com {imgs}",
         "media-src https://*.saavncdn.com https://*.jiosaavn.com",
-        f"connect-src 'self' {api}".strip(),
+        f"connect-src 'self' {ws} {api}".strip(),
         f"frame-src {frames}",
         "manifest-src 'self'",
         "base-uri 'none'", "form-action 'none'", "object-src 'none'",
@@ -559,6 +562,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/admin/report", admin_report, methods=["GET"]),
         Route("/api/admin/rescan", admin_rescan, methods=["POST"]),
         *premium.build_routes(sys.modules[__name__]),
+        *bedroom.build_routes(sys.modules[__name__]),
         Route("/api/{rest:path}", api_not_found),
     ]
     if st.serve_frontend:

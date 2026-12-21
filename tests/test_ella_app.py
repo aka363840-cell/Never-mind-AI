@@ -78,3 +78,13 @@ def test_hub_has_the_button_and_help_lists_the_command():
     from utils import helpcatalog as H
     assert 'callback_data="ella:app"' in inspect.getsource(arcade.hub)
     assert "app" in dict(H.DESC_LIST) and "app" not in H.MENU                 # in /help, not in the "/" menu
+
+
+def test_bedroom_group_link_and_help(monkeypatch):
+    from handlers import ella_app
+    from utils import helpcatalog as H
+    monkeypatch.delenv("ELLA_GAMING_LINK", raising=False)
+    assert ella_app.bedroom_link(-1005825644744, "MyBot") == "https://t.me/MyBot?startapp=br_G1005825644744"
+    monkeypatch.setenv("ELLA_GAMING_LINK", "https://t.me/MyBot/play")
+    assert ella_app.bedroom_link(-100123456, "x") == "https://t.me/MyBot/play?startapp=br_G100123456"
+    assert "bedroom" in dict(H.DESC_LIST)
