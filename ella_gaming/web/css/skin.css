@@ -327,3 +327,40 @@ body::before{
 .lb-how svg{width:16px;height:16px;flex:none;color:var(--gold)}
 .lb-note{justify-content:center;border-style:solid}
 @media (max-width:390px){.lb-who .lb-sub{display:none}}
+
+/* ---- Bedroom (listen together) ---- */
+.br-wrap{margin:2px 0 14px}
+.br-entry{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line-strong);color:inherit;text-align:left;font:inherit}
+.br-entry.live{border-color:var(--gold);box-shadow:0 0 0 1px rgba(255,200,80,.25) inset}
+.br-entry .m-meta b{display:block;font-size:15px}.br-entry .m-meta small{color:var(--muted)}
+.br-ico{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:rgba(255,255,255,.07);font-size:22px;flex:none}
+.br-ico.big{width:56px;height:56px;font-size:30px}
+.br-go{margin-left:auto;font-size:22px;color:var(--muted)}
+.br-hero{align-items:center}
+.br-list{display:grid;gap:10px}
+.br-card{display:grid;gap:8px;padding:12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line-strong)}
+.br-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.br-live{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#46dd86;white-space:nowrap}
+.br-live i{width:7px;height:7px;border-radius:50%;background:#46dd86;animation:brp 1.4s infinite}
+@keyframes brp{50%{opacity:.25}}
+.br-now{display:flex;align-items:center;gap:10px;min-height:34px}.br-now small{color:var(--muted)}
+.br-who{display:flex;align-items:center;gap:8px}.br-who small{color:var(--muted);font-size:11.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-faces{display:flex}
+.br-face{position:relative;display:grid;place-items:center;width:26px;height:26px;margin-left:-8px;border-radius:50%;background:#3a2f55;border:2px solid var(--bg,#0c0814);font-size:11px;font-weight:700;overflow:hidden;flex:none}
+.br-faces .br-face:first-child{margin-left:0}
+.br-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.br-join{width:100%}
+.br-status{margin:8px 0;padding:8px 12px;border-radius:12px;background:rgba(255,200,80,.12);color:var(--gold);font-size:12.5px;text-align:center}
+.br-player{display:grid;gap:10px;justify-items:center;margin:8px 0}
+.br-cover{width:min(62vw,240px)}.br-cover .m-art{width:100%;height:auto;aspect-ratio:1}
+.br-song{text-align:center}.br-song b{display:block}.br-song small{color:var(--muted)}
+.br-player .fp-time{display:flex;gap:8px;align-items:center;width:100%;font-size:11px;color:var(--muted)}
+.br-player .fp-seek{flex:1}
+.br-ctl{display:flex;gap:18px;align-items:center}
+.br-tap{width:100%}
+.br-actions{display:flex;gap:10px;margin:10px 0}.br-actions button{flex:1}
+.br-end{color:#ff6b6b}
+.br-members{display:flex;gap:12px;overflow-x:auto;padding:4px 0 10px}
+.br-mem{display:grid;justify-items:center;gap:4px;flex:none;max-width:64px}.br-mem small{font-size:10.5px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-mem .br-face{width:40px;height:40px;margin:0;font-size:15px}
+.br-tabs{margin:4px 0 8px}.br-tabs .m-chip.on{background:var(--gold);color:#000}

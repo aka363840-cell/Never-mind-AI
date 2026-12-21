@@ -32,10 +32,11 @@ MENU = (
     "fish", "academy", "achievements", "voices", "v",
 )
 # AI chat only works in groups, so /ask (and /settings) are listed in the group menu only
-GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "tagall", "q", "getsong", "settings")
+GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "tagall", "q", "getsong", "bedroom", "settings")
 
 # name -> description ("{name}" / "{emoji}" are replaced with the bot's name / emoji)
 DESC_LIST: list[tuple[str, str]] = [
+    ('bedroom', '🛏 Listen together: opens this group\'s live music room (same song for everybody, shared queue)'),
     ('getsong', '🎵 Find a song and get it as an audio file - /getsong <song name>'),
     ('meaning', '📖 Dictionary: meaning of a word or expression - /meaning <word>'),
     ('solve', '🧮 Maths solver with every step: /solve integrate sin(x)^2 dx · /solve sin(2x)=cos(x) (or reply to a problem)'),
@@ -521,7 +522,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
-    ("🎵 Music", ["getsong"]),
+    ("🎵 Music", ["getsong", "bedroom"]),
     ("🧰 Tools", ["meaning", "convert", "solve", "tr", "dl", "report", "font", "stext", "qcolor", "cal", "runcode", "search", "imagine", "pdf", "resize", "barcode", "ip", "domain", "pincode", "ifsc", "holidays", "color", "tv", "cocktail", "iss", "synonym", "hash", "b64", "urban", "meme", "github", "name", "thumb", "ss", "uv", "news", "onthisday", "drug", "weather", "wiki", "read", "qr", "short", "tts", "air", "sun", "time", "crypto", "country", "pokemon", "anime", "book", "recipe", "earthquake"]),
     ("🖼 Stickers", ["kang", "clonepack", "sticker", "gif", "newpack", "mypacks", "unkang"]),
     ("💬 Filters", ["filter", "filters", "stop", "stopall"]),

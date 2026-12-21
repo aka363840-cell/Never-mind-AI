@@ -7,6 +7,9 @@ import { api, ApiError } from "./api.js";
 
 const audio = new Audio();
 audio.preload = "auto";
+// Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
+export const hooks = { room: false, section: null };
+export { audio, art, fmt };
 const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0 };
 let CTX = null, miniEl = null, fullOpen = null;
 const subs = new Set();                                  // UI listeners (mini player, full player, list rows)
@@ -69,9 +72,9 @@ function setRepeat() { Q.repeat = Q.repeat === "off" ? "all" : Q.repeat === "all
 audio.addEventListener("play", () => { Q.playing = true; emit(); });
 audio.addEventListener("pause", () => { Q.playing = false; emit(); });
 audio.addEventListener("playing", () => { Q.errors = 0; });
-audio.addEventListener("ended", () => { if (Q.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); } else next(true); });
+audio.addEventListener("ended", () => { if (hooks.room) return; if (Q.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); } else next(true); });
 audio.addEventListener("error", () => {
-  if (!cur()) return;
+  if (hooks.room || !cur()) return;
   Q.errors++;
   if (Q.errors > 3 || Q.errors >= Q.songs.length) { CTX && CTX.toast("Can't play right now. Try again in a moment."); Q.playing = false; Q.errors = 0; emit(); return; }
   CTX && CTX.toast("That one won't play, skipping…"); setTimeout(() => next(true), 500);
@@ -184,7 +187,7 @@ export function renderListen(ctx) {
 
   view.replaceChildren(
     h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
-    search, results, home);
+    search, hooks.section ? hooks.section(ctx) : null, results, home);
 
   async function load() {
     home.replaceChildren(skeleton(6));
@@ -227,7 +230,7 @@ export function initMini(ctx) {
 function showMini() {
   if (!miniEl) return;
   const nav = document.querySelector("#nav");
-  miniEl.hidden = !cur() || nav.hidden;
+  miniEl.hidden = !cur() || nav.hidden || hooks.room;
   document.body.classList.toggle("has-mini", !miniEl.hidden);
   if (!miniEl.hidden) emit();
 }
