@@ -32,7 +32,7 @@ MENU = (
     "fish", "academy", "achievements", "voices", "v",
 )
 # AI chat only works in groups, so /ask (and /settings) are listed in the group menu only
-GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "whisper", "tagall", "q", "getsong", "settings")
+GROUP_MENU_EXTRA = ("ask", "tap", "crash", "afk", "waifu", "tagall", "q", "getsong", "settings")
 
 # name -> description ("{name}" / "{emoji}" are replaced with the bot's name / emoji)
 DESC_LIST: list[tuple[str, str]] = [
@@ -99,7 +99,6 @@ DESC_LIST: list[tuple[str, str]] = [
     ('stopall', '🧹 Group owner: remove every filter of this chat'),
     ('start', '{emoji} Open the {name} menu'),
     ('sex', '💞 Ask someone for a cosy night in (they accept or reject); sometimes a cute baby appears (just for fun, not part of /family) 👶'),
-    ('whisper', '🤫 Private message in a group: type @bot <username/userid> <text> - only that person can read it · or @bot ella <text>: whisper to me, I whisper back'),
     ('tagall', '🔔 Admins: mention everyone I know here - /tagall <text> or @all <text> (reply to a message works too)'),
     ('etagall', '🎭 Admins: same, but with random emojis instead of names - /etagall <text> or @eall <text>'),
     ('welcomemsg', '👋 Admins: turn the welcome message on/off - /welcomemsg on · /welcomemsg off'),
@@ -518,7 +517,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🎂 Birthdays", ["birthday", "birthdays", "wish"]),
     ("🎭 Social & Fun", ["actions", "hug", "slap", "kiss", "compliment", "roast", "truth", "dare", "joke", "fact", "horoscope",
                          "fortune", "iq", "lucky", "rate", "howgay", "howcute", "howhot", "howsmart", "howrich", "howevil",
-                         "howcool", "howsingle", "howdrunk", "howstrong", "waifu", "couple", "afk", "sex", "whisper", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
+                         "howcool", "howsingle", "howdrunk", "howstrong", "waifu", "couple", "afk", "sex", "tagall", "etagall", "welcomemsg", "leavemsg", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),

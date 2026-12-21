@@ -572,7 +572,7 @@ def fun_help() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n🎉 <b>Fun &amp; Social</b>\n\n/hug /slap /pat /poke /highfive /cuddle <i>(reply or @user)</i>\n"
             "/kiss /dance /wave /yeet … — see /actions for all of them\n/fish · /mine · /trivia — earn 💎 with mini-games\n/marry · /marriage · /divorce 💍\n/date · /gift · /baby · /adopt · /family 👨‍👩‍👧‍👦\n/houses · /collect 🏠 · /familybonus\n"
             "/birthday <i>DD-MM</i> — I wish you + gift 🎂 · /birthdays · /wish <i>(reply)</i>\n/roast · /compliment · /rate · /choose · /iq · /lucky\n/howgay · /howcute · /howhot · … — daily fun %\n/ship — love calculator 💘\n/roll <i>2d6</i> — dice 🎲\n/8ball <i>question</i> 🎱\n/truth · /dare · /joke\n"
-            "\n👥 Whisper, tag-all, quote, afk, waifu… → <b>Group Tools</b> button · 🕹 all games → <b>Games</b> button\n\n"
+            "\n👥 Tag-all, quote, afk, waifu… → <b>Group Tools</b> button · 🕹 all games → <b>Games</b> button\n\n"
             f"/ask <i>anything</i> — talk to {brand.name()} {brand.EMOJI} (or just say my name in a group!)"), kb([back()])
 
 
@@ -582,7 +582,6 @@ def music_help() -> tuple[str, InlineKeyboardMarkup]:
 
 def group_tools() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n\n👥 <b>Group Tools</b>\n\n/waifu — your Waifu of the day · /afk <i>[reason]</i> — go away\n"
-            "/whisper — secret message only one person can read (inline: @bot name text) · or whisper to me: @bot ella text (I whisper back)\n"
             "/tagall · /etagall — tag everyone (or @all / @eall) · /cancel — stop tagging\n"
             "/q — quote sticker (reply to a message) · /members — what I know about the group\n"
             "/report <i>[reason]</i> — reply to a message to report it to the admins · or reply with <code>@admin</code>\n"
