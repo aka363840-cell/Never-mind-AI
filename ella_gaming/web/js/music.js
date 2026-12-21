@@ -178,10 +178,21 @@ export function renderListen(ctx) {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
       const songs = s.songs || [], cols = [...(a.items || []), ...(p.items || [])];
+      const list = h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i)));
+      const more = s.more ? h("button", { class: "m-more", type: "button", onclick: async (ev) => {      // second catalogue: only on tap (saves its daily quota)
+        const b = ev.currentTarget; b.disabled = true; b.textContent = "Searching…";
+        try {
+          const r = await api.music("search?type=songs&src=extra&q=" + encodeURIComponent(q));
+          if (my !== seq || !alive()) return;
+          const add = r.songs || [];
+          for (const x of add) { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }
+          if (add.length) b.remove(); else { b.textContent = "No more songs found"; b.disabled = true; }
+        } catch (e) { b.disabled = false; b.textContent = "Couldn't load - tap to retry"; }
+      } }, "More songs") : null;
       results.replaceChildren(
-        songs.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i)))) : null,
+        songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
-        !songs.length && !cols.length ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
+        !songs.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
   }
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 900); });

@@ -253,16 +253,6 @@ async def music_home(request: Request):
         raise ApiError(503, "music_unavailable", str(e))
 
 
-def mix_songs(jio: list, ex: list) -> list:
-    """Interleave JioSaavn (best quality, first) with the extra catalogue; an extra copy of a song JioSaavn already has is dropped."""
-    seen = {(x["title"].lower(), x["artist"].lower().split(",")[0]) for x in jio}
-    ex = [y for y in ex if (y["title"].lower(), y["artist"].lower().split(",")[0]) not in seen]
-    out = []
-    for i in range(max(len(jio), len(ex))):
-        out += jio[i:i + 1] + ex[i:i + 1]
-    return out
-
-
 async def extra_audio(request: Request):
     """A song of the extra catalogue as a plain audio file (<audio> cannot send headers, so the token is a query parameter)."""
     limit_ip(request, 240, "xaudio")
@@ -288,14 +278,9 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            if page == 1 and extra.enabled():                # JioSaavn + the extra catalogue side by side; if one fails the other still answers
-                jio, ex = await asyncio.gather(music.songs_for(q, 20, page), extra.search(q, 8), return_exceptions=True)
-                if isinstance(jio, BaseException):
-                    if not ex or isinstance(ex, BaseException):
-                        raise jio
-                    jio = []
-                return JSONResponse({"songs": mix_songs(jio, [] if isinstance(ex, BaseException) else ex)})
-            return JSONResponse({"songs": await music.songs_for(q, 20, page)})
+            if request.query_params.get("src") == "extra":    # only when the user taps "More songs": every call here costs one API credit
+                return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
+            return JSONResponse({"songs": await music.songs_for(q, 20, page), "more": extra.enabled() and page == 1})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
     except RuntimeError as e:
