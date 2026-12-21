@@ -41,7 +41,7 @@ def _num(name: str, default: float, low: float = 0.0) -> float:
         return default
 
 
-SAAVN_APIS = [a.strip().rstrip("/") for a in env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app,https://saavn.dev/api").split(",") if a.strip()]
+SAAVN_APIS = [a.strip().rstrip("/") for a in env_str("SAAVN_API", "https://jiosaavn-api-privatecvc2.vercel.app").split(",") if a.strip()]
 SAAVN_API = SAAVN_APIS[0] if SAAVN_APIS else ""
 DELETE_AFTER = _num("VK_DELETE_AFTER", 60)
 LIST_CLOSE_AFTER = _num("VK_LIST_CLOSE", 300)

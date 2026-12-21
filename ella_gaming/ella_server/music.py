@@ -15,7 +15,7 @@ from .catalogue import http_get
 
 log = logging.getLogger("ella.music")
 
-_DEFAULT_APIS = "https://jiosaavn-api-privatecvc2.vercel.app,https://saavn.dev/api"
+_DEFAULT_APIS = "https://jiosaavn-api-privatecvc2.vercel.app"
 APIS = [a.strip().rstrip("/") for a in (os.getenv("ELLA_SAAVN_APIS") or os.getenv("ELLA_SAAVN_API") or _DEFAULT_APIS).split(",") if a.strip()]
 _bad: dict[str, float] = {}               # api -> skip it until (a dead / over-quota host, e.g. HTTP 402, is retried every 5 min)
 TTL = 1800
