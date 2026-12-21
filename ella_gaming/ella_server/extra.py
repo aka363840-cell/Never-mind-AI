@@ -24,6 +24,22 @@ _bad: dict[str, float] = {}
 _tg = []
 
 
+# The free plan allows 200 API calls a day, so: identical searches are answered from memory for 12 h, and we stop calling at DAILY_MAX.
+DAILY_MAX = int(os.getenv("EXTRA_DAILY_MAX", "170") or 170)
+_used = {"day": "", "n": 0}
+_cache: dict[str, tuple[float, list]] = {}
+
+
+def _budget() -> bool:
+    day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 19800 - 3600))     # the plan resets at 01:00 IST
+    if _used["day"] != day:
+        _used.update(day=day, n=0)
+    if _used["n"] >= DAILY_MAX:
+        return False
+    _used["n"] += 1
+    return True
+
+
 def api_url() -> str:
     return (os.getenv("EXTRA_API_URL") or "https://api.onegrab.fun").strip().rstrip("/")
 
@@ -62,6 +78,13 @@ def _to_song(r: dict) -> dict | None:
 async def search(q: str, limit: int = 8) -> list[dict]:
     if not enabled():
         return []
+    key = re.sub(r"\s+", " ", q.lower().strip())
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 43200:
+        return hit[1][:limit]
+    if not _budget():
+        log.warning("extra search skipped: daily budget used (%d)", _used["n"])
+        return []
     import httpx
     try:
         async with httpx.AsyncClient(timeout=8) as c:
@@ -72,7 +95,10 @@ async def search(q: str, limit: int = 8) -> list[dict]:
         log.warning("extra search failed: %s: %s", type(e).__name__, str(e)[:120])
         return []
     out = [s for s in (_to_song(x) for x in rows if isinstance(x, dict) and (x.get("duration") or 0) <= 1200) if s]   # skip 20 min+ (mixes, films)
-    log.warning("extra search %r -> %d songs", q[:40], len(out))
+    log.warning("extra search %r -> %d songs (calls today: %d)", q[:40], len(out), _used["n"])
+    if len(_cache) > 500:
+        _cache.clear()
+    _cache[key] = (time.time(), out)
     return out[:limit]
 
 
@@ -103,6 +129,8 @@ async def _telegram():
 async def _fetch(vid: str) -> Path:
     import httpx
     CACHE.mkdir(parents=True, exist_ok=True)
+    if not _budget():
+        raise RuntimeError("daily budget used")
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
         r = await c.get(api_url() + "/api/track", params={"url": "https://www.youtube.com/watch?v=" + vid}, headers=_hdr())
         r.raise_for_status()
