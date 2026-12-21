@@ -16,7 +16,7 @@ NEW = {"id": "b2", "title": "X", "artists": {"primary": [{"name": "A"}, {"name":
 def test_song_old_and_new_shapes():
     s = music.song(OLD)
     assert s["title"] == 'Kesariya (From "Brahmastra")' and s["artist"] == "Arijit Singh" and s["duration"] == 268
-    assert s["image"] == "https://c/500.jpg" and s["url"].endswith("160kbps") and s["hq"].endswith("320kbps") and s["url"].startswith("https://")
+    assert s["image"] == "https://c/500.jpg" and s["url"].endswith("320kbps") and s["hq"].endswith("320kbps") and s["url"].startswith("https://")
     n = music.song(NEW)
     assert n["artist"] == "A, B" and n["url"] == "https://b/320" and n["image"] == "https://c/x.jpg"
     assert music.song({"id": "z"}) is None and music.song("x") is None        # no stream link -> dropped

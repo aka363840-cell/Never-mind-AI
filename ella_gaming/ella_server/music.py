@@ -85,7 +85,7 @@ def song(r) -> dict | None:
     alb = r.get("album")
     return {"id": str(r["id"])[:40], "title": _clean(r.get("name") or r.get("title") or "Unknown", 100), "artist": _artists(r) or "Unknown",
             "album": _clean(alb.get("name") if isinstance(alb, dict) else alb, 80), "duration": dur, "image": _img(r.get("image")),
-            "url": urls[min(len(urls) - 1, 3)] if len(urls) > 3 else urls[-1], "hq": urls[-1]}      # 160 kbps to stream, 320 kbps as "hq"
+            "url": urls[-1], "hq": urls[-1]}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
 
 
 def collection(r) -> dict | None:
