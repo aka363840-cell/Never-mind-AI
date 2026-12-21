@@ -17,7 +17,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -263,21 +263,6 @@ def mix_songs(jio: list, yt: list) -> list:
     return out
 
 
-async def yt_audio(request: Request):
-    """A YouTube song as a plain audio file (the <audio> element cannot send headers, so the token is a query parameter)."""
-    limit_ip(request, 240, "ytaudio")
-    try:
-        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
-    except auth.AuthError:
-        raise ApiError(401, "unauthorized", "Invalid token")
-    try:
-        path = await ytaudio.audio_file(request.path_params["vid"])
-    except RuntimeError:
-        raise ApiError(502, "unavailable", "This song cannot be streamed from the server")
-    mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg"}.get(path.suffix, "application/octet-stream")
-    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
-
-
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -492,7 +477,7 @@ def csp(st: Settings) -> str:
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://i.ytimg.com https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com {imgs}",
-        "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com",
+        "media-src https://*.saavncdn.com https://*.jiosaavn.com",
         f"connect-src 'self' {ws} {api}".strip(),
         f"frame-src {frames} https://www.youtube.com https://www.youtube-nocookie.com",
         "manifest-src 'self'",
@@ -587,7 +572,6 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions", session_start, methods=["POST"]),
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
-        Route("/api/yt/audio/{vid}", yt_audio, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),

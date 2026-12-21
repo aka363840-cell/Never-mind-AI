@@ -4,7 +4,7 @@
 import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, ApiError } from "./api.js";
-import { audio } from "./engine.js?v=2";
+import { audio } from "./engine.js?v=1";
 
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null };
