@@ -38,12 +38,19 @@ def _int(name: str, default: int) -> int:
         return default
 
 
-def _session() -> str:
-    return _env("RELAY_SESSION") or _env("VK_SESSION")          # the account already used for the old VK music part works too
+def sessions() -> list[str]:
+    """Every user session that may ask the bots: RELAY_SESSION, VK_SESSION and VK_EXTRA_SESSIONS (comma / space / newline separated), no duplicates."""
+    raw = [_env("RELAY_SESSION"), _env("VK_SESSION")] + re.split(r"[,\s;]+", _env("VK_EXTRA_SESSIONS"))
+    out: list[str] = []
+    for x in raw:
+        x = x.strip().strip("\"'")
+        if x and x not in out:
+            out.append(x)
+    return out
 
 
 def configured() -> bool:
-    return bool(_session() and _env("TELEGRAM_API_ID").isdigit() and _env("TELEGRAM_API_HASH")) and _env("RELAY_OFF") not in ("1", "true", "yes")
+    return bool(sessions() and _env("TELEGRAM_API_ID").isdigit() and _env("TELEGRAM_API_HASH")) and _env("RELAY_OFF") not in ("1", "true", "yes")
 
 
 def bots_for(site: str) -> list[str]:
@@ -71,44 +78,53 @@ def classify(msg) -> str:
     return ""
 
 
-_client = None
+_clients: dict[int, object] = {}
 _conn_lock = asyncio.Lock()
-_bot_locks: dict[str, asyncio.Lock] = {}
-_sent: list[float] = []                 # times of the last sends (rate limit)
+_bot_locks: dict[tuple[int, str], asyncio.Lock] = {}
+_sent: dict[int, list[float]] = {}      # account -> times of its last sends (rate limit per account)
+_bad_acc: dict[int, float] = {}         # account -> skip until (logged out / limited)
+_rr = 0
 _fails = 0
 _pause_until = 0.0
 
 
-async def client():
-    global _client
+async def client(i: int = 0):
     async with _conn_lock:
-        if _client is not None and _client.is_connected():
-            return _client
+        c = _clients.get(i)
+        if c is not None and c.is_connected():
+            return c
         from telethon import TelegramClient
         from telethon.sessions import StringSession
-        c = TelegramClient(StringSession(_session()), int(_env("TELEGRAM_API_ID")), _env("TELEGRAM_API_HASH"))
+        c = TelegramClient(StringSession(sessions()[i]), int(_env("TELEGRAM_API_ID")), _env("TELEGRAM_API_HASH"))
         await c.connect()
         if not await c.is_user_authorized():
             await c.disconnect()
-            raise RelayError("the relay session is not logged in (make a new RELAY_SESSION)")
-        _client = c
+            raise RelayError("session is not logged in (make a new one)")
+        _clients[i] = c
         return c
 
 
-async def whoami() -> str:
-    c = await client()
-    me = await c.get_me()
-    return (me.first_name or me.username or str(me.id))[:30]
+async def whoami_all() -> list[str]:
+    """One line per account for /livetest (name or the problem). Never prints a session."""
+    out = []
+    for i in range(len(sessions())):
+        try:
+            me = await (await client(i)).get_me()
+            out.append(f"#{i + 1} ✅ {(me.first_name or me.username or str(me.id))[:24]}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"#{i + 1} ❌ {type(e).__name__}: {str(e)[:40]}")
+    return out
 
 
-def _rate_ok() -> bool:
+def _rate_ok(i: int) -> bool:
     now = time.time()
-    while _sent and now - _sent[0] > 60:
-        _sent.pop(0)
-    return len(_sent) < _int("RELAY_PER_MIN", 8)
+    lst = _sent.setdefault(i, [])
+    while lst and now - lst[0] > 60:
+        lst.pop(0)
+    return len(lst) < _int("RELAY_PER_MIN", 8)
 
 
-async def _ask(c, bot: str, url: str, folder: str, max_seconds: int) -> list[tuple[str, str]]:
+async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> list[tuple[str, str]]:
     from telethon import events
     q: asyncio.Queue = asyncio.Queue()
 
@@ -118,7 +134,7 @@ async def _ask(c, bot: str, url: str, folder: str, max_seconds: int) -> list[tup
     out: list[tuple[str, str]] = []
     try:
         sent = await c.send_message(bot, url)
-        _sent.append(time.time())
+        _sent.setdefault(i, []).append(time.time())
         deadline = time.monotonic() + _int("RELAY_WAIT", 35)
         while True:
             left = deadline - time.monotonic()
@@ -164,35 +180,50 @@ async def _ask(c, bot: str, url: str, folder: str, max_seconds: int) -> list[tup
 
 
 async def fetch(url: str, site: str, folder: str, max_seconds: int = 1200) -> list[tuple[str, str]]:
-    """[(path, 'video'|'photo')] from the first bot that answers. Raises RelayError when none does (the caller then uses its other engines)."""
-    global _fails, _pause_until
+    """[(path, 'video'|'photo')] from the first bot that answers. The accounts take turns (round robin); one that is logged out, limited or over its
+    per-minute cap is skipped. Raises RelayError when nobody answers (the caller then uses its other engines)."""
+    global _fails, _pause_until, _rr
     bots = bots_for(site)
+    n = len(sessions())
     if not bots or not configured():
         raise RelayError("relay not configured")
     if time.time() < _pause_until:
         raise RelayError("relay paused after repeated silence")
-    if not _rate_ok():
-        raise RelayError("relay rate limit")
-    c = await client()
     errs = []
-    for bot in bots:
-        lock = _bot_locks.setdefault(bot, asyncio.Lock())
-        async with lock:                                     # one link at a time per bot, so answers cannot be mixed up
-            try:
-                got = await _ask(c, bot, url, folder, max_seconds)
-            except RelayError as e:
-                if str(e) == "too long":
-                    raise
-                errs.append(f"{bot}: {e}")
-                continue
-            except Exception as e:  # noqa: BLE001
-                errs.append(f"{bot}: {type(e).__name__}")
-                log.warning("relay %s failed: %s", bot, e)
-                continue
-        if got:
-            _fails = 0
-            return got
-        errs.append(f"{bot}: no media")
+    start = _rr % n
+    _rr += 1
+    for k in range(n):
+        i = (start + k) % n
+        if _bad_acc.get(i, 0) > time.time() or not _rate_ok(i):
+            continue
+        try:
+            c = await client(i)
+        except Exception as e:  # noqa: BLE001
+            _bad_acc[i] = time.time() + 900
+            errs.append(f"account {i + 1}: {type(e).__name__}")
+            continue
+        for bot in bots:
+            lock = _bot_locks.setdefault((i, bot), asyncio.Lock())
+            async with lock:                                 # one link at a time per account and bot, so answers cannot be mixed up
+                try:
+                    got = await _ask(c, i, bot, url, folder, max_seconds)
+                except RelayError as e:
+                    if str(e) == "too long":
+                        raise
+                    errs.append(f"{bot}: {e}")
+                    continue
+                except Exception as e:  # noqa: BLE001
+                    errs.append(f"{bot}: {type(e).__name__}")
+                    log.warning("relay account %d, %s failed: %s", i + 1, bot, e)
+                    if "flood" in type(e).__name__.lower() or "peer" in type(e).__name__.lower():
+                        _bad_acc[i] = time.time() + 600
+                        break
+                    continue
+            if got:
+                _fails = 0
+                return got
+            errs.append(f"{bot}: no media")
+        break                                                # this account asked every bot and got nothing: the bots are silent, another account will not help
     _fails += 1
     if _fails >= 3:
         _pause_until = time.time() + 600

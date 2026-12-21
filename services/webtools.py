@@ -1085,7 +1085,7 @@ async def probe_extra() -> list[tuple[str, str]]:
         if not R.configured():
             out.append(("dl relay (bots)", "➖ RELAY_SESSION / TELEGRAM_API_ID / TELEGRAM_API_HASH not set"))
         else:
-            out.append(("dl relay (bots)", f"✅ session of {await asyncio.wait_for(R.whoami(), 20)} is logged in"))
+            out.append(("dl relay (bots)", " · ".join(await asyncio.wait_for(R.whoami_all(), 40))))
     except Exception as e:  # noqa: BLE001
         out.append(("dl relay (bots)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     # ---- /getsong (JioSaavn)

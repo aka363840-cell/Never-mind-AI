@@ -23,7 +23,9 @@ def test_configured_needs_all_three(monkeypatch):
     monkeypatch.setenv("RELAY_OFF", "1")
     assert not R.configured()
     monkeypatch.delenv("RELAY_OFF"); monkeypatch.delenv("RELAY_SESSION"); monkeypatch.setenv("VK_SESSION", "vk")
-    assert R.configured() and R._session() == "vk"
+    assert R.configured() and R.sessions() == ["vk"]
+    monkeypatch.setenv("VK_EXTRA_SESSIONS", "vk, two\nthree")
+    assert R.sessions() == ["vk", "two", "three"]
 
 
 def test_classify_ignores_status_text():
