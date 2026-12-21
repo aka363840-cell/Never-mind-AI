@@ -146,21 +146,35 @@ async def search(query: str) -> list[dict]:
         return []
 
 
-def build_list(query: str, songs: list[dict]) -> tuple[str, InlineKeyboardMarkup]:
-    while len(songs) > 1 and sum(len(f"{n}. {x['title']} - {x['artist']} (0:00)\n") for n, x in enumerate(songs, 1)) > 3900:
-        songs = songs[:-1]                       # a Telegram message holds 4096 characters
-    key = uuid.uuid4().hex[:8]
+PAGE = 10                                    # songs per page
+
+
+def build_list(query: str, songs: list[dict], page: int = 0, key: str | None = None) -> tuple[str, InlineKeyboardMarkup]:
     now = time.time()
-    registry[key] = {"songs": songs, "ts": now}
-    for k in [k for k, v in registry.items() if now - v["ts"] > 1800]:
-        registry.pop(k, None)
-    lines = [f"🎵 {query}", ""]
-    for n, sg in enumerate(songs, 1):
+    if key is None or key not in registry:
+        key = uuid.uuid4().hex[:8]
+        registry[key] = {"songs": songs, "ts": now, "q": query}
+        for k in [k for k, v in registry.items() if now - v["ts"] > 1800]:
+            registry.pop(k, None)
+    pages = max(1, -(-len(songs) // PAGE))
+    page = min(max(page, 0), pages - 1)
+    lo = page * PAGE
+    head = f"🎵 {query}" + (f"  ·  page {page + 1}/{pages}" if pages > 1 else "")
+    lines = [head, ""]
+    for n, sg in enumerate(songs[lo:lo + PAGE], lo + 1):
         d = f" ({sg['duration'] // 60}:{sg['duration'] % 60:02d})" if sg["duration"] else ""
         lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}")
-    btns = [InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(1, len(songs) + 1)]
-    kb = InlineKeyboardMarkup(inline_keyboard=[btns[i:i + 5] for i in range(0, len(btns), 5)])
-    return "\n".join(lines), kb
+    btns = [InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(lo + 1, min(lo + PAGE, len(songs)) + 1)]
+    rows = [btns[i:i + 5] for i in range(0, len(btns), 5)]
+    if pages > 1:
+        nav = []
+        if page > 0:
+            nav.append(InlineKeyboardButton(text="◀ Prev", callback_data=f"jp|{key}|{page - 1}"))
+        nav.append(InlineKeyboardButton(text=f"{page + 1}/{pages}", callback_data=f"jp|{key}|{page}"))
+        if page < pages - 1:
+            nav.append(InlineKeyboardButton(text="Next ▶", callback_data=f"jp|{key}|{page + 1}"))
+        rows.append(nav)
+    return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 class _Done(Exception):
@@ -262,6 +276,25 @@ async def cmd_getsong(message: Message, command: CommandObject):
         log.exception("getsong search failed")
     finally:
         _busy.discard(message.from_user.id)
+
+
+@router.callback_query(F.data.startswith("jp|"))
+async def on_page(cb: CallbackQuery):
+    if not cb.message:
+        await cb.answer()
+        return
+    try:
+        _, key, pg = cb.data.split("|")
+        rec = registry[key]
+        body, kb = build_list(rec.get("q", "songs"), rec["songs"], int(pg), key)
+    except (ValueError, KeyError):
+        await cb.answer("Expired. Search again.", show_alert=True)
+        return
+    try:
+        await cb.message.edit_text(body, reply_markup=kb, parse_mode=None)
+    except Exception:                        # "message is not modified" (same page tapped) etc.
+        pass
+    await cb.answer()
 
 
 @router.callback_query(F.data.startswith("js|"))
