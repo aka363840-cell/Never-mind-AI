@@ -2,7 +2,7 @@
 
 UNIFIED_API=https://<that service>.up.railway.app  (comma separated list = fail-over). Nothing is called until the user taps "More songs".
 Songs carry u = "<source>:<id>" and via = the site the song came from (shown as a badge in the app). The audio always goes through OUR server
-(/api/u/audio): the file is fetched from whatever site hosts it and cached, so the browser never talks to a third party."""
+(/api/u/audio) only RESOLVES the link and redirects to the site's CDN (like JioSaavn songs, no audio passes through our server). UNIFIED_PROXY=1 switches to downloading + caching the file here instead."""
 from __future__ import annotations
 
 import asyncio
@@ -162,6 +162,35 @@ def _trim() -> None:
     files = sorted((p for p in CACHE.glob("*.*") if p.suffix != ".part"), key=lambda p: p.stat().st_mtime)
     while len(files) > MAX_FILES:
         files.pop(0).unlink(missing_ok=True)
+
+
+_links: dict[str, tuple[float, str]] = {}
+
+
+async def audio_link(u: str) -> str:
+    """The direct HTTPS link of the full-length audio (what the API's /stream gives). Only this tiny lookup runs here: the player then loads the
+    file straight from the site's CDN, exactly like JioSaavn songs, so no audio bytes pass through our server (no bandwidth, disk or CPU cost)."""
+    if not valid(u) or not enabled():
+        raise RuntimeError("unavailable")
+    hit = _links.get(u)
+    if hit and time.time() - hit[0] < 1500:
+        return hit[1]
+    if time.time() - _bad.get(u, 0) < 60:
+        raise RuntimeError("recently failed")
+    src, sid = u.split(":", 1)
+    for q in ("320", "160"):
+        try:
+            r = await _get("/stream", {"source": src, "id": sid, "quality": q}, 30)
+            link = str((r.json().get("audio") or {}).get("url") or "")
+            if link.startswith("https://"):
+                if len(_links) > 500:
+                    _links.clear()
+                _links[u] = (time.time(), link)
+                return link
+        except Exception:  # noqa: BLE001
+            continue
+    _bad[u] = time.time()
+    raise RuntimeError("no full-length audio")
 
 
 async def _fetch(u: str) -> Path:

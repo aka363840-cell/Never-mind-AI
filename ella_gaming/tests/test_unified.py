@@ -71,3 +71,21 @@ def test_sidecar_really_starts_and_answers(monkeypatch):
     finally:
         unified.stop_sidecar()
     assert d["ok"] and "jiosaavn" in d["sources"]
+
+
+def test_audio_link_resolves_without_downloading(monkeypatch):
+    monkeypatch.setenv("UNIFIED_API", "https://a.example.com")
+    unified._links.clear(); unified._bad.clear()
+    seen = []
+
+    async def fake_get(path, params, timeout):
+        seen.append((path, params["quality"]))
+        return _Resp({"audio": {"url": "https://cdn.example.com/a_320.mp3"}})
+    monkeypatch.setattr(unified, "_get", fake_get)
+    assert asyncio.run(unified.audio_link("pagalworld:p1")) == "https://cdn.example.com/a_320.mp3"
+    assert asyncio.run(unified.audio_link("pagalworld:p1")) == "https://cdn.example.com/a_320.mp3" and seen == [("/stream", "320")]   # second call: from memory
+    try:
+        asyncio.run(unified.audio_link("evil:x"))
+        assert False
+    except RuntimeError:
+        pass

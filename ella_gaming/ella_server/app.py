@@ -17,7 +17,7 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -275,6 +275,12 @@ async def unified_audio(request: Request):
         auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
     except auth.AuthError:
         raise ApiError(401, "unauthorized", "Invalid token")
+    if os.getenv("UNIFIED_PROXY", "0") != "1":              # default: redirect to the CDN, no audio bytes through our server
+        try:
+            link = await unified.audio_link(request.query_params.get("k", ""))
+        except RuntimeError:
+            raise ApiError(502, "unavailable", "This song is not available right now")
+        return RedirectResponse(link, status_code=302, headers={"Cache-Control": "private, max-age=600"})
     try:
         path = await unified.audio_file(request.query_params.get("k", ""))
     except RuntimeError:
@@ -508,7 +514,7 @@ def csp(st: Settings) -> str:
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
         f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://*.ytimg.com {imgs}",
-        "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com",
+        "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com https:",
         f"connect-src 'self' {ws} {api}".strip(),
         f"frame-src {frames}",
         "manifest-src 'self'",
