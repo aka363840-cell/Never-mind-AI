@@ -142,6 +142,121 @@ class GeminiProvider:
             raise state["quota"]
         raise state["last"] or AIUnavailable("no key available")
 
+    async def generate_stream(self, system: str, turns: list[ChatTurn], *, on_update, temperature: float = 0.9,
+                              json_mode: bool = False) -> str:
+        body = {
+            "system_instruction": {"parts": [{"text": system}]},
+            "contents": [{"role": t.role, "parts": _parts(t)} for t in turns],
+            "generationConfig": {"maxOutputTokens": self._max_tokens, "temperature": temperature,
+                                 **({"responseMimeType": "application/json"} if json_mode else {})},
+        }
+        order = self._order()
+        if not order:
+            raise AIQuotaExceeded(max(30, int(min(self._rest) - time.monotonic())))
+        t_end = time.monotonic() + self._budget
+        quota: AIQuotaExceeded | None = None
+        last: Exception | None = None
+        tried: set[str] = set()
+
+        async def try_model(model: str) -> str | None:
+            nonlocal quota, last
+            tried.add(model)
+            for idx in order:
+                now = time.monotonic()
+                key = self._keys[idx]
+                if now >= t_end:
+                    break
+                if self._rest[idx] > now or self._quota_rest.get((key, model), 0) > now:
+                    continue
+                try:
+                    text = await self._stream_attempt(model, body, key, t_end, on_update)
+                except AIQuotaExceeded as e:
+                    quota = quota or e
+                    last = e
+                    self._quota_rest[(key, model)] = time.monotonic() + min(max(e.retry_after, 60), 1800)
+                except AIError as e:
+                    last = e
+                    if getattr(e, "auth", False):
+                        self._rest[idx] = time.monotonic() + 600
+                    elif getattr(e, "missing", False):
+                        self._model_rest[model] = time.monotonic() + 6 * 3600
+                        self._model_why[model] = "name not found for these keys"
+                        break
+                    elif getattr(e, "truncated", False):
+                        self._model_rest[model] = time.monotonic() + 120
+                except (aiohttp.ClientError, TimeoutError, asyncio.TimeoutError) as e:
+                    last = AIUnavailable(f"network error: {type(e).__name__}")
+                else:
+                    self.last_model = model
+                    return text
+                await on_update("")
+            return None
+
+        for model in self._models:
+            if (text := await try_model(model)) is not None:
+                return text
+        if (quota is None and self._discover and not getattr(last, "auth", False)
+                and t_end - time.monotonic() > 4 and order):
+            extra = [m for m in await self._discovered(self._keys[order[0]]) if m not in tried]
+            for model in extra:
+                if (text := await try_model(model)) is not None:
+                    return text
+        if quota is not None:
+            raise quota
+        raise last or AIUnavailable("no model available")
+
+    async def _stream_attempt(self, model: str, body: dict, key: str, t_end: float, on_update) -> str:
+        for attempt in range(2 + len(_THINK_MODES)):
+            wait = max(1.0, min(self._req_timeout, t_end - time.monotonic()))
+            try:
+                async with self._sess().post(
+                    f"{BASE}/{model}:streamGenerateContent", params={"alt": "sse"}, json=self._with_think(model, body),
+                    timeout=aiohttp.ClientTimeout(total=wait), headers={"x-goog-api-key": key},
+                ) as r:
+                    if r.status != 200:
+                        try:
+                            data = await r.json(content_type=None)
+                        except Exception:  # noqa: BLE001
+                            data = {}
+                        error = self._error(model, r.status, data, r.headers)
+                        if r.status == 400 and self._think.get(model, 0) < len(_THINK_MODES) - 1:
+                            self._think[model] = self._think.get(model, 0) + 1
+                            continue
+                        raise error
+                    text = ""
+                    visible = ""
+                    finish = ""
+                    async for raw in r.content:
+                        line = raw.decode("utf-8", "replace").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        try:
+                            data = json.loads(line[5:].strip())
+                        except ValueError:
+                            continue
+                        if (data.get("promptFeedback") or {}).get("blockReason"):
+                            await on_update(BLOCKED_REPLY)
+                            return BLOCKED_REPLY
+                        for candidate in data.get("candidates") or []:
+                            finish = str(candidate.get("finishReason") or finish)
+                            parts = (candidate.get("content") or {}).get("parts") or []
+                            delta = "".join(p.get("text", "") for p in parts if isinstance(p, dict) and not p.get("thought"))
+                            if delta:
+                                text += delta
+                                visible = text
+                                await on_update(visible)
+                    if finish in _BLOCKED_FINISH:
+                        await on_update(BLOCKED_REPLY)
+                        return BLOCKED_REPLY
+                    if text.strip():
+                        return text.strip()
+                    error = AIUnavailable(f"empty response (finishReason={finish or 'unknown'})")
+                    error.truncated = finish == "MAX_TOKENS"
+                    raise error
+            except (aiohttp.ClientError, TimeoutError, asyncio.TimeoutError):
+                raise
+        raise AIUnavailable("Gemini stream request failed")
+
     async def _sweep(self, models: list[str], order: list[int], body: dict, t_end: float, state: dict) -> str | None:
         """BEST model first on EVERY key (the keys take turns), only then the next model on every key, and so on.
         A (key, model) that hit its limit is parked and skipped until its time is over (so the better model comes back by itself)."""

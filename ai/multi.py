@@ -130,6 +130,111 @@ class MultiProvider:
             raise quota
         raise next((e for e in errors if isinstance(e, AIError)), None) or AIUnavailable("AI took too long")
 
+    async def generate_stream(self, system: str, turns: list[ChatTurn], *, on_update, temperature: float = 0.9,
+                              json_mode: bool = False) -> str:
+        queue = self._usable()
+        if not queue:
+            soonest = min(self._providers, key=lambda p: self._rest.get(id(p), 0.0))
+            self._rest.pop(id(soonest), None)
+            queue = [soonest]
+        if not is_hard(turns) and os.getenv("AI_CASUAL_FAST", "0") == "1":
+            queue.sort(key=lambda p: 0 if getattr(p, "name", "") == "groq" else 1)
+        t_end = time.monotonic() + self.budget
+        hedge = max(self._hedge, 8.0) if is_hard(turns) else self._hedge
+        events: asyncio.Queue = asyncio.Queue()
+        pending: dict[asyncio.Task, object] = {}
+        errors: list[Exception] = []
+
+        async def run_provider(provider) -> None:
+            async def update(text: str) -> None:
+                await events.put((asyncio.current_task(), "update", text))
+
+            try:
+                stream = getattr(provider, "generate_stream", None)
+                if stream is None:
+                    result = await provider.generate(system, turns, temperature=temperature, json_mode=json_mode)
+                    await update(result)
+                else:
+                    result = await stream(system, turns, on_update=update, temperature=temperature, json_mode=json_mode)
+            except Exception as e:  # noqa: BLE001
+                await events.put((asyncio.current_task(), "error", e))
+            else:
+                await events.put((asyncio.current_task(), "done", result))
+
+        def launch() -> None:
+            provider = queue.pop(0)
+            pending[asyncio.create_task(run_provider(provider))] = provider
+
+        async def cancel_others(keep: asyncio.Task) -> None:
+            losers = [task for task in pending if task is not keep]
+            for task in losers:
+                pending.pop(task, None)
+                task.cancel()
+            if losers:
+                await asyncio.gather(*losers, return_exceptions=True)
+
+        winner: asyncio.Task | None = None
+        hedge_at = time.monotonic() + hedge
+        try:
+            launch()
+            while pending:
+                now = time.monotonic()
+                left = t_end - now
+                if left <= 0:
+                    break
+                wait = left if winner is not None or not queue else min(left, max(0.0, hedge_at - now))
+                try:
+                    if events.empty():
+                        task, kind, value = await asyncio.wait_for(events.get(), timeout=wait)
+                    else:
+                        task, kind, value = events.get_nowait()
+                except asyncio.TimeoutError:
+                    if queue and winner is None:
+                        launch()
+                        hedge_at = time.monotonic() + hedge
+                        continue
+                    break
+                if task not in pending:
+                    continue
+                provider = pending[task]
+                if kind == "update":
+                    if winner is None and value:
+                        winner = task
+                        await cancel_others(winner)
+                    if task is winner:
+                        await on_update(value)
+                elif kind == "done":
+                    if winner is None:
+                        winner = task
+                        await cancel_others(winner)
+                    if task is winner:
+                        pending.pop(task, None)
+                        self.last_winner = provider.name
+                        return value
+                else:
+                    pending.pop(task, None)
+                    errors.append(value)
+                    self._park(provider, value)
+                    if task is winner:
+                        winner = None
+                        await on_update("")
+                        if queue:
+                            launch()
+                            hedge_at = time.monotonic() + hedge
+                    elif winner is None and queue and not pending:
+                        launch()
+                        hedge_at = time.monotonic() + hedge
+        finally:
+            remaining = list(pending)
+            for task in remaining:
+                task.cancel()
+            if remaining:
+                await asyncio.gather(*remaining, return_exceptions=True)
+        quota = next((e for e in errors if isinstance(e, AIQuotaExceeded)), None)
+        if quota is not None and errors and all(isinstance(e, AIQuotaExceeded) for e in errors):
+            raise quota
+        raise next((e for e in errors if isinstance(e, AIError)), None) or AIUnavailable("AI took too long")
+
     # ------------------------------------------------------------------ owner diagnostics (/aitest, startup log)
     async def self_test(self) -> tuple[bool, str]:
         async def one(p) -> tuple[bool, str]:

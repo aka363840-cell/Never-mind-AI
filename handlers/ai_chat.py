@@ -10,6 +10,7 @@ import time
 from io import BytesIO
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, MessageEntity
 from aiogram.types import User as TgUser
@@ -538,22 +539,99 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         if kind:
             await m.reply(dev_reply(kind, await _dev_tag(bot)))
             return
+    stream_msg = await m.reply("…") if image is None and not sticker and not voice else None
+    cands = {}
+    last_edit = 0.0
+    last_shown = "…"
+    stream_failed = False
+
+    async def stream_update(raw: str) -> None:
+        nonlocal last_edit, last_shown, stream_failed
+        if stream_msg is None or stream_failed:
+            return
+        if leaks_provider(raw):
+            return
+        shown = re.sub(r"@@(\d+)@@", lambda mt: cands.get(int(mt.group(1)), ""), raw)
+        if shown.count("@@") % 2:
+            shown = shown[:shown.rfind("@@")]
+        shown = shown[:3900] or "…"
+        now = time.monotonic()
+        if raw and now - last_edit < 1.0:
+            return
+        visible, entities = _with_tags(shown, cands)
+        if visible == last_shown:
+            return
+        try:
+            await stream_msg.edit_text(visible, parse_mode=None, entities=entities or None)
+            last_edit = now
+            last_shown = visible
+        except TelegramAPIError as e:
+            log.warning("AI streamed message edit failed: %s", e)
+            stream_failed = True
+
+    async def send_result(answer: str) -> None:
+        nonlocal last_shown
+        parts = split_text(answer)
+        if stream_msg is not None and stream_failed:
+            try:
+                await stream_msg.delete()
+            except TelegramAPIError as e:
+                log.warning("AI stale streamed message cleanup failed: %s", e)
+        if stream_msg is not None and not stream_failed and parts:
+            first, entities = _with_tags(parts[0], cands)
+            if first != last_shown:
+                try:
+                    await stream_msg.edit_text(first, parse_mode=None, entities=entities or None)
+                    last_shown = first
+                except TelegramAPIError as e:
+                    log.warning("AI final streamed message edit failed: %s", e)
+                    try:
+                        await stream_msg.delete()
+                    except TelegramAPIError as delete_error:
+                        log.warning("AI stale streamed message cleanup failed: %s", delete_error)
+                    for part in parts:
+                        part, ents = _with_tags(part, cands)
+                        await _send(m, part, parse_mode=None, **({"entities": ents} if ents else {}))
+                    return
+            parts = parts[1:]
+        for part in parts:
+            part, ents = _with_tags(part, cands)
+            await _send(m, part, parse_mode=None, **({"entities": ents} if ents else {}))
+
+    async def send_error(message: str) -> None:
+        if stream_msg is not None and not stream_failed:
+            try:
+                await stream_msg.edit_text(message)
+                return
+            except TelegramAPIError as e:
+                log.warning("AI error message edit failed: %s", e)
+        elif stream_msg is not None:
+            try:
+                await stream_msg.delete()
+            except TelegramAPIError as e:
+                log.warning("AI stale streamed message cleanup failed: %s", e)
+        await _send(m, message)
+
     try:
         async with ChatActionSender.typing(bot=bot, chat_id=m.chat.id):
             cands = {} if sticker else await _tag_candidates(m, bot.id, text)
-            answer = await ai.reply(m.from_user.id, m.chat.id, text, image, mime, context=_context(m, bot.id, voice) + _tag_line(cands) + ("\n" if cands else ""))
+            answer = await ai.reply(
+                m.from_user.id, m.chat.id, text, image, mime,
+                context=_context(m, bot.id, voice) + _tag_line(cands) + ("\n" if cands else ""),
+                on_update=stream_update if stream_msg is not None else None,
+            )
     except AIRateLimited as e:
-        await _send(m, f"✋ Slow down a little — try again in {dur(e.retry_after)}.")
+        await send_error(f"✋ Slow down a little — try again in {dur(e.retry_after)}.")
         return
     except (AIQuotaExceeded, AIUnavailable):
-        await _send(m, unavailable())
+        await send_error(unavailable())
         return
     except Exception:
         log.exception("AI failure")
-        await _send(m, unavailable())
+        await send_error(unavailable())
         return
     if leaks_provider(answer):                        # the AI named a company/model as its maker: never send that
-        await m.reply(dev_reply("dev", await _dev_tag(bot)))
+        await send_result(dev_reply("dev", await _dev_tag(bot)))
         return
     if sticker and answer.strip() == BLOCKED_REPLY:    # the AI's safety filter refused the picture (nudity etc.)
         answer = "🙈 Let's keep the stickers fun and clean here, please! 🦋"
@@ -562,9 +640,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         if sent:
             return
         answer = f"{note}\n\n{answer}"
-    for part in split_text(answer):
-        part, ents = _with_tags(part, cands)
-        await _send(m, part, parse_mode=None, **({"entities": ents} if ents else {}))   # model output is untrusted: plain text + only our own mention entities
+    await send_result(answer)   # model output is untrusted: plain text + only our own mention entities
 
 
 @router.message(Command("ask", "chat", "bot"))

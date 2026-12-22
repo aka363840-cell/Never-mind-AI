@@ -11,6 +11,7 @@ Imports nothing from the game (like the rest of the ai package).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -109,6 +110,116 @@ class OpenAICompatProvider:
         if tried == 0:
             raise AIQuotaExceeded(max(10, int(self.retry_in())))
         raise last or AIUnavailable(f"{self.name}: no key/model available")
+
+    async def generate_stream(self, system: str, turns: list[ChatTurn], *, on_update, temperature: float = 0.9,
+                              json_mode: bool = False) -> str:
+        msgs = [{"role": "system", "content": system}] + [
+            {"role": "assistant" if t.role == "model" else "user", "content": t.text} for t in turns]
+        t_end = time.monotonic() + self.budget
+        quota: AIQuotaExceeded | None = None
+        last: Exception | None = None
+        errors: list[Exception] = []
+        tried = 0
+        n = len(self._keys)
+        self._rr = (self._rr + 1) % n
+        for model in self._models:
+            for k in range(n):
+                idx = (self._rr + k) % n
+                if time.monotonic() >= t_end:
+                    break
+                if max(self._pair_rest.get((idx, model), 0.0), self._key_rest[idx], self._model_rest.get(model, 0.0)) > time.monotonic():
+                    continue
+                tried += 1
+                try:
+                    text = await self._call_stream(model, idx, msgs, temperature, json_mode, t_end, on_update)
+                except AIQuotaExceeded as e:
+                    self._pair_rest[(idx, model)] = time.monotonic() + max(5, min(e.retry_after, 1800))
+                    quota = quota or e
+                    last = e
+                    errors.append(e)
+                except AIError as e:
+                    last = e
+                    errors.append(e)
+                    if getattr(e, "auth", False):
+                        self._key_rest[idx] = time.monotonic() + 600
+                    elif getattr(e, "bad_model", False):
+                        self._model_rest[model] = time.monotonic() + 600
+                        break
+                else:
+                    return text
+                await on_update("")
+        if quota is not None:
+            raise quota
+        if tried == 0:
+            raise AIQuotaExceeded(max(10, int(self.retry_in())))
+        raise last or AIUnavailable(f"{self.name}: no key/model available")
+
+    async def _call_stream(self, model: str, idx: int, msgs: list[dict], temperature: float, json_mode: bool,
+                           t_end: float, on_update) -> str:
+        body = {"model": model, "messages": msgs, "max_tokens": self._max_tokens,
+                "temperature": min(max(temperature, 0.0), 1.0), "stream": True}
+        if self.name == "groq" and "gpt-oss" in model:
+            body["reasoning_effort"] = "low"
+        if json_mode and not self._no_json:
+            body["response_format"] = {"type": "json_object"}
+        wait = max(1.0, min(self._req_timeout, t_end - time.monotonic()))
+        headers = {"Authorization": f"Bearer {self._keys[idx]}", "Content-Type": "application/json", **self._headers}
+        try:
+            async with self._sess().post(self._url, json=body, headers=headers,
+                                         timeout=aiohttp.ClientTimeout(total=wait)) as r:
+                if r.status != 200:
+                    try:
+                        data = await r.json(content_type=None)
+                    except Exception:  # noqa: BLE001
+                        data = {}
+                    err = (data.get("error") if isinstance(data, dict) else None) or {}
+                    msg = str(err.get("message", "") if isinstance(err, dict) else err)[:200]
+                    low = msg.lower()
+                    self.last_error = f"{self.name} {model}: HTTP {r.status} {msg}".strip()
+                    if r.status == 400 and "response_format" in body and ("response_format" in low or "json" in low):
+                        self._no_json = True
+                        body.pop("response_format", None)
+                        return await self._call_stream(model, idx, msgs, temperature, json_mode, t_end, on_update)
+                    if r.status in (402, 429):
+                        retry = r.headers.get("Retry-After", "")
+                        secs = int(float(retry)) if retry.replace(".", "").isdigit() else 60
+                        raise AIQuotaExceeded(max(secs, 900) if r.status == 402 else secs)
+                    error = AIUnavailable(f"HTTP {r.status}")
+                    if r.status in (401, 403):
+                        error.auth = True
+                    elif r.status in (400, 404, 422) and ("model" in low or r.status == 404):
+                        error.bad_model = True
+                    raise error
+                content = ""
+                visible = ""
+                async for raw in r.content:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    try:
+                        data = json.loads(payload)
+                        choices = data.get("choices") or []
+                        delta = choices[0].get("delta", {}).get("content", "") if choices else ""
+                    except (ValueError, KeyError, TypeError, IndexError):
+                        continue
+                    if isinstance(delta, list):
+                        delta = "".join(p.get("text", "") for p in delta if isinstance(p, dict))
+                    if not isinstance(delta, str) or not delta:
+                        continue
+                    content += delta
+                    shown = re.sub(r"<think>.*?</think>", "", content, flags=re.S | re.I)
+                    opening = re.search(r"<think(?:\s|$|>)", shown, re.I)
+                    if opening:
+                        shown = shown[:opening.start()]
+                    if shown != visible:
+                        visible = shown
+                        await on_update(visible)
+                return self._extract({"choices": [{"message": {"content": content}}]})
+        except (aiohttp.ClientError, TimeoutError, asyncio.TimeoutError) as e:
+            raise AIUnavailable(f"{self.name} network error: {type(e).__name__}")
 
     async def self_test(self) -> tuple[bool, str]:
         msgs = [{"role": "system", "content": "Reply with the single word OK."}, {"role": "user", "content": "ping"}]

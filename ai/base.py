@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Awaitable, Callable, Protocol
 
 
 class AIError(Exception):
@@ -37,3 +37,6 @@ class AIProvider(Protocol):
     name: str
 
     async def generate(self, system: str, turns: list[ChatTurn], *, temperature: float = 0.9, json_mode: bool = False) -> str: ...
+
+    async def generate_stream(self, system: str, turns: list[ChatTurn], *, on_update: Callable[[str], Awaitable[None]],
+                              temperature: float = 0.9, json_mode: bool = False) -> str: ...

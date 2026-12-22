@@ -5,6 +5,7 @@ import asyncio
 import os
 import logging
 from datetime import timedelta
+from typing import Awaitable, Callable
 
 from sqlalchemy import delete, select, update
 
@@ -150,7 +151,8 @@ class ChatService:
         if await kv.incr_window("ai:global", 60) > self.global_rpm:   # protect the shared free quota (bot.py scales it by key count)
             raise AIRateLimited(max(1, await kv.ttl("ai:global")))
 
-    async def reply(self, user_id: int, chat_id: int, text: str, image: bytes | None = None, image_mime: str = "image/webp", context: str = "") -> str:
+    async def reply(self, user_id: int, chat_id: int, text: str, image: bytes | None = None, image_mime: str = "image/webp",
+                    context: str = "", on_update: Callable[[str], Awaitable[None]] | None = None) -> str:
         text = text.strip()[: self.max_input]
         if not text:
             return "…"
@@ -164,7 +166,15 @@ class ChatService:
                 history = []
             turns = [ChatTurn(r, c) for r, c in history] + [ChatTurn("user", (context + text) if context else text, image, image_mime)]
             try:
-                answer = await asyncio.wait_for(self.p.generate(system_prompt(), turns, temperature=float(os.getenv("AI_TEMPERATURE", "0.9"))), timeout=getattr(self.p, "budget", 10) + 3)
+                if on_update is not None and hasattr(self.p, "generate_stream"):
+                    answer = await asyncio.wait_for(
+                        self.p.generate_stream(system_prompt(), turns, on_update=on_update,
+                                               temperature=float(os.getenv("AI_TEMPERATURE", "0.9"))),
+                        timeout=getattr(self.p, "budget", 10) + 3)
+                else:
+                    answer = await asyncio.wait_for(
+                        self.p.generate(system_prompt(), turns, temperature=float(os.getenv("AI_TEMPERATURE", "0.9"))),
+                        timeout=getattr(self.p, "budget", 10) + 3)
             except asyncio.TimeoutError:
                 raise AIUnavailable("AI took too long")
             except AIQuotaExceeded as e:
