@@ -273,29 +273,6 @@ async def unified_health(request: Request):
     return JSONResponse(await unified.health(), headers={"Cache-Control": "no-store"})
 
 
-def _bot_only(request: Request) -> None:
-    import hmac
-    want = unified.bot_key()
-    if not want or not hmac.compare_digest(request.headers.get("x-bot-key", ""), want):
-        raise ApiError(401, "unauthorized", "bot only")
-
-
-async def unified_bot_search(request: Request):
-    """For the bot's /getsong: songs of the unified API (the bot has no node of its own)."""
-    limit_ip(request, 60, "ubot")
-    _bot_only(request)
-    return JSONResponse({"songs": await unified.search(request.query_params.get("q", "").strip()[:100], 12)})
-
-
-async def unified_bot_link(request: Request):
-    limit_ip(request, 60, "ubot")
-    _bot_only(request)
-    try:
-        return JSONResponse({"url": await unified.audio_link(request.query_params.get("k", ""))})
-    except RuntimeError:
-        raise ApiError(502, "unavailable", "not available")
-
-
 async def unified_audio(request: Request):
     """A song of the unified API as a plain audio file (same idea as /api/x/audio)."""
     limit_ip(request, 240, "uaudio")
@@ -657,8 +634,6 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
         Route("/api/unified/health", unified_health, methods=["GET"]),
-        Route("/api/unified/bot-search", unified_bot_search, methods=["GET"]),
-        Route("/api/unified/bot-link", unified_bot_link, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/lyrics", music_lyrics, methods=["GET"]),
