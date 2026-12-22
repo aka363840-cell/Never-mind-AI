@@ -43,8 +43,6 @@ def test_streaming_player_origin_is_allowed_in_frame_policy(srv):
     assert status == 200
     frame_src = headers["Content-Security-Policy"].split("frame-src ", 1)[1].split(";", 1)[0]
     assert "https://ella-streaming-8m3k.web.zaka.live" in frame_src
-    connect_src = headers["Content-Security-Policy"].split("connect-src ", 1)[1].split(";", 1)[0]
-    assert "https://ella-streaming-8m3k.web.zaka.live" in connect_src
 
 
 # ------------------------------------------------------------------------------------------------ pure auth

@@ -107,7 +107,7 @@ The bot's global menu button is deliberately **not** changed: setting it to a Mi
 
 ## 5. Ella Streaming
 
-The Mini App's **Movies** tab embeds `https://ella-streaming-8m3k.web.zaka.live/` directly. Video requests go from each viewer's device to that site and its media provider; the Ella Gaming backend does not proxy or store video. The player/site must permit framing by the deployed Mini App origin for the embedded view to load. If the streaming service is unreachable, the tab shows a retryable unavailable state instead of a blank frame or exposing direct external links.
+The Mini App's **Movies** tab embeds `https://ella-streaming-8m3k.web.zaka.live/` directly. Video requests go from each viewer's device to that site and its media provider; the Ella Gaming backend does not proxy or store video. The tab also links to the site's `/player.html` synced player and `/sync-demo.html`. The player/site must permit framing by the deployed Mini App origin for the embedded view to load; the direct links remain available if framing is denied.
 
 ## 6. Deployment
 
