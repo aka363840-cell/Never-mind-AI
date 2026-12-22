@@ -268,6 +268,11 @@ async def extra_audio(request: Request):
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
 
 
+async def unified_health(request: Request):
+    limit_ip(request, 20, "uhealth")
+    return JSONResponse(await unified.health(), headers={"Cache-Control": "no-store"})
+
+
 async def unified_audio(request: Request):
     """A song of the unified API as a plain audio file (same idea as /api/x/audio)."""
     limit_ip(request, 240, "uaudio")
@@ -612,6 +617,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
         Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
+        Route("/api/unified/health", unified_health, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/lyrics", music_lyrics, methods=["GET"]),

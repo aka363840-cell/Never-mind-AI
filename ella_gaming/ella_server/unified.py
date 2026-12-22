@@ -255,3 +255,24 @@ async def audio_file(u: str) -> Path:
             raise RuntimeError("unavailable")
         finally:
             _locks.pop(u, None)
+
+
+_health: tuple[float, dict] = (0.0, {})
+
+
+async def health() -> dict:
+    """Per-source state for the bot's /livetest (one real search, remembered for 5 minutes so it cannot be used to hammer the sources)."""
+    global _health
+    if time.time() - _health[0] < 300 and _health[1]:
+        return _health[1]
+    if not enabled():
+        res = {"enabled": False, "sources": []}
+    else:
+        try:
+            r = await _get("/search", {"q": "kesariya", "source": "all", "limit": 5}, 45)
+            res = {"enabled": True, "inside": not (os.getenv("UNIFIED_API") or "").strip(), "sources": [
+                {"source": x.get("source"), "ok": bool(x.get("ok")), "count": int(x.get("count") or 0)} for x in (r.json().get("sources") or []) if isinstance(x, dict)]}
+        except Exception as e:  # noqa: BLE001
+            res = {"enabled": True, "sources": [], "error": f"{type(e).__name__}: {str(e)[:60]}"}
+    _health = (time.time(), res)
+    return res
