@@ -149,6 +149,63 @@ async def search(query: str) -> list[dict]:
     return []
 
 
+def _mini() -> tuple[str, dict]:
+    """Where the unified API lives (inside the mini-app server) and the header that proves we are the bot. ('', {}) when not available."""
+    import hashlib
+    import hmac
+    base, tok = env_str("ELLA_GAMING_URL").rstrip("/"), env_str("BOT_TOKEN")
+    if not base.startswith("http") or not tok:
+        return "", {}
+    return base, {"X-Bot-Key": hmac.new(tok.encode(), b"unified-api-for-bot", hashlib.sha256).hexdigest()[:40]}
+
+
+async def _unified(query: str) -> list[dict]:
+    """Songs of the unified API (PagalWorld, Gaana, Wynk ...), each with `u` and `via`; the audio link is asked for only when one is picked."""
+    base, hdr = _mini()
+    if not base:
+        return []
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as sess:
+            async with sess.get(base + "/api/unified/bot-search", params={"q": query}, headers=hdr) as r:
+                if r.status != 200:
+                    return []
+                rows = (await r.json(content_type=None)).get("songs") or []
+    except Exception as e:  # noqa: BLE001
+        log.info("unified search failed: %s", e)
+        return []
+    return [{"title": str(x.get("title") or "Unknown")[:100], "artist": str(x.get("artist") or "Unknown")[:100], "duration": int(x.get("duration") or 0),
+             "url": "", "u": str(x["u"]), "via": str(x.get("via") or "")} for x in rows if isinstance(x, dict) and x.get("u")]
+
+
+async def _unified_link(u: str) -> str:
+    base, hdr = _mini()
+    if not base:
+        raise RuntimeError("unified API not reachable")
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=40)) as sess:
+        async with sess.get(base + "/api/unified/bot-link", params={"k": u}, headers=hdr) as r:
+            if r.status != 200:
+                raise RuntimeError(f"no link (HTTP {r.status})")
+            return str((await r.json(content_type=None)).get("url") or "")
+
+
+def _dk(sg: dict) -> str:
+    return re.sub(r"\W+", "", sg["title"].lower()) + "|" + re.sub(r"\W+", "", sg["artist"].lower().split(",")[0])
+
+
+async def search_all(query: str) -> list[dict]:
+    """JioSaavn first; the unified API's songs follow (marked with their site), without repeats. The unified part never holds the search up for long."""
+    saavn, uni = await asyncio.gather(search(query), asyncio.wait_for(_unified(query), 12), return_exceptions=True)
+    saavn = saavn if isinstance(saavn, list) else []
+    uni = uni if isinstance(uni, list) else []
+    seen = {_dk(x) for x in saavn}
+    extra_songs = []
+    for x in uni:
+        if _dk(x) not in seen:
+            seen.add(_dk(x))
+            extra_songs.append(x)
+    return saavn + extra_songs
+
+
 PAGE = 10                                    # songs per page
 
 
@@ -166,7 +223,7 @@ def build_list(query: str, songs: list[dict], page: int = 0, key: str | None = N
     lines = [head, ""]
     for n, sg in enumerate(songs[lo:lo + PAGE], lo + 1):
         d = f" ({sg['duration'] // 60}:{sg['duration'] % 60:02d})" if sg["duration"] else ""
-        lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}")
+        lines.append(f"{n}. {sg['title']} - {sg['artist']}{d}" + (f"  ✦ {sg['via']}" if sg.get("via") else ""))
     btns = [InlineKeyboardButton(text=str(n), callback_data=f"js|{key}|{n - 1}") for n in range(lo + 1, min(lo + PAGE, len(songs)) + 1)]
     rows = [btns[i:i + 5] for i in range(0, len(btns), 5)]
     if pages > 1:
@@ -196,6 +253,10 @@ async def _send_audio(**kw):
 
 async def send_song(chat_id: int, sg: dict, user) -> Message:
     """Telegram fetches the file from the link itself; if it refuses, the bytes are downloaded and uploaded."""
+    if sg.get("u") and not sg.get("url"):                         # unified-API song: the link is asked for now, not at search time
+        sg = {**sg, "url": await _unified_link(sg["u"])}
+        if not sg["url"].startswith("https://"):
+            raise RuntimeError("no audio link")
     meta = dict(title=sg["title"], performer=sg["artist"], duration=sg["duration"] or None, **_caption(user))
     try:
         await bot.send_chat_action(chat_id=chat_id, action="upload_voice")
@@ -275,7 +336,7 @@ async def cmd_getsong(message: Message, command: CommandObject):
         return
     try:
         status = await message.reply(f"🔍 Searching: {query}", parse_mode=None)
-        songs = await search(query)
+        songs = await search_all(query)
         if not songs:
             await status.edit_text("❌ Nothing found. Check the spelling or try artist + song name.", parse_mode=None)
             return

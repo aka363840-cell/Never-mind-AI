@@ -276,3 +276,10 @@ async def health() -> dict:
             res = {"enabled": True, "sources": [], "error": f"{type(e).__name__}: {str(e)[:60]}"}
     _health = (time.time(), res)
     return res
+
+
+def bot_key() -> str:
+    """Shared secret between the bot and this server, derived from the bot token both already have (no new variable)."""
+    import hmac
+    tok = (os.getenv("ELLA_BOT_TOKEN") or "").strip()
+    return hmac.new(tok.encode(), b"unified-api-for-bot", hashlib.sha256).hexdigest()[:40] if tok else ""
