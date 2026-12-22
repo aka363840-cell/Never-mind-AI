@@ -555,7 +555,7 @@ def csp(st: Settings) -> str:
         "font-src https://fonts.gstatic.com",
         f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://*.ytimg.com {imgs} https:",
         "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com https:",
-        f"connect-src 'self' {ws} {api}".strip(),
+        f"connect-src 'self' {MOVIE_APP_ORIGIN} {ws} {api}".strip(),
         f"frame-src {frames}",
         "manifest-src 'self'",
         "base-uri 'none'", "form-action 'none'", "object-src 'none'",

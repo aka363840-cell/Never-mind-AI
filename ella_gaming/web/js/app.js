@@ -139,20 +139,48 @@ function setTab(tab) {
 // Movies stream directly from Ella Streaming; video bytes never pass through this app's backend.
 function renderMovies() {
   const site = "https://ella-streaming-8m3k.web.zaka.live/";
+  const state = h("div", { class: "movies-state" },
+    h("span", { class: "spinner" }),
+    h("p", {}, "Loading Ella Movies..."));
+  const frame = h("iframe", {
+    class: "movies-frame",
+    title: "Ella Movies",
+    allow: "autoplay; fullscreen; picture-in-picture; encrypted-media",
+    allowfullscreen: true,
+    referrerpolicy: "no-referrer",
+  });
   const screen = h("section", { class: "movies-screen" },
     h("div", { class: "movies-head" }, h("h1", {}, "Ella Movies"), h("p", {}, "Browse and watch solo or together.")),
-    h("iframe", {
-      class: "movies-frame",
-      src: site,
-      title: "Ella Streaming",
-      allow: "autoplay; fullscreen; picture-in-picture; encrypted-media",
-      allowfullscreen: true,
-      referrerpolicy: "no-referrer",
-    }),
-    h("div", { class: "movies-links" },
-      h("a", { href: site + "player.html", target: "_blank", rel: "noopener noreferrer" }, "Open synced player"),
-      h("a", { href: site + "sync-demo.html", target: "_blank", rel: "noopener noreferrer" }, "Watch-together demo")));
+    h("div", { class: "movies-wrap" }, state, frame));
   view.replaceChildren(screen);
+
+  let attempt = 0;
+  const load = async () => {
+    const current = ++attempt;
+    state.replaceChildren(h("span", { class: "spinner" }), h("p", {}, "Loading Ella Movies..."));
+    frame.removeAttribute("src");
+    frame.hidden = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      await fetch(site, { mode: "no-cors", cache: "no-store", signal: controller.signal });
+      if (current !== attempt) return;
+      frame.src = site;
+      frame.hidden = false;
+      state.hidden = true;
+    } catch {
+      if (current !== attempt) return;
+      frame.hidden = true;
+      state.replaceChildren(
+        h("span", { class: "movies-unavailable", "aria-hidden": "true" }, "!"),
+        h("h3", {}, "Movies are temporarily unavailable"),
+        h("p", {}, "The streaming service is not reachable right now."),
+        h("button", { class: "btn ghost", type: "button", onclick: load }, "Try again"));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  load();
 }
 
 // ------------------------------------------------------------------ HOME
