@@ -518,7 +518,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".fp .fp-btn", has_text="⏭").click()
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 2")
     page.locator(".fp .p-bar .ib").click()                              # queue
-    expect(page.locator(".q-row")).to_have_count(3)
+    expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)   # only 1 song was left, so similar songs were added and are shown
+    assert page.locator(".q-row").count() > 3
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".m-search input").fill("kes")                         # search -> songs + albums & playlists
@@ -526,6 +527,15 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")   # the unified API is in the FIRST list, marked with its site
     expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)                                      # its duplicate of a JioSaavn song is dropped
     expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(0)                                  # the credit catalogue waits for the tap
+    page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
+    expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
+    page.locator(".mini-main").click()
+    page.locator(".fp .p-bar .ib").click()
+    expect(page.locator(".q-row").first).to_be_visible()
+    expect(page.locator(".q-row.on")).to_have_count(1)
+    expect(page.locator(".q-row", has_text="Unified Song")).to_have_count(1)
+    expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)
+    page.locator(".fp .p-bar .back").click()
     page.locator(".m-more").click()                                     # ONE tap: the credit catalogue
     expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(1)
     expect(page.locator(".m-more")).to_have_count(0)

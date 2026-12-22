@@ -32,7 +32,9 @@ export function moreBtn(first, loadStage, have, onAdd, stale) {
   return b;
 }
 export { audio, art, fmt };
-const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0 };
+let AUTO = true;                                         // autoplay is ON unless the listener switched it off (remembered)
+try { AUTO = localStorage.getItem("ella.autoplay") !== "0"; } catch {}
+const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0, auto: AUTO, seed: "", pending: null };
 let CTX = null, miniEl = null, fullOpen = null;
 const subs = new Set();                                  // UI listeners (mini player, full player, list rows)
 const emit = () => subs.forEach((f) => { try { f(); } catch {} });
@@ -61,7 +63,28 @@ function load(autoplay) {
   if (!s) return;
   audio.src = srcOf(s);
   if (autoplay) audio.play().catch(() => { Q.playing = false; emit(); });
-  setSession(s); showMini(); emit();
+  setSession(s); showMini(); emit(); fillAuto();
+}
+// Autoplay: when fewer than 2 songs are left, songs like the current one (same artist, JioSaavn + unified API) are added to the queue and shown there.
+function fillAuto() {
+  const s = cur();
+  if (!s || !Q.auto || hooks.room || Q.repeat === "all" || Q.pending || Q.seed === s.id) return;
+  if (Q.order.length - Q.pos - 1 >= 2) return;
+  Q.seed = s.id;
+  Q.pending = (async () => {
+    try {
+      const d = await api.music(`related?title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}`);
+      const seen = new Set(Q.songs.map(dupKey));
+      const add = (d.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 15);
+      add.forEach((x) => { Q.songs.push({ ...x, auto: true }); Q.order.push(Q.songs.length - 1); });
+      if (add.length) emit();
+    } catch {} finally { Q.pending = null; }
+  })();
+}
+function setAuto() {
+  Q.auto = !Q.auto; try { localStorage.setItem("ella.autoplay", Q.auto ? "1" : "0"); } catch {}
+  if (Q.auto) { Q.seed = ""; fillAuto(); }
+  CTX && CTX.toast(Q.auto ? "Autoplay on" : "Autoplay off"); emit();
 }
 export function addToQueue(s) {
   if (!Q.songs.length) { playList([s], 0); return; }
@@ -70,6 +93,10 @@ export function addToQueue(s) {
 function next(auto = false) {
   if (!Q.songs.length) return;
   if (Q.pos + 1 < Q.order.length) { Q.pos++; load(true); return; }
+  if (auto && Q.auto && Q.pending && Q.repeat !== "all") {            // autoplay songs are still on their way
+    Q.pending.then(() => { if (Q.pos + 1 < Q.order.length) { Q.pos++; load(true); } else { Q.playing = false; emit(); } });
+    return;
+  }
   if (Q.repeat === "all" || !auto) {
     if (Q.shuffle) Q.order = shuffled(Q.songs.length);
     Q.pos = 0; load(true); return;
@@ -124,9 +151,9 @@ function art(src, cls = "") {
 }
 const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}));
 
-function songRow(s, list, i) {
+function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
-    h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); playList(list, i); } },
+    h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
       art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "From the extra music API" }, "✦ " + s.via) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
@@ -201,9 +228,9 @@ export function renderListen(ctx) {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
       const songs = s.songs || [], cols = [...(a.items || []), ...(p.items || [])];
-      const list = h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i)));
+      const list = h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i, true)));
       const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
-        (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }, () => my !== seq || !alive()) : null;
+        (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1, true)); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
         songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
@@ -299,10 +326,14 @@ function openFull(ctx) {
     lyrEl.hidden = !showLyr; main.classList.toggle("with-lyrics", showLyr);
     if (showLyr && lyrFor !== s.id) loadLyrics();
     if (showQueue) {
-      queueEl.replaceChildren(h("h3", {}, "Up next"), ...Q.order.map((idx, p) => {
+      const rows = [];
+      Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
-        return h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : ""));
-      }));
+        if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
+        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
+      });
+      queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
+        Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);
     }
   }
   async function loadLyrics() {

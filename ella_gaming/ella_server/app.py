@@ -313,6 +313,24 @@ async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
     return saavn + uni
 
 
+async def music_related(request: Request):
+    """Autoplay: songs like the playing one (same artist; JioSaavn + the unified API, never the credit catalogue)."""
+    limit_ip(request)
+    await authed(request)
+    title = request.query_params.get("title", "").strip()[:100]
+    artist = request.query_params.get("artist", "").split(",")[0].strip()[:80]
+    q = artist or title
+    if len(q) < 2:
+        return JSONResponse({"songs": []})
+    try:
+        songs = await _mixed(q, 1, 30)
+    except RuntimeError as e:
+        raise ApiError(503, "music_unavailable", str(e))
+    same = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", title).lower())
+    songs = [x for x in songs if re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", x["title"]).lower()) != same]
+    return JSONResponse({"songs": songs[:25]}, headers={"Cache-Control": "private, max-age=600"})
+
+
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -637,6 +655,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/lyrics", music_lyrics, methods=["GET"]),
+        Route("/api/music/related", music_related, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),
         Route("/api/music/{kind}/{cid}", music_collection, methods=["GET"]),
         Route("/api/admin/report", admin_report, methods=["GET"]),
