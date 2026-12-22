@@ -105,9 +105,13 @@ Telegram only allows Mini App buttons in **private chats**. In groups the button
 `/app` is listed in `/help → 🕹 Games` and, per your project rules, is **not** in the "/" command menu.
 The bot's global menu button is deliberately **not** changed: setting it to a Mini App would replace the commands-list button in every chat.
 
-## 5. Deployment
+## 5. Ella Streaming
 
-### 5.1 Backend (+ frontend) on a VPS – recommended
+The Mini App's **Movies** tab embeds `https://ella-streaming-8m3k.web.zaka.live/` directly. Video requests go from each viewer's device to that site and its media provider; the Ella Gaming backend does not proxy or store video. The tab also links to the site's `/player.html` synced player and `/sync-demo.html`. The player/site must permit framing by the deployed Mini App origin for the embedded view to load; the direct links remain available if framing is denied.
+
+## 6. Deployment
+
+### 6.1 Backend (+ frontend) on a VPS – recommended
 
 1. A small Linux VPS (1 vCPU / 1 GB is enough; the first Chromium scan benefits from 2 GB) and a domain pointing at it.
 2. `git clone`/copy the project, then in `ella_gaming/` follow §1 (venv, `pip install`, `playwright install --with-deps chromium`, `.env`).
@@ -119,20 +123,20 @@ The bot's global menu button is deliberately **not** changed: setting it to a Mi
 6. Run **one** server process (rate-limit and scan state are in memory). It is asynchronous and handles many simultaneous players;
    the bot runs as a separate process and is never blocked by it.
 
-### 5.2 Platforms (Railway / Render / Fly.io)
+### 6.2 Platforms (Railway / Render / Fly.io)
 
 Deploy the `ella_gaming/` folder as its own service (Dockerfile provided). Mount a **persistent volume at `/data`** (SQLite lives
 there), set the env vars from `.env.example`, and use the platform's HTTPS domain as `ELLA_PUBLIC_URL`. The platform's proxy sets
 `X-Forwarded-For`, so keep `ELLA_TRUST_PROXY=true`.
 
-### 5.3 Option B – frontend on a static host (Cloudflare Pages / Netlify / GitHub Pages)
+### 6.3 Option B – frontend on a static host (Cloudflare Pages / Netlify / GitHub Pages)
 
 Optional. Upload the `web/` folder, set `API_BASE` in `web/js/config.js` to the backend's https origin, and on the backend set
 `ELLA_SERVE_FRONTEND=0`, `ELLA_ALLOWED_ORIGINS=https://your-frontend-origin`, and `ELLA_PUBLIC_URL=https://your-frontend-origin`
 (this is the URL you give BotFather and the bot). The static host should also send a CSP; copy the one from `ella_server/app.py: csp()`.
 Same-origin hosting (§5.1) is simpler and was the tested configuration.
 
-### 5.4 Database
+### 6.4 Database
 
 SQLite in WAL mode: `$ELLA_DATA_DIR/ella_gaming.sqlite3`. Separate file from the bot's database, no shared tables, created and migrated
 automatically on start. Tables: `players`, `favorites`, `recent_games`, `launches` (with measured session duration), `game_checks`.
@@ -140,12 +144,12 @@ Back it up with `deploy/backup.sh` (online-safe, keeps 14). The data is the play
 Telegram, an optional nickname, and their game activity. Nothing else. SQLite is plenty for thousands of concurrent players on
 this workload; if you outgrow it, the access layer is one file (`db.py`).
 
-### 5.5 Environment variables
+### 6.5 Environment variables
 
 All variables, with defaults, are documented in `.env.example`. Required: `ELLA_BOT_TOKEN`, `ELLA_SESSION_SECRET`, `ELLA_PUBLIC_URL`.
 The server refuses to start without a ≥ 32-char secret and a token (outside `ELLA_DEV=1`). Secrets are only ever read from the environment.
 
-### 5.6 BotFather
+### 6.6 BotFather
 
 1. `/mybots` → your bot → **Bot Settings** → **Configure Mini App** (called "Main Mini App") → enable, URL = `ELLA_PUBLIC_URL`. This adds an
    **Open app** button on the bot's profile and the link `https://t.me/YourBot?startapp`. (BotFather's menu wording changes over time; follow its prompts.)

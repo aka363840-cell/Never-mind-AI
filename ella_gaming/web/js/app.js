@@ -109,7 +109,7 @@ function section(title, body, more) {
 }
 
 // ------------------------------------------------------------------ navigation
-const TABS = [["games", "Home"], ["premium", "Premium"], ["listen", "Listen"], ["profile", "Profile"]];
+const TABS = [["games", "Home"], ["premium", "Premium"], ["listen", "Listen"], ["movies", "Movies"], ["profile", "Profile"]];
 function buildNav() {
   nav.querySelectorAll(".nav-btn").forEach((b) => {
     const [id, label] = TABS.find((t) => t[0] === b.dataset.tab);
@@ -132,8 +132,27 @@ function setTab(tab) {
   S.scroll[S.tab] = window.scrollY;
   S.tab = tab; syncNav(); syncBack();
   renderToken++;
-  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), listen: () => renderListen({ ...PCTX, view, alive: ((t) => () => t === renderToken)(renderToken) }), leaderboard: () => renderLeaderboard(), profile: renderProfile })[tab]();
+  ({ home: renderHome, games: () => renderGames(), premium: () => renderGames(true), listen: () => renderListen({ ...PCTX, view, alive: ((t) => () => t === renderToken)(renderToken) }), movies: renderMovies, leaderboard: () => renderLeaderboard(), profile: renderProfile })[tab]();
   if (tab !== "home") requestAnimationFrame(() => window.scrollTo(0, S.scroll[tab] || 0)); else window.scrollTo(0, S.scroll.home || 0);
+}
+
+// Movies stream directly from Ella Streaming; video bytes never pass through this app's backend.
+function renderMovies() {
+  const site = "https://ella-streaming-8m3k.web.zaka.live/";
+  const screen = h("section", { class: "movies-screen" },
+    h("div", { class: "movies-head" }, h("h1", {}, "Ella Movies"), h("p", {}, "Browse and watch solo or together.")),
+    h("iframe", {
+      class: "movies-frame",
+      src: site,
+      title: "Ella Streaming",
+      allow: "autoplay; fullscreen; picture-in-picture; encrypted-media",
+      allowfullscreen: true,
+      referrerpolicy: "no-referrer",
+    }),
+    h("div", { class: "movies-links" },
+      h("a", { href: site + "player.html", target: "_blank", rel: "noopener noreferrer" }, "Open synced player"),
+      h("a", { href: site + "sync-demo.html", target: "_blank", rel: "noopener noreferrer" }, "Watch-together demo")));
+  view.replaceChildren(screen);
 }
 
 // ------------------------------------------------------------------ HOME

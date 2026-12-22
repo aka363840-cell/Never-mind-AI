@@ -31,6 +31,7 @@ from .scanner import Scanner
 log = logging.getLogger("ella.app")
 NICK_RX = re.compile(r"^[\w .\-'’·!?+*~()\[\]]{1,24}$", re.UNICODE)
 PLATFORM_RX = re.compile(r"^[a-z0-9_.-]{0,24}$")
+MOVIE_APP_ORIGIN = "https://ella-streaming-8m3k.web.zaka.live"
 
 
 class ApiError(Exception):
@@ -542,7 +543,7 @@ async def api_not_found(request: Request):
 
 # ----------------------------------------------------------------------------------------------- middleware
 def csp(st: Settings) -> str:
-    frames = " ".join(f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts)
+    frames = " ".join([f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts] + [MOVIE_APP_ORIGIN])
     api = " ".join(st.allowed_origins) if not st.serve_frontend else ""
     imgs = " ".join([f"https://{h}" if not st.dev else f"http://{h} https://{h}" for h in st.embed_hosts] + [f"https://{h}" for h in st.image_hosts])
     host = urlparse(st.public_url).netloc
