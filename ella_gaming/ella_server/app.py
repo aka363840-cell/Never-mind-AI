@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, extra, music, premium
+from . import auth, bedroom, categories, extra, music, premium, unified
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -268,6 +268,21 @@ async def extra_audio(request: Request):
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
 
 
+async def unified_audio(request: Request):
+    """A song of the unified API as a plain audio file (same idea as /api/x/audio)."""
+    limit_ip(request, 240, "uaudio")
+    try:
+        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
+    except auth.AuthError:
+        raise ApiError(401, "unauthorized", "Invalid token")
+    try:
+        path = await unified.audio_file(request.query_params.get("k", ""))
+    except RuntimeError:
+        raise ApiError(502, "unavailable", "This song is not available right now")
+    mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4"}.get(path.suffix, "audio/mpeg")
+    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
+
+
 async def music_search(request: Request):
     limit_ip(request)
     await authed(request)
@@ -278,9 +293,14 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            if request.query_params.get("src") == "extra":    # only when the user taps "More songs": every call here costs one API credit
+            # "More songs" works in steps, one tap each: JioSaavn (always) -> unified API (free) -> extra catalogue (costs one API credit per search)
+            src = request.query_params.get("src")
+            if src == "unified":
+                return JSONResponse({"songs": await unified.search(q, 12), "more": extra.enabled()})
+            if src == "extra":
                 return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
-            return JSONResponse({"songs": await music.songs_for(q, 20, page), "more": extra.enabled() and page == 1})
+            nxt = "unified" if unified.enabled() else extra.enabled()
+            return JSONResponse({"songs": await music.songs_for(q, 20, page), "more": nxt if page == 1 else False})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
     except RuntimeError as e:
@@ -584,6 +604,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
         Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
+        Route("/api/u/audio", unified_audio, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
         Route("/api/music/lyrics", music_lyrics, methods=["GET"]),

@@ -231,3 +231,32 @@ def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
     assert s == 200 and b["songs"][0]["x"] == "vXXE9ZhXTuI" and calls["extra"] == 1
     s, b, _ = call(ella, "GET", "/api/music/search?type=songs&page=2&q=hello", token=ta)
     assert b["more"] is False and calls["extra"] == 1
+
+
+def test_more_songs_steps_unified_then_extra(ella, monkeypatch):
+    from ella_server import extra, music, unified
+    calls = {"u": 0, "x": 0}
+
+    async def fake_u(q, limit=12):
+        calls["u"] += 1
+        return [{"id": "u:pagalworld:kesariya", "u": "pagalworld:kesariya", "title": "K", "artist": "A", "url": "u:pagalworld:kesariya", "hq": "u:pagalworld:kesariya",
+                 "duration": 1, "image": "", "album": "", "via": "PagalWorld", "src": "unified"}]
+
+    async def fake_x(q, limit=8):
+        calls["x"] += 1
+        return []
+
+    async def fake_jio(q, n, page):
+        return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
+    monkeypatch.setattr(unified, "search", fake_u)
+    monkeypatch.setattr(unified, "enabled", lambda: True)
+    monkeypatch.setattr(extra, "search", fake_x)
+    monkeypatch.setattr(extra, "enabled", lambda: True)
+    monkeypatch.setattr(music, "songs_for", fake_jio)
+    ta = login(ella, ADA)
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
+    assert b["more"] == "unified" and calls == {"u": 0, "x": 0}                 # first page: JioSaavn only, nothing else called
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=unified&q=hello", token=ta)
+    assert b["songs"][0]["via"] == "PagalWorld" and b["more"] is True and calls == {"u": 1, "x": 0}   # tap 1: unified (free); next step is the credit one
+    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=extra&q=hello", token=ta)
+    assert calls == {"u": 1, "x": 1}                                            # tap 2: the credit catalogue

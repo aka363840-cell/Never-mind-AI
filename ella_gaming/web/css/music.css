@@ -106,3 +106,5 @@
 .fp-line.plain{font-size:19px;color:rgba(255,255,255,.82);padding:4px 2px}
 .fp-lyr-pad{height:34%}.fp-lyr-note{padding:24px 4px;text-align:center;color:rgba(255,255,255,.65);font-size:14px}
 @media (prefers-reduced-motion:reduce){.fp-line,.fp-cover{transition:none}}
+/* badge on songs that come from the extra music API */
+.m-via{font-style:normal;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:3px 8px;border-radius:99px;color:#2a0f1b;background:linear-gradient(135deg,var(--peach),var(--rose));flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

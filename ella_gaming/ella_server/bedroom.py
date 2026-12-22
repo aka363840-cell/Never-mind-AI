@@ -161,8 +161,14 @@ def clean_song(s, by: str) -> dict | None:
         if not extra.VID.match(x):
             return None
         s = {**s, "url": "x:" + x, "hq": "x:" + x, "id": "x:" + x}
+    u = str(s.get("u") or "")
+    if u and not x:                                           # unified-API song: same rule, audio only through our server
+        from . import unified
+        if not unified.valid(u):
+            return None
+        s = {**s, "url": "u:" + u, "hq": "u:" + u, "id": "u:" + u}
     url = str(s.get("url") or "")
-    if not (url.startswith("https://") or x) or len(url) > 600:
+    if not (url.startswith("https://") or x or u) or len(url) > 600:
         return None
     img, hq = str(s.get("image") or ""), str(s.get("hq") or url)
     try:
@@ -172,7 +178,8 @@ def clean_song(s, by: str) -> dict | None:
     return {"id": str(s.get("id") or url)[:60], "title": str(s.get("title") or "Unknown")[:100], "artist": str(s.get("artist") or "")[:100],
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
-            "url": url, "hq": hq if (hq.startswith("https://") or x) and len(hq) <= 600 else url, "by": by[:24], **({"x": x} if x else {})}
+            "url": url, "hq": hq if (hq.startswith("https://") or x or u) and len(hq) <= 600 else url, "by": by[:24], **({"x": x} if x else {}),
+            **({"u": u, "via": str(s.get("via") or "")[:20]} if u and not x else {})}
 
 
 def purge() -> None:

@@ -1,0 +1,178 @@
+"""Second song source: our own Unified Music API (unified_music_api/ in this repo, deployed as its own Railway service).
+
+UNIFIED_API=https://<that service>.up.railway.app  (comma separated list = fail-over). Nothing is called until the user taps "More songs".
+Songs carry u = "<source>:<id>" and via = the site the song came from (shown as a badge in the app). The audio always goes through OUR server
+(/api/u/audio): the file is fetched from whatever site hosts it and cached, so the browser never talks to a third party."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import re
+import time
+from pathlib import Path
+
+log = logging.getLogger("ella.unified")
+SOURCES = {"jiosaavn": "JioSaavn", "gaana": "Gaana", "pagalworld": "PagalWorld", "apple": "Apple", "spotify": "Spotify", "wynk": "Wynk"}
+KEY = re.compile(r"^(" + "|".join(SOURCES) + r"):([\w\-.~%:/+]{1,160})$")
+CACHE = Path(os.getenv("UNIFIED_CACHE_DIR", "/tmp/ella-u"))
+MAX_FILES, MAX_BYTES = 60, 60 * 1024 * 1024
+_cache: dict[str, tuple[float, list]] = {}
+_locks: dict[str, asyncio.Lock] = {}
+_bad: dict[str, float] = {}
+_down: dict[str, float] = {}
+
+
+def apis() -> list[str]:
+    raw = (os.getenv("UNIFIED_API") or "").strip().strip("\"'").lstrip("=")
+    return [a.strip().rstrip("/") for a in re.split(r"[,\s]+", raw) if a.strip().startswith("http")]
+
+
+def enabled() -> bool:
+    return bool(apis())
+
+
+def valid(u: str) -> bool:
+    return bool(KEY.match(u or ""))
+
+
+async def _get(path: str, params: dict, timeout: float):
+    import httpx
+    last = "no host"
+    for base in sorted(apis(), key=lambda b: _down.get(b, 0)):
+        if _down.get(base, 0) > time.time():
+            continue
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as c:
+                r = await c.get(base + path, params=params, headers={"User-Agent": "Ella/1.0"})
+            if r.status_code >= 500 or r.status_code in (401, 402, 403, 429):
+                raise RuntimeError(f"HTTP {r.status_code}")
+            return r
+        except Exception as e:  # noqa: BLE001
+            last = f"{type(e).__name__}: {str(e)[:80]}"
+            _down[base] = time.time() + 120
+            log.warning("unified %s failed: %s", base, last)
+    raise RuntimeError(last)
+
+
+def _to_song(r: dict) -> dict | None:
+    src, sid = str(r.get("source") or ""), str(r.get("sourceId") or "")
+    u = f"{src}:{sid}"
+    if not valid(u) or r.get("isPreview"):
+        return None
+    try:
+        dur = int(float(r.get("duration") or 0))
+    except (TypeError, ValueError):
+        dur = 0
+    if dur > 1200:
+        return None
+    art = str(r.get("artwork") or "")
+    return {"id": "u:" + u, "u": u, "title": str(r.get("title") or "Unknown")[:100], "artist": str(r.get("artist") or ", ".join(r.get("artists") or []))[:100],
+            "album": str(r.get("album") or "")[:80], "duration": dur, "image": art if art.startswith("https://") else "", "url": "u:" + u, "hq": "u:" + u,
+            "src": "unified", "via": SOURCES[src]}
+
+
+async def search(q: str, limit: int = 12) -> list[dict]:
+    if not enabled():
+        return []
+    key = re.sub(r"\s+", " ", q.lower().strip())
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1][:limit]
+    try:
+        r = await _get("/search", {"q": q, "source": "all", "limit": 15}, 30)
+        rows = r.json().get("songs") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("unified search failed: %s", str(e)[:120])
+        return []
+    out, seen = [], set()
+    for x in rows:
+        s = _to_song(x) if isinstance(x, dict) else None
+        k = s and re.sub(r"\W+", "", s["title"].lower()) + "|" + re.sub(r"\W+", "", s["artist"].lower().split(",")[0])
+        if s and k not in seen:
+            seen.add(k)
+            out.append(s)
+    log.warning("unified search %r -> %d songs", q[:40], len(out))
+    if len(_cache) > 300:
+        _cache.clear()
+    _cache[key] = (time.time(), out)
+    return out[:limit]
+
+
+def _path(u: str) -> Path | None:
+    h = hashlib.sha1(u.encode()).hexdigest()[:20]
+    for p in CACHE.glob(h + ".*"):
+        if p.suffix != ".part" and p.stat().st_size > 20_000:
+            return p
+    return None
+
+
+def _trim() -> None:
+    files = sorted((p for p in CACHE.glob("*.*") if p.suffix != ".part"), key=lambda p: p.stat().st_mtime)
+    while len(files) > MAX_FILES:
+        files.pop(0).unlink(missing_ok=True)
+
+
+async def _fetch(u: str) -> Path:
+    import httpx
+    src, sid = u.split(":", 1)
+    link, mime = "", ""
+    for q in ("320", "160"):
+        try:
+            r = await _get("/stream", {"source": src, "id": sid, "quality": q}, 30)
+            a = (r.json().get("audio") or {})
+            link, mime = str(a.get("url") or ""), str(a.get("mime") or "")
+            if link.startswith("https://"):
+                break
+        except Exception:  # noqa: BLE001
+            continue
+    if not link.startswith("https://"):
+        raise RuntimeError("no full-length audio")
+    ext = ".m4a" if ("mp4" in mime or ".mp4" in link or ".m4a" in link) else ".mp3"
+    h = hashlib.sha1(u.encode()).hexdigest()[:20]
+    out, tmp, n = CACHE / (h + ext), CACHE / (h + ext + ".part"), 0
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
+        async with c.stream("GET", link, headers={"User-Agent": "Mozilla/5.0 Ella/1.0"}) as s:
+            s.raise_for_status()
+            with tmp.open("wb") as f:
+                async for chunk in s.aiter_bytes(65536):
+                    n += len(chunk)
+                    if n > MAX_BYTES:
+                        raise RuntimeError("too big")
+                    f.write(chunk)
+    tmp.replace(out)
+    return out
+
+
+async def audio_file(u: str) -> Path:
+    """Cached audio file of a song (downloaded first if needed). RuntimeError = cannot be streamed."""
+    if not valid(u) or not enabled():
+        raise RuntimeError("unavailable")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p = _path(u)
+    if p:
+        p.touch()
+        return p
+    if time.time() - _bad.get(u, 0) < 60:
+        raise RuntimeError("recently failed")
+    async with _locks.setdefault(u, asyncio.Lock()):
+        p = _path(u)
+        if p:
+            return p
+        try:
+            p = await asyncio.wait_for(_fetch(u), 90)
+            if p.stat().st_size < 20_000:
+                p.unlink(missing_ok=True)
+                raise RuntimeError("empty file")
+            log.warning("unified audio %s ok (%d KB)", u, p.stat().st_size // 1024)
+            _trim()
+            return p
+        except asyncio.CancelledError:
+            raise
+        except BaseException as e:  # noqa: BLE001
+            _bad[u] = time.time()
+            log.warning("unified audio %s failed: %s: %s", u, type(e).__name__, str(e)[:160])
+            raise RuntimeError("unavailable")
+        finally:
+            _locks.pop(u, None)

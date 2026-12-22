@@ -1088,6 +1088,21 @@ async def probe_extra() -> list[tuple[str, str]]:
             out.append(("dl relay (bots)", " · ".join(await asyncio.wait_for(R.whoami_all(), 40))))
     except Exception as e:  # noqa: BLE001
         out.append(("dl relay (bots)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    # ---- unified music API (mini app "More songs")
+    ub = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", os.environ.get("UNIFIED_API", "").strip().strip("\"'").lstrip("=")) if x.strip().startswith("http")]
+    if not ub:
+        out.append(("unified music API", "➖ UNIFIED_API not set"))
+    for base in ub:
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as s:
+                async with s.get(base + "/search", params={"q": "kesariya", "source": "all", "limit": "5"}) as r:
+                    d = await r.json(content_type=None)
+            srcs = d.get("sources") or []
+            good = [f"{x['source']} {x.get('count', 0)}" for x in srcs if x.get("ok") and x.get("count")]
+            bad = [x["source"] for x in srcs if not x.get("ok") or not x.get("count")]
+            out.append((f"unified music API", ("✅ " if good else "❌ ") + (", ".join(good) or "no source returned songs") + (f" · down/empty: {', '.join(bad)}" if bad else "")))
+        except Exception as e:  # noqa: BLE001
+            out.append(("unified music API", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     # ---- /getsong (JioSaavn)
     try:
         from services import getsong as G

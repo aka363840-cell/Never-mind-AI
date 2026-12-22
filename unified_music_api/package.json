@@ -1,0 +1,15 @@
+{
+  "name": "unified-music-api",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Unified music API: JioSaavn + Gaana + PagalWorld + Apple Music + Spotify + Wynk — no credentials, full songs only.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "smoke": "node test/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

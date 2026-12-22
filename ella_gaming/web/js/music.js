@@ -10,7 +10,27 @@ audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null };
 // extra-catalogue songs (s.x) are served by our own server as a normal audio file; JioSaavn songs play from their own url
-export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "") : s.url);
+export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
+  : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
+// "More songs" goes in steps, one tap each: unified API (free) -> extra catalogue (costs an API credit). `first` / the answer's `more` names the next step (true = extra).
+const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
+export function moreBtn(first, loadStage, have, onAdd, stale) {
+  let stage = first === true ? "extra" : first;
+  const b = h("button", { class: "m-more", type: "button", onclick: async () => {
+    b.disabled = true; b.textContent = "Searching…";
+    try {
+      const r = await loadStage(stage);
+      if (stale()) return;
+      const seen = new Set(have().map(dupKey));
+      const add = (r.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+      add.forEach(onAdd);
+      if (r.more) { stage = r.more === true ? "extra" : r.more; b.disabled = false; b.textContent = "Even more songs"; }
+      else if (add.length) b.remove();
+      else b.textContent = "No more songs found";
+    } catch (e) { b.disabled = false; b.textContent = "Couldn't load - tap to retry"; }
+  } }, "More songs");
+  return b;
+}
 export { audio, art, fmt };
 const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0 };
 let CTX = null, miniEl = null, fullOpen = null;
@@ -107,7 +127,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); playList(list, i); } },
-      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)),
+      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "From the extra music API" }, "✦ " + s.via) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -179,16 +199,8 @@ export function renderListen(ctx) {
       if (my !== seq || !alive()) return;
       const songs = s.songs || [], cols = [...(a.items || []), ...(p.items || [])];
       const list = h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i)));
-      const more = s.more ? h("button", { class: "m-more", type: "button", onclick: async (ev) => {      // second catalogue: only on tap (saves its daily quota)
-        const b = ev.currentTarget; b.disabled = true; b.textContent = "Searching…";
-        try {
-          const r = await api.music("search?type=songs&src=extra&q=" + encodeURIComponent(q));
-          if (my !== seq || !alive()) return;
-          const add = r.songs || [];
-          for (const x of add) { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }
-          if (add.length) b.remove(); else { b.textContent = "No more songs found"; b.disabled = true; }
-        } catch (e) { b.disabled = false; b.textContent = "Couldn't load - tap to retry"; }
-      } }, "More songs") : null;
+      const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
+        (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
         songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,

@@ -1,0 +1,42 @@
+"""ella_server/unified.py: mapping, de-duplication and key validation (no network)."""
+import asyncio
+
+from ella_server import unified
+
+
+class _Resp:
+    def __init__(self, data):
+        self._d = data
+
+    def json(self):
+        return self._d
+
+
+def test_keys_and_env(monkeypatch):
+    monkeypatch.setenv("UNIFIED_API", "=https://a.up.railway.app/, https://b.example.com")
+    assert unified.apis() == ["https://a.up.railway.app", "https://b.example.com"] and unified.enabled()
+    assert unified.valid("pagalworld:kesariya-mp3") and unified.valid("jiosaavn:KGfDrbWe")
+    assert not unified.valid("evil:abc")
+    assert not unified.valid("jiosaavn:") and not unified.valid("jiosaavn:a b")
+    monkeypatch.delenv("UNIFIED_API")
+    assert not unified.enabled()
+
+
+def test_search_maps_badges_and_drops_previews(monkeypatch):
+    monkeypatch.setenv("UNIFIED_API", "https://a.example.com")
+    unified._cache.clear()
+    rows = [
+        {"source": "pagalworld", "sourceId": "p1", "title": "Kesariya", "artist": "Arijit Singh", "duration": 268, "artwork": "https://i/x.jpg"},
+        {"source": "gaana", "sourceId": "g1", "title": "Kesariya", "artist": "Arijit Singh, Pritam", "duration": 268},        # same song again: dropped
+        {"source": "apple", "sourceId": "a1", "title": "Preview", "artist": "X", "duration": 30, "isPreview": True},
+        {"source": "spotify", "sourceId": "s1", "title": "Long mix", "artist": "X", "duration": 5000},
+        {"source": "wynk", "sourceId": "w1", "title": "Other", "artist": "Y", "duration": 200},
+    ]
+
+    async def fake_get(path, params, timeout):
+        assert path == "/search" and params["source"] == "all"
+        return _Resp({"songs": rows})
+    monkeypatch.setattr(unified, "_get", fake_get)
+    out = asyncio.run(unified.search("kesariya"))
+    assert [(s["u"], s["via"]) for s in out] == [("pagalworld:p1", "PagalWorld"), ("wynk:w1", "Wynk")]
+    assert out[0]["url"] == "u:pagalworld:p1" and out[0]["src"] == "unified" and out[0]["image"] == "https://i/x.jpg"
