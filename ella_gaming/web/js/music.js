@@ -8,7 +8,7 @@ import { api, ApiError, getToken } from "./api.js";
 const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
-export const hooks = { room: false, section: null };
+export const hooks = { room: false, section: null, together: null };
 // extra-catalogue songs (s.x) are served by our own server as a normal audio file; JioSaavn songs play from their own url
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
@@ -240,9 +240,23 @@ export function renderListen(ctx) {
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 900); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); input.blur(); doSearch(input.value.trim()); } });
 
+  // Solo = search + browse, Together = rooms (create / join / live). The last choice is remembered.
+  const lsGet = () => { try { return localStorage.getItem("ella.lmode"); } catch { return null; } };
+  let mode = hooks.together && lsGet() === "together" ? "together" : "solo";
+  const solo = h("div", {}, search, results, home), tog = h("div", {});
+  const segBtn = (k, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, label);
+  const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🛏 Listen together");
+  function setMode(k) {
+    mode = k; try { localStorage.setItem("ella.lmode", k); } catch {}
+    for (const [b, m] of [[bSolo, "solo"], [bTog, "together"]]) { b.classList.toggle("on", mode === m); b.setAttribute("aria-selected", String(mode === m)); }
+    solo.hidden = mode !== "solo"; tog.hidden = mode !== "together";
+    if (mode === "together") tog.replaceChildren(hooks.together(ctx));
+    else tog.replaceChildren();
+  }
   view.replaceChildren(
     h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
-    search, hooks.section ? hooks.section(ctx) : null, results, home);
+    hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
+  setMode(mode);
 
   async function load() {
     home.replaceChildren(skeleton(6));

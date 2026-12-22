@@ -2,9 +2,9 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=13";
-import { bedroomSection, openBedroom, bedroomParam } from "./bedroom.js?v=2";
-musicHooks.section = bedroomSection;
+import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=14";
+import { togetherHub, openBedroom, bedroomParam } from "./bedroom.js?v=3";
+musicHooks.together = togetherHub;
 import { playIntro } from "./intro.js?v=2";
 
 const $ = (s) => document.querySelector(s);

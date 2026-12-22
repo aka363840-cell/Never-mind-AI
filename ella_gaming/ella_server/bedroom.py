@@ -15,9 +15,11 @@ import contextlib
 import json
 import logging
 import os
+import random
 import re
 import secrets
 import time
+from collections import deque
 
 from starlette.responses import JSONResponse
 from starlette.routing import Route, WebSocketRoute
@@ -29,6 +31,7 @@ log = logging.getLogger("ella.bedroom")
 ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_RX = re.compile(r"^(?:[A-Z2-9]{6}|G\d{5,16})$")
 MAX_QUEUE, MAX_MEMBERS, MAX_OWN_ROOMS, EMPTY_TTL, MAX_MSG = 100, 30, 2, 1800, 20_000
+REACTIONS = ("❤️", "🔥", "😂", "😮", "👏", "🎶", "😍", "🥹")
 ROOMS: dict[str, "Room"] = {}
 
 
@@ -69,6 +72,13 @@ class Room:
         self.touched = time.time()
         self.v = 0
         self.closed = False
+        self.control, self.adds = "all", "all"    # who may control playback / add songs: all | host
+        self.repeat = "off"                       # off | all | one
+        self.auto = True                          # autoplay: similar songs are added when the queue runs low
+        self.filling, self.fill_seed = False, ""
+        self.chat: deque = deque(maxlen=50)
+        self.chat_id = 0
+        self.last_say: dict[int, float] = {}      # uid -> time of the last chat message / reaction (rate limit)
 
     def current(self):
         return self.queue[self.idx] if 0 <= self.idx < len(self.queue) else None
@@ -100,7 +110,7 @@ class Room:
         now = time.time()
         return {"code": self.code, "title": self.title, "group": self.group, "host": self.host, "v": self.v,
                 "members": [{"id": m["id"], "name": m["name"], "photo": m["photo"], "host": m["id"] == self.host} for m in self.online()],
-                "queue": self.queue, "idx": self.idx, "playing": bool(self.playing and self.current()),
+                "queue": self.queue, "idx": self.idx, "playing": bool(self.playing and self.current()), "repeat": self.repeat, "auto": self.auto, "control": self.control, "adds": self.adds,
                 "pos": round(self.position(now), 2), "at": int(now * 1000)}
 
     def summary(self) -> dict:
@@ -123,11 +133,23 @@ class Room:
             self.idx = i
             self._at(True, 0.0)
 
-    def advance(self) -> None:
-        if self.idx + 1 < len(self.queue):
+    def advance(self, ended: bool = False) -> None:
+        if self.repeat == "one" and ended:
+            self._at(True, 0.0)
+        elif self.idx + 1 < len(self.queue):
             self.go(self.idx + 1)
+        elif self.repeat == "all" and self.queue:
+            self.go(0)
         else:
             self._at(False, 0.0)                  # last song finished: stop on it
+
+    def event(self, msg: dict) -> None:
+        """Something that is not part of the room state (a chat line, a reaction): sent to everybody once, nothing is kept in the state."""
+        for c in self.conns():
+            c.push(msg)
+
+    def finished(self) -> bool:
+        return self.idx >= 0 and not self.playing and self.idx == len(self.queue) - 1 and self.pos == 0
 
     def add(self, song: dict, now: bool) -> None:
         finished = self.idx >= 0 and not self.playing and self.idx == len(self.queue) - 1 and self.pos == 0
@@ -152,7 +174,7 @@ class Room:
             self._at(self.playing, 0.0)
 
 
-def clean_song(s, by: str) -> dict | None:
+def clean_song(s, by: str, auto: bool = False) -> dict | None:
     if not isinstance(s, dict):
         return None
     x = str(s.get("x") or "")
@@ -179,7 +201,7 @@ def clean_song(s, by: str) -> dict | None:
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
             "url": url, "hq": hq if (hq.startswith("https://") or x or u) and len(hq) <= 600 else url, "by": by[:24], **({"x": x} if x else {}),
-            **({"u": u, "via": str(s.get("via") or "")[:20]} if u and not x else {})}
+            **({"u": u, "via": str(s.get("via") or "")[:20]} if u and not x else {}), **({"auto": True} if auto else {})}
 
 
 def purge() -> None:
@@ -218,7 +240,7 @@ def leave(r: Room, uid: int, conn: Conn) -> None:
     r.broadcast()
 
 
-def apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
+def _apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
     """Run one client message; True = the room state changed (everybody gets the new state)."""
     t = msg.get("t")
     if t == "ping":
@@ -260,7 +282,7 @@ def apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
             return True
     elif t == "ended":                            # every phone reports it; only a report for the CURRENT song counts
         if msg.get("i") == r.idx and r.playing and r.idx >= 0:
-            r.advance()
+            r.advance(True)
             return True
     elif t == "add":
         if len(r.queue) >= MAX_QUEUE:
@@ -275,6 +297,50 @@ def apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
         if isinstance(i, int) and 0 <= i < len(r.queue):
             r.remove(i)
             return True
+    elif t == "repeat":
+        v = str(msg.get("v") or "")
+        if v in ("off", "all", "one") and v != r.repeat:
+            r.repeat = v
+            return True
+    elif t == "auto":
+        on = bool(msg.get("on"))
+        if on != r.auto:
+            r.auto, r.fill_seed = on, ""
+            return True
+    elif t == "shuffle":                          # mixes the songs that are still to come, the playing one stays
+        tail = r.queue[r.idx + 1:]
+        if len(tail) > 1:
+            random.shuffle(tail)
+            r.queue[r.idx + 1:] = tail
+            return True
+    elif t == "chat":
+        text = re.sub(r"\s+", " ", str(msg.get("text") or "")).strip()[:200]
+        now = time.time()
+        if text and now - r.last_say.get(me["id"], 0) >= 0.7:
+            r.last_say[me["id"]] = now
+            r.chat_id += 1
+            line = {"id": r.chat_id, "u": me["id"], "n": me["name"], "x": text, "ts": int(now * 1000)}
+            r.chat.append(line)
+            r.event({"t": "chat", "m": line})
+    elif t == "react":
+        e = str(msg.get("e") or "")
+        now = time.time()
+        if e in REACTIONS and now - r.last_say.get(("r", me["id"]), 0) >= 0.2:
+            r.last_say[("r", me["id"])] = now
+            r.event({"t": "react", "e": e, "n": me["name"], "u": me["id"]})
+    elif t == "perm":                             # host decides who may control playback / add songs
+        if r.host != me["id"]:
+            conn.push({"t": "error", "code": "not_host"})
+            return False
+        ch = False
+        for k in ("control", "adds"):
+            v = msg.get(k)
+            if v in ("all", "host") and getattr(r, k) != v:
+                setattr(r, k, v)
+                ch = True
+        if ch:
+            r.event({"t": "act", "n": me["name"], "x": "changed the room rules: " + ("only the host controls playback" if r.control == "host" else "everybody controls playback") + (", only the host adds songs" if r.adds == "host" else "")})
+        return ch
     elif t == "rename":
         title = str(msg.get("title") or "").strip()[:40]
         if r.host == me["id"] and title:
@@ -286,6 +352,54 @@ def apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
         else:
             close_room(r)
     return False
+
+
+PLAYBACK = {"play", "pause", "seek", "next", "prev", "jump", "shuffle", "repeat", "auto"}
+
+
+def _clock(x: float) -> str:
+    x = int(max(0, x))
+    return f"{x // 60}:{x % 60:02d}"
+
+
+def apply(r: Room, me: dict, msg: dict, conn: Conn) -> bool:
+    """Permission check + activity feed around _apply (who paused, skipped, sought, added...)."""
+    t = msg.get("t")
+    host = r.host == me["id"]
+    if (t in PLAYBACK and r.control == "host" and not host) or (t in ("add", "remove") and r.adds == "host" and not host):
+        conn.push({"t": "error", "code": "locked"})
+        return False
+    before = r.current()
+    n_before = len(r.queue)
+    ok = _apply(r, me, msg, conn)
+    if ok:
+        now = r.current()
+        say = None
+        if t == "play":
+            say = "resumed the music"
+        elif t == "pause":
+            say = "paused the music"
+        elif t == "seek":
+            say = f"skipped to {_clock(r.pos)}"
+        elif t == "next":
+            say = "skipped to the next song"
+        elif t == "prev":
+            say = "went back"
+        elif t == "jump" and now:
+            say = f"played “{now['title']}”"
+        elif t == "add" and len(r.queue) > n_before:
+            say = f"added “{r.queue[-1]['title'] if not msg.get('now') and r.current() is not r.queue[-1] else (now or r.queue[-1])['title']}”" + (" and played it" if msg.get("now") else "")
+        elif t == "remove":
+            say = "removed a song"
+        elif t == "shuffle":
+            say = "shuffled the queue"
+        elif t == "repeat":
+            say = {"off": "turned repeat off", "all": "repeats the whole queue", "one": "repeats this song"}[r.repeat]
+        elif t == "auto":
+            say = "turned autoplay " + ("on" if r.auto else "off")
+        if say:
+            r.event({"t": "act", "n": me["name"], "x": say})
+    return ok
 
 
 def build_routes(m):
@@ -353,6 +467,43 @@ def build_routes(m):
         close_room(r)
         return JSONResponse({"ok": True})
 
+    async def fill(r: Room):
+        """Autoplay for a room: songs like the current one are added (same rule as the solo player); never more than ~12 at a time."""
+        cur = r.current()
+        if not cur or r.filling or not r.auto or r.fill_seed == cur["id"]:
+            return
+        r.filling, r.fill_seed = True, cur["id"]
+        try:
+            q = (cur.get("artist") or "").split(",")[0].strip() or cur.get("title") or ""
+            if len(q) < 2:
+                return
+            from . import unified
+            songs = await asyncio.wait_for(m._mixed(q, 1, 25), 40)
+            have = {unified.dkey(x["title"], x["artist"]) for x in r.queue}
+            add = []
+            for sg in songs:
+                k = unified.dkey(sg.get("title"), sg.get("artist"))
+                cs = clean_song(sg, "Autoplay", True) if k not in have else None
+                if cs:
+                    have.add(k)
+                    add.append(cs)
+                if len(add) >= 12 or len(r.queue) + len(add) >= MAX_QUEUE:
+                    break
+            if add and not r.closed and r.auto:
+                done = r.finished()
+                old = len(r.queue)
+                r.queue.extend(add)
+                if done:
+                    r.go(old)                         # the room had just run out of songs: the first similar one starts by itself
+                r.broadcast()
+        except Exception:  # noqa: BLE001
+            log.debug("bedroom autoplay failed", exc_info=True)
+        finally:
+            r.filling = False
+
+    def want_fill(r: Room) -> bool:
+        return r.auto and not r.closed and r.idx >= 0 and r.idx >= len(r.queue) - 2 and not r.filling and r.repeat != "all"
+
     async def ws_room(ws: WebSocket):
         app = ws.app
         await ws.accept()
@@ -381,6 +532,7 @@ def build_routes(m):
         mem["name"], mem["photo"] = me["name"], me["photo"]
         mem["conns"] = [c for c in mem["conns"] if not c.dead][-3:] + [conn]
         pump = asyncio.create_task(conn.pump())
+        conn.push({"t": "chat_init", "m": list(r.chat)[-30:]})
         r.broadcast()
         try:
             while not conn.dead and not r.closed:
@@ -393,6 +545,8 @@ def build_routes(m):
                     continue
                 if isinstance(msg, dict) and apply(r, me, msg, conn):
                     r.broadcast()
+                if want_fill(r):
+                    asyncio.create_task(fill(r))
         except WebSocketDisconnect:
             pass
         except Exception:
