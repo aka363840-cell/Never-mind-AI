@@ -523,12 +523,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".m-search input").fill("kes")                         # search -> songs + albums & playlists
     expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
-    expect(page.locator(".m-via")).to_have_count(0)                      # plain search: JioSaavn only, no badge
-    page.locator(".m-more").click()                                     # tap 1: unified API songs, marked with a badge; the duplicate of "Song 1" is dropped
-    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")
-    expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)
-    expect(page.locator(".m-more")).to_have_text("Even more songs")
-    page.locator(".m-more").click()                                     # tap 2: the credit catalogue, no badge
+    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")   # the unified API is in the FIRST list, marked with its site
+    expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)                                      # its duplicate of a JioSaavn song is dropped
+    expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(0)                                  # the credit catalogue waits for the tap
+    page.locator(".m-more").click()                                     # ONE tap: the credit catalogue
     expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(1)
     expect(page.locator(".m-more")).to_have_count(0)
     page.locator(".m-rail .m-card", has_text="Top Mix").first.click()   # collection page

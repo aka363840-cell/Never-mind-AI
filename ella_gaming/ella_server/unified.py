@@ -117,7 +117,7 @@ def _to_song(r: dict) -> dict | None:
         dur = 0
     if dur > 1200:
         return None
-    art = str(r.get("artwork") or "")
+    art = str(r.get("artwork") or "").replace("http://", "https://", 1)
     return {"id": "u:" + u, "u": u, "title": str(r.get("title") or "Unknown")[:100], "artist": str(r.get("artist") or ", ".join(r.get("artists") or []))[:100],
             "album": str(r.get("album") or "")[:80], "duration": dur, "image": art if art.startswith("https://") else "", "url": "u:" + u, "hq": "u:" + u,
             "src": "unified", "via": SOURCES[src]}
@@ -195,20 +195,8 @@ async def audio_link(u: str) -> str:
 
 async def _fetch(u: str) -> Path:
     import httpx
-    src, sid = u.split(":", 1)
-    link, mime = "", ""
-    for q in ("320", "160"):
-        try:
-            r = await _get("/stream", {"source": src, "id": sid, "quality": q}, 30)
-            a = (r.json().get("audio") or {})
-            link, mime = str(a.get("url") or ""), str(a.get("mime") or "")
-            if link.startswith("https://"):
-                break
-        except Exception:  # noqa: BLE001
-            continue
-    if not link.startswith("https://"):
-        raise RuntimeError("no full-length audio")
-    ext = ".m4a" if ("mp4" in mime or ".mp4" in link or ".m4a" in link) else ".mp3"
+    link = await audio_link(u)
+    ext = ".m4a" if (".mp4" in link or ".m4a" in link) else ".mp3"
     h = hashlib.sha1(u.encode()).hexdigest()[:20]
     out, tmp, n = CACHE / (h + ext), CACHE / (h + ext + ".part"), 0
     async with httpx.AsyncClient(timeout=30, follow_redirects=True) as c:
@@ -283,3 +271,77 @@ def bot_key() -> str:
     import hmac
     tok = (os.getenv("ELLA_BOT_TOKEN") or "").strip()
     return hmac.new(tok.encode(), b"unified-api-for-bot", hashlib.sha256).hexdigest()[:40] if tok else ""
+
+
+# ------------------------------------------------------------------ mixing into the normal lists
+_tasks: dict[str, "asyncio.Task"] = {}
+_direct: dict[str, tuple[float, bool]] = {}
+OWN_AUDIO = ("jiosaavn", "pagalworld")          # these sites have the full file themselves; the others are only a catalogue matched to one of them
+
+
+def dkey(title: str, artist: str) -> str:
+    return re.sub(r"\W+", "", (title or "").lower()) + "|" + re.sub(r"\W+", "", (artist or "").lower().split(",")[0])
+
+
+async def search_wait(q: str, wait: float = 14.0) -> list[dict]:
+    """The unified search, but never longer than `wait` seconds for the caller: a slow search carries on in the background and is cached for the next time."""
+    if not enabled():
+        return []
+    key = re.sub(r"\s+", " ", q.lower().strip())
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1]
+    t = _tasks.get(key)
+    if t is None or t.done():
+        t = _tasks[key] = asyncio.ensure_future(search(q, 40))
+        t.add_done_callback(lambda _t, k=key: _tasks.pop(k, None))
+    try:
+        return await asyncio.wait_for(asyncio.shield(t), wait)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+async def playable_only(songs: list[dict], limit: int = 8) -> list[dict]:
+    """Catalogue-only songs (Gaana, Apple, Spotify, Wynk) play only when the API finds the full file on JioSaavn / PagalWorld. Those are checked here, so the list
+    never shows a song that then says 'can't play'. Songs of JioSaavn / PagalWorld themselves have the file and are kept as they are."""
+    own = [x for x in songs if x["u"].split(":", 1)[0] in OWN_AUDIO]
+    meta = [x for x in songs if x["u"].split(":", 1)[0] not in OWN_AUDIO][:limit]
+
+    async def ok(x):
+        try:
+            await asyncio.wait_for(audio_link(x["u"]), 10)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+    flags = await asyncio.gather(*(ok(x) for x in meta)) if meta else []
+    good = {x["u"] for x, f in zip(meta, flags) if f}
+    return [x for x in songs if x["u"] in good or x in own]
+
+
+async def mix(q: str, saavn: list[dict], limit: int = 20) -> list[dict]:
+    """The unified API's songs that are NOT already in the JioSaavn list and that really play."""
+    uni = await search_wait(q)
+    have = {dkey(x.get("title"), x.get("artist")) for x in saavn}
+    fresh = [x for x in uni if dkey(x["title"], x["artist"]) not in have]
+    return (await playable_only(fresh))[:limit]
+
+
+async def direct_ok(link: str, origin: str) -> bool:
+    """Can a browser play this link straight from its site? (some sites refuse other sites' players). Remembered for 30 minutes per host."""
+    import httpx
+    from urllib.parse import urlparse
+    host = urlparse(link).hostname or ""
+    hit = _direct.get(host)
+    if hit and time.time() - hit[0] < 1800:
+        return hit[1]
+    ok = False
+    try:
+        async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
+            r = await c.get(link, headers={"Range": "bytes=0-1", "Referer": origin + "/", "Origin": origin, "User-Agent": "Mozilla/5.0"})
+        ctype = r.headers.get("content-type", "").lower()
+        ok = r.status_code in (200, 206) and (ctype.startswith("audio/") or "octet-stream" in ctype or "mpeg" in ctype or "mp4" in ctype)
+    except Exception:  # noqa: BLE001
+        ok = False
+    _direct[host] = (time.time(), ok)
+    log.warning("unified: %s plays directly in the player: %s", host, ok)
+    return ok

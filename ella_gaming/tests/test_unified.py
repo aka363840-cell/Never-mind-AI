@@ -89,3 +89,25 @@ def test_audio_link_resolves_without_downloading(monkeypatch):
         assert False
     except RuntimeError:
         pass
+
+
+def test_mix_drops_duplicates_and_songs_that_cannot_play(monkeypatch):
+    monkeypatch.setenv("UNIFIED_API", "https://a.example.com")
+    unified._cache.clear(); unified._links.clear(); unified._bad.clear()
+    rows = [
+        {"source": "pagalworld", "sourceId": "p1", "title": "New Song", "artist": "Artist", "duration": 200},
+        {"source": "gaana", "sourceId": "g1", "title": "Plays Via Match", "artist": "Artist", "duration": 200},
+        {"source": "apple", "sourceId": "a1", "title": "Cannot Play", "artist": "Artist", "duration": 200},
+        {"source": "wynk", "sourceId": "w1", "title": "Already Here", "artist": "Artist", "duration": 200},
+    ]
+
+    async def fake_get(path, params, timeout):
+        if path == "/search":
+            return _Resp({"songs": rows})
+        if params["id"] == "a1":
+            raise RuntimeError("NO_FULL_AUDIO")
+        return _Resp({"audio": {"url": "https://cdn.example.com/x.mp3"}})
+    monkeypatch.setattr(unified, "_get", fake_get)
+    saavn = [{"title": "Already Here", "artist": "Artist, Other"}]
+    out = asyncio.run(unified.mix("q", saavn))
+    assert [x["title"] for x in out] == ["New Song", "Plays Via Match"]            # duplicate dropped, the one with no full audio dropped

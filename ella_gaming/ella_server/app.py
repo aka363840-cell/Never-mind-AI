@@ -303,18 +303,37 @@ async def unified_audio(request: Request):
         auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
     except auth.AuthError:
         raise ApiError(401, "unauthorized", "Invalid token")
-    if os.getenv("UNIFIED_PROXY", "0") != "1":              # default: redirect to the CDN, no audio bytes through our server
+    if os.getenv("UNIFIED_PROXY", "0") != "1":              # default: redirect to the site's CDN (no audio bytes through our server) when that site lets our player in
         try:
             link = await unified.audio_link(request.query_params.get("k", ""))
         except RuntimeError:
             raise ApiError(502, "unavailable", "This song is not available right now")
-        return RedirectResponse(link, status_code=302, headers={"Cache-Control": "private, max-age=600"})
+        origin = f"{request.url.scheme}://{request.headers.get('host', request.url.netloc)}"
+        if await unified.direct_ok(link, origin):
+            return RedirectResponse(link, status_code=302, headers={"Cache-Control": "private, max-age=600"})
     try:
         path = await unified.audio_file(request.query_params.get("k", ""))
     except RuntimeError:
         raise ApiError(502, "unavailable", "This song is not available right now")
     mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4"}.get(path.suffix, "audio/mpeg")
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
+
+
+async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
+    """JioSaavn songs, then the unified API's extra songs (page 1 only). The unified part is slow at times, so it never holds the list up for long."""
+    if page != 1 or not unified.enabled():
+        return await music.songs_for(q, limit, page)
+    uni_task = asyncio.ensure_future(unified.search_wait(q))          # starts now, runs while JioSaavn answers
+    err = None
+    try:
+        saavn = await music.songs_for(q, limit, page)
+    except RuntimeError as e:
+        saavn, err = [], e
+    uni = await unified.mix(q, saavn)
+    uni_task.cancel()
+    if err and not uni:
+        raise err
+    return saavn + uni
 
 
 async def music_search(request: Request):
@@ -327,14 +346,10 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            # "More songs" works in steps, one tap each: JioSaavn (always) -> unified API (free) -> extra catalogue (costs one API credit per search)
-            src = request.query_params.get("src")
-            if src == "unified":
-                return JSONResponse({"songs": await unified.search(q, 12), "more": extra.enabled()})
-            if src == "extra":
+            # JioSaavn and the unified API are both in the list; the credit catalogue (extra) is called only when the user taps "More songs"
+            if request.query_params.get("src") == "extra":
                 return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
-            nxt = "unified" if unified.enabled() else extra.enabled()
-            return JSONResponse({"songs": await music.songs_for(q, 20, page), "more": nxt if page == 1 else False})
+            return JSONResponse({"songs": await _mixed(q, page), "more": extra.enabled() and page == 1})
         if kind in ("playlist", "album"):
             return JSONResponse({"items": await music.collections_for(q, kind, 20)})
     except RuntimeError as e:
@@ -361,7 +376,8 @@ async def music_category(request: Request):
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)
     try:
-        return JSONResponse({"title": c[1], "emoji": c[2], "songs": await music.songs_for(c[3], 30, page)})
+        return JSONResponse({"title": c[1], "emoji": c[2], "songs": await _mixed(c[3], page, 30),
+                             "q": c[3], "more": extra.enabled()})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
 
@@ -541,7 +557,7 @@ def csp(st: Settings) -> str:
         "script-src 'self' https://telegram.org",
         "style-src 'self' https://fonts.googleapis.com",
         "font-src https://fonts.gstatic.com",
-        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://*.ytimg.com {imgs}",
+        f"img-src 'self' data: https://t.me https://*.telegram.org https://*.telesco.pe https://*.saavncdn.com https://*.jiosaavn.com https://*.ytimg.com {imgs} https:",
         "media-src 'self' https://*.saavncdn.com https://*.jiosaavn.com https:",
         f"connect-src 'self' {ws} {api}".strip(),
         f"frame-src {frames}",

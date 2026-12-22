@@ -12,7 +12,7 @@ export const hooks = { room: false, section: null };
 // extra-catalogue songs (s.x) are served by our own server as a normal audio file; JioSaavn songs play from their own url
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
-// "More songs" goes in steps, one tap each: unified API (free) -> extra catalogue (costs an API credit). `first` / the answer's `more` names the next step (true = extra).
+// "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
 export function moreBtn(first, loadStage, have, onAdd, stale) {
   let stage = first === true ? "extra" : first;
@@ -170,9 +170,12 @@ async function openSongs(ctx, title, sub, image, loader) {
         const d = await loader();
         const songs = d.songs || [];
         if (!songs.length) { body.replaceChildren(h("div", { class: "state" }, h("h3", {}, "Nothing here yet"), h("p", {}, "Try another one."))); return; }
+        const list = h("div", { class: "m-list" }, songs.map((s, i) => songRow(s, songs, i)));
         body.replaceChildren(
           h("div", { class: "m-hero" }, art(d.image || image || songs[0].image, "lg"), h("div", {}, h("h2", {}, d.title || title), h("p", {}, d.subtitle || sub || songs.length + " songs"))),
-          playBar(() => songs), h("div", { class: "m-list" }, songs.map((s, i) => songRow(s, songs, i))));
+          playBar(() => songs), list,
+          d.more && d.q ? moreBtn(true, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(d.q)), () => songs,
+            (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }, () => !body.isConnected) : null);
       } catch (e) { body.replaceChildren(errorBox(nameOf(e), run)); }
     };
     run();

@@ -234,7 +234,7 @@ def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
     assert b["more"] is False and calls["extra"] == 1
 
 
-def test_more_songs_steps_unified_then_extra(ella, monkeypatch):
+def test_first_list_has_both_apis_and_more_calls_only_the_credit_one(ella, monkeypatch):
     from ella_server import extra, music, unified
     calls = {"u": 0, "x": 0}
 
@@ -249,6 +249,7 @@ def test_more_songs_steps_unified_then_extra(ella, monkeypatch):
 
     async def fake_jio(q, n, page):
         return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
+    unified._cache.clear()
     monkeypatch.setattr(unified, "search", fake_u)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(extra, "search", fake_x)
@@ -256,8 +257,6 @@ def test_more_songs_steps_unified_then_extra(ella, monkeypatch):
     monkeypatch.setattr(music, "songs_for", fake_jio)
     ta = login(ella, ADA)
     s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
-    assert b["more"] == "unified" and calls == {"u": 0, "x": 0}                 # first page: JioSaavn only, nothing else called
-    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=unified&q=hello", token=ta)
-    assert b["songs"][0]["via"] == "PagalWorld" and b["more"] is True and calls == {"u": 1, "x": 0}   # tap 1: unified (free); next step is the credit one
+    assert [x["id"] for x in b["songs"]] == ["j1", "u:pagalworld:kesariya"] and b["more"] is True and calls == {"u": 1, "x": 0}   # both APIs, no credit used
     s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=extra&q=hello", token=ta)
-    assert calls == {"u": 1, "x": 1}                                            # tap 2: the credit catalogue
+    assert calls == {"u": 1, "x": 1}
