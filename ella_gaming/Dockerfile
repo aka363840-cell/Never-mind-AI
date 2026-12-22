@@ -12,6 +12,8 @@ ARG WITH_BROWSER=1
 RUN if [ "$WITH_BROWSER" = "1" ]; then playwright install --with-deps chromium; fi
 COPY ella_server ./ella_server
 COPY web ./web
+# Unified music API (Node, no dependencies): started on demand by ella_server/unified.py with the node binary that Playwright ships, so it needs no Railway service of its own
+COPY unified_api ./unified_api
 # Railway rejects the VOLUME keyword (attach a Railway volume at /data instead) and mounts volumes as root, so the server runs as root;
 # Chromium then needs --no-sandbox (see scanner.py), which is fine inside the container.
 RUN mkdir -p /data

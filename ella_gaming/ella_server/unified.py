@@ -1,4 +1,4 @@
-"""Second song source: our own Unified Music API (unified_music_api/ in this repo, deployed as its own Railway service).
+"""Second song source: our own Unified Music API (ella_gaming/unified_api/; by default it runs inside the mini-app container).
 
 UNIFIED_API=https://<that service>.up.railway.app  (comma separated list = fail-over). Nothing is called until the user taps "More songs".
 Songs carry u = "<source>:<id>" and via = the site the song came from (shown as a badge in the app). The audio always goes through OUR server
@@ -24,9 +24,57 @@ _bad: dict[str, float] = {}
 _down: dict[str, float] = {}
 
 
+# Without UNIFIED_API the API runs inside this container: unified_api/server.js on a local port, started on the first "More songs" tap (node comes with Playwright).
+APP_DIR = Path(__file__).resolve().parent.parent / "unified_api"
+SIDECAR = "http://127.0.0.1:18787"
+_proc = None
+
+
+def _node() -> str | None:
+    import shutil
+    n = shutil.which("node")
+    if n:
+        return n
+    try:
+        import playwright
+        p = Path(playwright.__file__).parent / "driver" / "node"
+        return str(p) if p.exists() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _sidecar_possible() -> bool:
+    return (APP_DIR / "server.js").exists() and os.getenv("UNIFIED_SIDECAR", "1") != "0" and bool(_node())
+
+
+async def _ensure_sidecar() -> None:
+    global _proc
+    if _proc is not None and _proc.poll() is None:
+        return
+    import subprocess
+    env = {**os.environ, "PORT": "18787", "NODE_OPTIONS": "--max-old-space-size=96"}
+    _proc = subprocess.Popen([_node(), "server.js"], cwd=str(APP_DIR), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log.warning("unified API started inside this container (pid %s)", _proc.pid)
+    import httpx
+    for _ in range(20):
+        await asyncio.sleep(0.25)
+        try:
+            async with httpx.AsyncClient(timeout=1) as c:
+                if (await c.get(SIDECAR + "/health")).status_code == 200:
+                    return
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def stop_sidecar() -> None:
+    if _proc is not None and _proc.poll() is None:
+        _proc.terminate()
+
+
 def apis() -> list[str]:
     raw = (os.getenv("UNIFIED_API") or "").strip().strip("\"'").lstrip("=")
-    return [a.strip().rstrip("/") for a in re.split(r"[,\s]+", raw) if a.strip().startswith("http")]
+    out = [a.strip().rstrip("/") for a in re.split(r"[,\s]+", raw) if a.strip().startswith("http")]
+    return out or ([SIDECAR] if _sidecar_possible() else [])
 
 
 def enabled() -> bool:
@@ -44,6 +92,8 @@ async def _get(path: str, params: dict, timeout: float):
         if _down.get(base, 0) > time.time():
             continue
         try:
+            if base == SIDECAR:
+                await _ensure_sidecar()
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as c:
                 r = await c.get(base + path, params=params, headers={"User-Agent": "Ella/1.0"})
             if r.status_code >= 500 or r.status_code in (401, 402, 403, 429):

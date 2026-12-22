@@ -19,6 +19,7 @@ def test_keys_and_env(monkeypatch):
     assert not unified.valid("evil:abc")
     assert not unified.valid("jiosaavn:") and not unified.valid("jiosaavn:a b")
     monkeypatch.delenv("UNIFIED_API")
+    monkeypatch.setenv("UNIFIED_SIDECAR", "0")
     assert not unified.enabled()
 
 
@@ -40,3 +41,33 @@ def test_search_maps_badges_and_drops_previews(monkeypatch):
     out = asyncio.run(unified.search("kesariya"))
     assert [(s["u"], s["via"]) for s in out] == [("pagalworld:p1", "PagalWorld"), ("wynk:w1", "Wynk")]
     assert out[0]["url"] == "u:pagalworld:p1" and out[0]["src"] == "unified" and out[0]["image"] == "https://i/x.jpg"
+
+
+def test_runs_inside_the_container_when_no_url_is_set(monkeypatch):
+    monkeypatch.delenv("UNIFIED_API", raising=False)
+    monkeypatch.delenv("UNIFIED_SIDECAR", raising=False)
+    assert (unified.APP_DIR / "server.js").exists()
+    assert unified.apis() == [unified.SIDECAR] if unified._node() else unified.apis() == []
+    monkeypatch.setenv("UNIFIED_SIDECAR", "0")
+    assert unified.apis() == []
+    monkeypatch.setenv("UNIFIED_API", "https://x.example.com")
+    assert unified.apis() == ["https://x.example.com"]                    # an explicit URL always wins
+
+
+def test_sidecar_really_starts_and_answers(monkeypatch):
+    """Starts unified_api/server.js for real and calls /health (the upstream sites are not reachable here, only the server itself is checked)."""
+    import pytest
+    httpx = pytest.importorskip("httpx")
+    if not unified._node():
+        pytest.skip("no node")
+    monkeypatch.delenv("UNIFIED_API", raising=False)
+
+    async def go():
+        await unified._ensure_sidecar()
+        async with httpx.AsyncClient(timeout=3) as c:
+            return (await c.get(unified.SIDECAR + "/health")).json()
+    try:
+        d = asyncio.run(go())
+    finally:
+        unified.stop_sidecar()
+    assert d["ok"] and "jiosaavn" in d["sources"]

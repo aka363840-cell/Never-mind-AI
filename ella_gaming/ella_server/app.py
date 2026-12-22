@@ -587,6 +587,7 @@ def create_app(st: Settings | None = None) -> Starlette:
             with contextlib.suppress(BaseException):
                 await task
             db.close()
+            unified.stop_sidecar()
 
     routes = [
         Route("/healthz", healthz),

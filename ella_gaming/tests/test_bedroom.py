@@ -212,7 +212,8 @@ def test_extra_keys_rotate(monkeypatch):
 
 def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
     import json, urllib.request
-    from ella_server import extra, music
+    from ella_server import extra, music, unified
+    monkeypatch.setattr(unified, "enabled", lambda: False)
     calls = {"extra": 0}
 
     async def fake_extra(q, limit=8):
