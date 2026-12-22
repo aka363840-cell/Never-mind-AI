@@ -539,22 +539,36 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         if kind:
             await m.reply(dev_reply(kind, await _dev_tag(bot)))
             return
-    stream_msg = await m.reply("…") if image is None and not sticker and not voice else None
+    stream_msg = None
+    can_stream = image is None and not sticker and not voice
     cands = {}
     last_edit = 0.0
-    last_shown = "…"
+    last_shown = ""
     stream_failed = False
 
     async def stream_update(raw: str) -> None:
-        nonlocal last_edit, last_shown, stream_failed
-        if stream_msg is None or stream_failed:
+        nonlocal stream_msg, last_edit, last_shown, stream_failed
+        if not can_stream or stream_failed:
+            return
+        if not raw:
+            if stream_msg is not None:
+                try:
+                    await stream_msg.delete()
+                except TelegramAPIError as e:
+                    log.warning("AI partial streamed message cleanup failed: %s", e)
+                    stream_failed = True
+                stream_msg = None
+            last_edit = 0.0
+            last_shown = ""
             return
         if leaks_provider(raw):
             return
         shown = re.sub(r"@@(\d+)@@", lambda mt: cands.get(int(mt.group(1)), ""), raw)
         if shown.count("@@") % 2:
             shown = shown[:shown.rfind("@@")]
-        shown = shown[:3900] or "…"
+        shown = shown[:3900]
+        if not shown:
+            return
         now = time.monotonic()
         if raw and now - last_edit < 1.0:
             return
@@ -562,7 +576,10 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
         if visible == last_shown:
             return
         try:
-            await stream_msg.edit_text(visible, parse_mode=None, entities=entities or None)
+            if stream_msg is None:
+                stream_msg = await m.reply(visible, parse_mode=None, entities=entities or None)
+            else:
+                await stream_msg.edit_text(visible, parse_mode=None, entities=entities or None)
             last_edit = now
             last_shown = visible
         except TelegramAPIError as e:
@@ -618,7 +635,7 @@ async def _talk(m: Message, bot: Bot, ai: ChatService | None, text: str,
             answer = await ai.reply(
                 m.from_user.id, m.chat.id, text, image, mime,
                 context=_context(m, bot.id, voice) + _tag_line(cands) + ("\n" if cands else ""),
-                on_update=stream_update if stream_msg is not None else None,
+                on_update=stream_update if can_stream else None,
             )
     except AIRateLimited as e:
         await send_error(f"✋ Slow down a little — try again in {dur(e.retry_after)}.")
