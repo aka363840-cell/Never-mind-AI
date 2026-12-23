@@ -318,7 +318,7 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
     return out
 
 
-_NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up)\b", re.I)
+_NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b", re.I)
 
 
 def _official_rank(row: dict) -> int:

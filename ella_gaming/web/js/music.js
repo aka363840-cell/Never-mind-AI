@@ -16,7 +16,7 @@ export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComp
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
 export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 1 : 0);
-const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up)\b/i;
+const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
@@ -201,7 +201,7 @@ function songRow(s, list, i, single = false) {
   return row;
 }
 function albumRow(c, ctx) {
-  const sub = [c.subtitle || "Album", c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
+  const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || "Album", c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
   return h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); openCollection(ctx, c); } },
       art(c.image, "sm", c.title), h("span", { class: "m-meta" }, h("b", {}, c.title), h("small", {}, sub)),
@@ -213,7 +213,7 @@ function songCard(s, list, i) {
     sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
-  const sub = [c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
+  const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
     h("small", {}, sub), c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
 }

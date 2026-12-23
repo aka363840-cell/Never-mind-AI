@@ -37,6 +37,7 @@ _CRUMB = re.compile(r'<span[^>]*class="[^"]*\bpj-crumb-current\b[^"]*"[^>]*>(.*?
 _SUB = re.compile(r'<p[^>]*class="[^"]*\bpj-hero-sub\b[^"]*"[^>]*>\s*by\s*<a[^>]*>(.*?)</a>', re.S | re.I)
 _BADGE = re.compile(r'<span[^>]*class="[^"]*\bpj-hero-badge\b[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
 _TRACKS = re.compile(r'(\d+)\s*Tracks?', re.I)
+_NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b", re.I)
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,140}$", re.I)
 CACHE = Path(tempfile.gettempdir()) / "ella-pandujaat"
 MAX_FILES = 30
@@ -77,6 +78,7 @@ def album(href: str, block: str) -> dict | None:
     img = _IMG.search(block)
     return {"id": slug, "kind": "palbum", "title": _text(title.group(1))[:100],
             "subtitle": _text(artist.group(1))[:100] if artist else "",
+            "track": _text(title.group(1))[:100],
             "image": _absolute(img.group(1)) if img else "", "via": "Apple Music"}
 
 
@@ -197,7 +199,19 @@ async def search_albums(query: str = "", limit: int = 20) -> list[dict]:
                 row["tracks"] = info.get("tracks", 0)
             return row
         await asyncio.gather(*(enrich(r) for r in rows), return_exceptions=True)
-        rows.sort(key=lambda r: (r.get("tracks") or 0, r.get("title") or ""), reverse=True)
+
+        def relevance(row):
+            track = str(row.get("track") or row.get("title") or "").lower()
+            words = [w for w in re.split(r"\W+", q.lower()) if w]
+            score = sum(1 for w in words if w in track)
+            if q.lower() in track:
+                score += 3
+            if track.startswith(q.lower()):
+                score += 2
+            return score
+
+        rows.sort(key=lambda r: (1 if _NON_OFFICIAL.search(str(r.get("track") or "")) else 0,
+                                 -relevance(r), -(r.get("tracks") or 0), r.get("title") or ""))
         _cache[key] = (time.time(), rows)
         return rows
     except Exception as e:  # noqa: BLE001
