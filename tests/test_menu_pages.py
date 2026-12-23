@@ -70,7 +70,7 @@ def test_dm_start_card_and_group_start_is_silent():
     flash = st[st.index("async def _flash"):st.index("async def _send_start")]
     assert 'm.answer("⚡")' in flash and "asyncio.sleep(1.5)" in flash and "sent.delete()" in flash   # ⚡ for 1.5 s, then it vanishes
     assert st.index("await _flash(m)") < st.index("await _send_start(m, bot, db_user)")             # flash first, then the video card
-    assert "message_effect_id" in st and 'effect_for(m, "❤️")' in st                                 # ❤️ effect on the video message
+    assert "message_effect_id" in st and "effect_for(m, effects.start_emoji())" in st              # configured effect on the video message
     assert "views.main(db_user.first_name)" in st[st.index("async def help_cmd"):st.index("async def help_page")]
 
 

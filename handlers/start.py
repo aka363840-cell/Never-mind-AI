@@ -84,14 +84,30 @@ _VIDEO_FID_KEY = "start_video_fid"
 
 
 async def _video(m: Message, media, caption: str | None, markup):
-    """Send the intro video as ONE message (video + caption + buttons) with the ❤️ message effect; without the effect if Telegram refuses it."""
-    effect = effects.effect_for(m, "❤️")
+    """Send the intro video as ONE message (video + caption + buttons) with the configured start effect; without it if Telegram refuses."""
+    effect = effects.effect_for(m, effects.start_emoji())
     if effect:
         try:
             return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup, message_effect_id=effect)
         except TelegramBadRequest as e:
             log.debug("video effect rejected (%s) - sending without it", e)
     return await m.answer_video(media, supports_streaming=True, caption=caption, reply_markup=markup)
+
+
+async def _effect_page(cb: CallbackQuery, text: str, markup, emoji: str) -> None:
+    """Callback pages are edits, and Telegram cannot animate edits. In a DM send the page as a new text message with the effect and remove the old one."""
+    msg = cb.message
+    if msg is not None and getattr(msg.chat, "type", None) == "private" and effects.effect_for(msg, emoji):
+        try:
+            await effects.answer(msg, text, markup, emoji=emoji)
+            try:
+                await msg.delete()
+            except TelegramBadRequest:
+                pass
+            return
+        except TelegramBadRequest:
+            log.debug("effect page could not be sent - falling back to edit", exc_info=True)
+    await safe_edit(cb, text, markup)
 
 
 async def _intro_video(m: Message, caption: str | None = None, markup=None) -> Message | None:
@@ -240,7 +256,10 @@ async def help_page(cb: CallbackQuery):
     if part[0].startswith("c"):
         cat, page = int(part[0][1:]), int(part[1]) if len(part) > 1 else 0
     text, markup = views.command_guide(cat, compact=in_group, page=page or 0)
-    await safe_edit(cb, text, markup)
+    if not in_group:
+        await _effect_page(cb, text, markup, effects.help_emoji())
+    else:
+        await safe_edit(cb, text, markup)
     await safe_answer(cb)
 
 
@@ -256,10 +275,14 @@ async def nav(cb: CallbackQuery, db_user: User):
     private = cb.message is not None and cb.message.chat.type == "private"
     if part[1] == "start" and private:                 # ◀️ on the first menu page: back to the start card
         text, markup = views.welcome(db_user.id, db_user.first_name, await _owner_link(cb.bot))
-        await safe_edit(cb, text, markup)
+        await _effect_page(cb, text, markup, effects.start_emoji())
         return await safe_answer(cb)
     text, markup = await render(part[1], db_user, int(part[2]) if len(part) > 2 and part[2].isdigit() else 0, private)
-    await safe_edit(cb, text, markup if part[1] in ("main", "help") else _with_back(markup, f"nav:{part[1]}"))
+    start_card = private and part[1] == "main" and cb.message is not None and "Welcome," in (cb.message.text or cb.message.caption or "")
+    if start_card:                                     # 🎮 Open menu from the DM start card: animate the menu too
+        await _effect_page(cb, text, markup, effects.start_emoji())
+    else:
+        await safe_edit(cb, text, markup if part[1] in ("main", "help") else _with_back(markup, f"nav:{part[1]}"))
     await safe_answer(cb)
 
 
