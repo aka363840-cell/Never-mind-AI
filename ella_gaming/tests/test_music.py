@@ -142,7 +142,7 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(pandujaat, "enabled", lambda: True)
     monkeypatch.setattr(pandujaat, "search", fake_pandu)
     out = asyncio.run(app._mixed("x", 1))
-    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Only YT", "YT")]
+    assert [(x["title"], x.get("via")) for x in out] == [("Only Pandujaat", "Apple Music"), ("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Same", "YT"), ("Only YT", "YT")]
 
 
 def test_pandujaat_album_and_track_parsing():

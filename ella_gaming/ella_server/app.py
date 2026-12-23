@@ -319,14 +319,8 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
 
 
 def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict]) -> list[dict]:
-    """One copy of every unique song, best source first: JioSaavn/unified/Pandujaat before Songspk (128)."""
-    out, seen = [], set()
-    for row in saavn + uni + pandu + sp:
-        key = unified.dkey(row.get("title", ""), row.get("artist", ""))
-        if key and key not in seen:
-            seen.add(key)
-            out.append(row)
-    return out
+    """Every source stays visible: official JioSaavn first, then Pandujaat, then the rest, then Songspk."""
+    return [row for row in pandu + saavn + uni + sp if row]
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
@@ -348,8 +342,7 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             sp = await sp_task
         except Exception as e:  # noqa: BLE001
             log.warning("songspk search failed: %s", e)
-    saavn_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn}
-    sp = [x for x in _dedupe_songs(sp) if unified.dkey(x["title"], x["artist"]) not in saavn_keys]
+    sp = _dedupe_songs(sp)
     uni = await unified.mix(q, saavn, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
@@ -359,8 +352,6 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             pandu = await pandu_task
         except Exception as e:  # noqa: BLE001
             log.warning("pandujaat search failed: %s", e)
-    keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn + uni}
-    sp = [x for x in sp if unified.dkey(x["title"], x["artist"]) not in keys]
     if err and not saavn and not uni and not pandu and not sp:
         raise err
     return _quality_order(saavn, uni, pandu, sp)
@@ -401,7 +392,7 @@ async def music_search(request: Request):
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)
             if kind == "album" and pandujaat.enabled():
-                items = await pandujaat.search_albums(q, 20) + items
+                items = items + await pandujaat.search_albums(q, 20)
             return JSONResponse({"items": items})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
@@ -692,7 +683,12 @@ def create_app(st: Settings | None = None) -> Starlette:
             db.close()
             unified.stop_sidecar()
 
+    async def index_page(request: Request):
+        return FileResponse(st.web_dir / "index.html", media_type="text/html", headers={"Cache-Control": "no-store"})
+
     routes = [
+        Route("/", index_page, methods=["GET"]),
+        Route("/index.html", index_page, methods=["GET"]),
         Route("/healthz", healthz),
         Route("/ads.txt", ads_txt),
         Route("/api/auth/telegram", auth_telegram, methods=["POST"]),

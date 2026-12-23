@@ -35,6 +35,8 @@ _STREAM = re.compile(r'data-src="([^"]+?\.mp3)"', re.I)
 _HERO_COVER = re.compile(r'<img[^>]*class="[^"]*\bpj-hero-cover\b[^"]*"[^>]*\bsrc="([^"]+)"', re.S | re.I)
 _CRUMB = re.compile(r'<span[^>]*class="[^"]*\bpj-crumb-current\b[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
 _SUB = re.compile(r'<p[^>]*class="[^"]*\bpj-hero-sub\b[^"]*"[^>]*>\s*by\s*<a[^>]*>(.*?)</a>', re.S | re.I)
+_BADGE = re.compile(r'<span[^>]*class="[^"]*\bpj-hero-badge\b[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
+_TRACKS = re.compile(r'(\d+)\s*Tracks?', re.I)
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,140}$", re.I)
 CACHE = Path(tempfile.gettempdir()) / "ella-pandujaat"
 MAX_FILES = 30
@@ -133,6 +135,34 @@ async def search(query: str = "", limit: int = 20) -> list[dict]:
         return []
 
 
+async def album_info(slug: str) -> dict:
+    slug = (slug or "").strip().strip("/")
+    if not valid_slug(slug) or not enabled():
+        return {}
+    key = "ai|" + slug
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    url = BASE + "/album/" + quote(slug, safe="-._~")
+    try:
+        status, _h, body = await asyncio.to_thread(http_get, url, _headers(), 12, 3 * 1024 * 1024)
+        if status != 200:
+            return {}
+        page = body.decode("utf-8", "replace")
+        title = _CRUMB.search(page)
+        artist = _SUB.search(page)
+        cover = _HERO_COVER.search(page)
+        badge = _BADGE.search(page)
+        tracks = _TRACKS.search(_text(badge.group(1))) if badge else None
+        out = {"title": _text(title.group(1))[:100] if title else "", "subtitle": _text(artist.group(1))[:100] if artist else "",
+               "image": _absolute(cover.group(1)) if cover else "", "tracks": int(tracks.group(1)) if tracks else 0}
+        _cache[key] = (time.time(), out)
+        return out
+    except Exception as e:  # noqa: BLE001
+        log.warning("pandujaat album info failed for %s: %s", slug, e)
+        return {}
+
+
 async def search_albums(query: str = "", limit: int = 20) -> list[dict]:
     q = (query or "").strip()
     if not enabled() or len(q) < 2 or _bad.get("albums", 0) > time.time():
@@ -159,6 +189,15 @@ async def search_albums(query: str = "", limit: int = 20) -> list[dict]:
                 rows.append(row)
                 if len(rows) >= max(1, min(limit, 40)):
                     break
+        rows = rows[:max(1, min(limit, 40))]
+        async def enrich(row):
+            info = await album_info(row["id"])
+            if info:
+                row.update({k: info[k] for k in ("title", "subtitle", "image") if info.get(k)})
+                row["tracks"] = info.get("tracks", 0)
+            return row
+        await asyncio.gather(*(enrich(r) for r in rows), return_exceptions=True)
+        rows.sort(key=lambda r: (r.get("tracks") or 0, r.get("title") or ""), reverse=True)
         _cache[key] = (time.time(), rows)
         return rows
     except Exception as e:  # noqa: BLE001

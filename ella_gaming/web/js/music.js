@@ -15,7 +15,7 @@ export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComp
   : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.p ? 1 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 2 : 0);
+export const qualityRank = (s) => (s && s.p ? 0 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 2 : 1);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
@@ -202,9 +202,9 @@ function songCard(s, list, i) {
     sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
+  const sub = [c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
-    h("small", {}, c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist")),
-    c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
+    h("small", {}, sub), c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
 }
 const skeleton = (n = 6) => h("div", { class: "m-skels" }, [...Array(n)].map(() => h("div", { class: "m-skel" })));
 function errorBox(msg, retry) {
@@ -265,7 +265,7 @@ export function renderListen(ctx) {
     try {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
-      const songs = sortByQuality(s.songs || []), cols = [...(a.items || []), ...(p.items || [])];
+      const songs = sortByQuality(s.songs || []), cols = [...(a.items || []), ...(p.items || [])].sort((x, y) => (x.kind === "palbum" ? 1 : 0) - (y.kind === "palbum" ? 1 : 0));
       const list = h("div", { class: "m-list" });
       const paintSongs = () => list.replaceChildren(...songs.map((x, i) => songRow(x, songs, i, true)));
       paintSongs();
@@ -273,7 +273,7 @@ export function renderListen(ctx) {
         (x) => { addByQuality(songs, x); paintSongs(); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
         songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
-        cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
+        cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
         !songs.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
   }
