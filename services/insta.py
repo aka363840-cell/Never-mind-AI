@@ -1,12 +1,10 @@
 """Download a public post / reel / video from Instagram, YouTube, Facebook, Pinterest, TikTok or X.
 
-Several engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
-  0. relay             - Instagram / YouTube only, when RELAY_SESSION is set: the downloader bots @IGdownlaoderinstabot / @allsaverbot asked through a user session
-                         (services/botrelay.py); only the video is taken, never their caption or username. Any failure falls through to the engines below
-  1. yt-dlp            - handles most sites. Env: YTDLP_COOKIES (Netscape cookies text) and YTDLP_PROXY (e.g. a residential proxy) make Instagram / YouTube
-                         far more reliable from a datacenter IP; curl_cffi (installed) lets it impersonate a browser; YouTube is retried with other player clients
-  2. Instagram embed   - the public embed page of a post
-  3. page meta tags    - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
+Engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
+  1. SMDownloader       - public browser downloader, no account and no stored session; used first for every supported link
+  2. yt-dlp             - handles most sites. YTDLP_PROXY (e.g. a residential proxy) can help; no cookies/session files are used
+  3. Instagram embed    - the public embed page of a post
+  4. page meta tags     - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
 Best effort: the post must be public."""
 from __future__ import annotations
 
@@ -77,9 +75,9 @@ def _friendly(msg: str) -> str:
     """Turn yt-dlp's 'prove you are not a bot' / login walls into one short line that tells the owner what to do."""
     low = msg.lower()
     if "not a bot" in low or "sign in to confirm" in low:
-        return "the site asked the server to prove it is not a bot (owner: set YTDLP_COOKIES or YTDLP_PROXY)"
+        return "the site asked the server to prove it is not a bot (owner: set YTDLP_PROXY)"
     if any(k in low for k in ("login required", "rate-limit reached", "requires login", "log in")):
-        return "the site wants a login (owner: set YTDLP_COOKIES with a throw-away account's cookies)"
+        return "the site wants a login (the post may be private)"
     return msg[:160]
 
 
@@ -118,12 +116,6 @@ def _opts(folder: str, extractor_args: dict | None = None, height: int = HEIGHTS
         opts["impersonate"] = ImpersonateTarget("chrome")
     except Exception:
         pass
-    cookies = os.environ.get("YTDLP_COOKIES", "").strip()
-    if cookies:
-        cf = os.path.join(folder, "cookies.txt")
-        with open(cf, "w") as f:
-            f.write(cookies if cookies.startswith("#") else "# Netscape HTTP Cookie File\n" + cookies)
-        opts["cookiefile"] = cf
     return opts
 
 
@@ -382,7 +374,7 @@ async def _apify(url: str, folder: str) -> list[Media]:
     tokens = _apify_tokens()
     if not tokens:
         raise InstaError("apify not configured")
-    body = {"videoUrls": [url], "proxyConfiguration": {"useApifyProxy": True}, "cookies": os.environ.get("APIFY_COOKIES", "")}
+    body = {"videoUrls": [url], "proxyConfiguration": {"useApifyProxy": True}}
     api = f"https://api.apify.com/v2/acts/{APIFY_ACTOR}/run-sync-get-dataset-items"
     now = time.time()
     live = [t for t in tokens if _apify_off.get(t, 0) <= now] or tokens        # all marked? try them all again
@@ -487,27 +479,19 @@ async def resolve_share(url: str) -> str:
     return url
 
 
-async def _relay(url: str, site: str, folder: str) -> list[Media]:
-    """Primary source: the two downloader bots, asked through a logged-in user session (services/botrelay.py)."""
-    from services import botrelay
+async def _smdownloader(url: str, folder: str) -> list[Media]:
+    """Resolve through SMDownloader in a throw-away browser (no saved session/cookies)."""
+    from services import smdownloader
     try:
-        return [Media(p, k) for p, k in await botrelay.fetch(url, site, folder, MAX_MINUTES * 60)]
-    except botrelay.RelayError as e:
-        if str(e) == "too long":
-            raise TooLong(f"the video is longer than the {MAX_MINUTES} min limit")
-        raise InstaError(str(e))
+        return [Media(p, k) for p, k in await smdownloader.fetch(url, folder)]
+    except smdownloader.SMDError as e:
+        raise InstaError(f"smdownloader: {e}") from e
 
 
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     url = await resolve_share(url)
-    engines: list[tuple[str, object]] = []
-    try:
-        from services import botrelay
-        if site in ("instagram", "youtube") and botrelay.configured() and botrelay.bots_for(site):
-            engines.append(("relay", lambda: _relay(url, site, folder)))
-    except Exception:
-        pass
-    engines.append(("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder)))
+    engines: list[tuple[str, object]] = [("smdownloader", lambda: _smdownloader(url, folder)),
+                                         ("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
     if _apify_tokens():
         engines.append(("apify", lambda: _apify(url, folder)))
     if site == "instagram":
@@ -519,7 +503,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         if left < 5:
             break
         try:
-            out = await asyncio.wait_for(run(), min(left, 110 if name in ("yt-dlp", "apify") else 90 if name == "relay" else 30))
+            out = await asyncio.wait_for(run(), min(left, 45 if name == "smdownloader" else 110 if name in ("yt-dlp", "apify") else 30))
             if out:
                 for m in out:
                     if m.kind == "video":

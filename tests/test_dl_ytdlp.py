@@ -42,7 +42,7 @@ def test_real_errors_are_not_retried_and_bot_check_is_explained(monkeypatch, tmp
         insta._ytdlp("https://youtu.be/abc", str(tmp_path))
     assert len(calls) == 1
     calls = _fake_ytdlp(monkeypatch, lambda o, n: (_ for _ in ()).throw(Exception("Sign in to confirm you're not a bot")))
-    with pytest.raises(insta.InstaError, match="YTDLP_COOKIES"):
+    with pytest.raises(insta.InstaError, match="prove it is not a bot"):
         insta._ytdlp("https://youtu.be/abc", str(tmp_path))
     assert len(calls) == 4                      # default + 3 client sets
     calls = _fake_ytdlp(monkeypatch, lambda o, n: (_ for _ in ()).throw(Exception("login required")))
@@ -51,10 +51,10 @@ def test_real_errors_are_not_retried_and_bot_check_is_explained(monkeypatch, tmp
     assert len(calls) == 1                      # no client games for other sites
 
 
-def test_proxy_and_cookies_from_env(monkeypatch, tmp_path):
+def test_proxy_from_env_without_cookies(monkeypatch, tmp_path):
     monkeypatch.setenv("YTDLP_PROXY", "http://p:1"); monkeypatch.setenv("YTDLP_COOKIES", ".x.com\tTRUE\t/\tTRUE\t0\ta\tb")
     o = insta._opts(str(tmp_path))
-    assert o["proxy"] == "http://p:1" and open(o["cookiefile"]).read().startswith("# Netscape")
+    assert o["proxy"] == "http://p:1" and "cookiefile" not in o
 
 
 def test_hd_first_then_lower_when_too_big(monkeypatch, tmp_path):
@@ -259,3 +259,20 @@ def test_getsong_list_is_paged():
     assert [b.text for b in kb3.inline_keyboard[2]] == ["◀ Prev", "3/3"]
     b4, k4 = g.build_list("q", songs[:4])
     assert "page" not in b4 and len(k4.inline_keyboard) == 1
+
+
+def test_smdownloader_is_the_first_engine_and_no_session_is_used(monkeypatch, tmp_path):
+    import asyncio
+    from services.insta import Media
+
+    async def smd(url, folder):
+        return [Media(str(tmp_path / "sm1.mp4"), "video")]
+
+    async def never(url, folder):
+        raise AssertionError("yt-dlp must not run when SMDownloader succeeded")
+
+    (tmp_path / "sm1.mp4").write_bytes(b"v")
+    monkeypatch.setattr(insta, "_smdownloader", smd)
+    monkeypatch.setattr(insta, "_ytdlp", never)
+    out = asyncio.run(insta.fetch_media("https://www.instagram.com/reel/abc/", "instagram", str(tmp_path)))
+    assert out and out[0].path.endswith("sm1.mp4")
