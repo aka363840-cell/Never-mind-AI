@@ -27,7 +27,7 @@ export const sourceOf = (s) => {
   if (src === "jiosaavn") return "JioSaavn";
   const via = String((s && s.via) || "").trim();
   if (via) return via;
-  if (s && s.u) return "Unified";
+  if (s && s.u) return "Various Sources";
   if (s && s.x) return "Extra";
   const url = String((s && s.url) || "");
   if (url.includes("saavncdn") || url.includes("jiosaavn")) return "JioSaavn";
@@ -278,7 +278,7 @@ export function renderListen(ctx) {
       if (my !== seq || !alive()) return;
       const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
       const srcKey = (x) => x.p ? "p" : x.src === "songspk" ? "sp" : (x.u || x.via) ? "uni" : "jio";
-      const srcName = { all: "All", jio: "JioSaavn", uni: "Unified", p: "Pandujaat", sp: "MP3.pm" };
+      const srcName = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
       let src = "all";
       const list = h("div", { class: "m-list" });
       const chips = h("div", { class: "m-chips" });
