@@ -15,7 +15,7 @@ export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComp
   : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.p ? 0 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 2 : 1);
+export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 1 : 0);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();

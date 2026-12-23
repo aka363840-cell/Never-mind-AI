@@ -320,7 +320,7 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
 
 def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict]) -> list[dict]:
     """Every source stays visible: official JioSaavn first, then Pandujaat, then the rest, then Songspk."""
-    return [row for row in pandu + saavn + uni + sp if row]
+    return [row for row in saavn + uni + pandu + sp if row]
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
