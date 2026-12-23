@@ -245,7 +245,7 @@ export function renderListen(ctx) {
   let mode = hooks.together && lsGet() === "together" ? "together" : "solo";
   const solo = h("div", {}, search, results, home), tog = h("div", {});
   const segBtn = (k, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, label);
-  const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🛏 Listen together");
+  const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🎶 Music room");
   function setMode(k) {
     mode = k; try { localStorage.setItem("ella.lmode", k); } catch {}
     for (const [b, m] of [[bSolo, "solo"], [bTog, "together"]]) { b.classList.toggle("on", mode === m); b.setAttribute("aria-selected", String(mode === m)); }

@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, moreBtn } from "./music.js?v=14";
+import { audio, hooks, art, fmt, srcOf, moreBtn } from "./music.js?v=15";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -38,7 +38,7 @@ export function togetherHub(ctx) {
   const join = () => { const c = codeIn.value.trim().toUpperCase(); if (!/^[A-Z2-9]{6}$/.test(c)) { ctx.toast("Room codes have 6 letters or numbers."); return; } openBedroom(ctx, { code: c }); };
   codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
   const el = h("div", { class: "br-hub" },
-    h("div", { class: "m-hero br-hero" }, h("div", { class: "br-ico big" }, "🛏"), h("div", {}, h("h2", {}, "Listen together"), h("p", {}, "Same song, same second, with live chat and reactions. Share the invite link."))),
+    h("div", { class: "m-hero br-hero" }, h("div", { class: "br-ico big" }, "🎶"), h("div", {}, h("h2", {}, "Listen together"), h("p", {}, "Same song, same second, with live chat and reactions. Share the invite link."))),
     h("div", { class: "m-actions" }, h("button", { class: "m-play", onclick: () => { tg.haptic("light"); create(); } }, "＋ Create room")),
     h("div", { class: "br-joinrow" }, h("label", { class: "m-search" }, codeIn), h("button", { class: "m-shuf", onclick: join }, "Join")),
     h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Live now")), list));
@@ -81,9 +81,9 @@ export async function openBedroom(ctx, opt) {
   if (opt.group) {
     try { const r = await call("POST", "/api/bedroom/rooms", { group: opt.group }); code = r.code; link = r.link; } catch (e) { ctx.toast(errText(e)); return; }
   } else if (!link) {
-    try { link = (await call("GET", "/api/bedroom/rooms/" + code)).link || ""; } catch (e) { ctx.toast(e instanceof ApiError && e.status === 404 ? "This bedroom is closed." : errText(e)); return; }
+    try { link = (await call("GET", "/api/bedroom/rooms/" + code)).link || ""; } catch (e) { ctx.toast(e instanceof ApiError && e.status === 404 ? "This music room is closed." : errText(e)); return; }
   }
-  overlay(ctx, "🛏 Bedroom", (body, close, setOnClose) => {
+  overlay(ctx, "🎶 Music room", (body, close, setOnClose) => {
     let ws = null, room = null, off = 0, bestRtt = 1e9, stopped = false, retry = 0, hbt = null, driftT = null, lastSrc = "", lastIdx = -2, me = null, tab = "queue";
     let qSig = "", mSig = "", unread = 0, feed = [], lyr = null, lyrFor = "", lyrIdx = -2, tickT = null, rafT = 0;
     hooks.room = true;
@@ -129,13 +129,13 @@ export async function openBedroom(ctx, opt) {
     });
 
     const invite = () => {
-      const url = link, text = `Join my bedroom on Ella 🛏🎶 — ${room ? room.title : ""}`;
+      const url = link, text = `Join my music room on Ella 🎶 — ${room ? room.title : ""}`;
       if (url && W() && W().openTelegramLink) return W().openTelegramLink("https://t.me/share/url?" + new URLSearchParams({ url, text }));
       (navigator.clipboard && url ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => ctx.toast("Invite link copied"), () => ctx.toast("Code: " + code));
     };
     const endRoom = async () => {
       if (!isHost()) return;
-      if (!window.confirm("Close this bedroom for everybody?")) return;
+      if (!window.confirm("Close this music room for everybody?")) return;
       try { await call("POST", `/api/bedroom/rooms/${code}/close`, {}); } catch (e) { ctx.toast(errText(e)); }
     };
     const actions = h("div", { class: "br-actions" });
@@ -357,10 +357,10 @@ export async function openBedroom(ctx, opt) {
         else if (m.t === "chat") { addFeed(m.m); if (m.m.u !== me) tg.haptic("light"); }
         else if (m.t === "react") { if (m.u !== me) float(m.e, m.n); }
         else if (m.t === "act") { addFeed({ act: true, n: m.n, x: m.x }); if (m.n !== (room && room.members.find((x) => x.id === me) || {}).name) say(`${m.n} ${m.x}`); }
-        else if (m.t === "closed") { stopped = true; ctx.toast("The host closed this bedroom."); close(); }
+        else if (m.t === "closed") { stopped = true; ctx.toast("The host closed this music room."); close(); }
         else if (m.t === "error") {
-          if (m.code === "no_room") { stopped = true; ctx.toast("This bedroom is closed."); close(); }
-          else if (m.code === "full") { stopped = true; ctx.toast("This bedroom is full."); close(); }
+          if (m.code === "no_room") { stopped = true; ctx.toast("This music room is closed."); close(); }
+          else if (m.code === "full") { stopped = true; ctx.toast("This music room is full."); close(); }
           else if (m.code === "unauthorized") { stopped = true; login().then(() => { stopped = false; connect(); }, () => close()); }
           else if (m.code === "queue_full") ctx.toast("The queue is full.");
           else if (m.code === "not_host") ctx.toast("Only the host can do that.");

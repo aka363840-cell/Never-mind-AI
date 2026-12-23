@@ -65,7 +65,7 @@ class Room:
     def __init__(self, code: str, host: dict, group: bool):
         self.code, self.group = code, group
         self.host = host["id"]
-        self.title = (f"{host['name']}'s bedroom" if not group else "Group bedroom")[:40]
+        self.title = (f"{host['name']}'s music room" if not group else "Group music room")[:40]
         self.members: dict[int, dict] = {}        # uid -> {id, name, photo, conns, joined}
         self.queue: list[dict] = []
         self.idx, self.playing, self.pos, self.ref = -1, False, 0.0, time.time()
@@ -438,7 +438,7 @@ def build_routes(m):
             r = ROOMS.get("G" + g) or ROOMS.setdefault("G" + g, Room("G" + g, me, True))
         else:
             if sum(1 for x in ROOMS.values() if x.host == me["id"] and not x.group) >= MAX_OWN_ROOMS:
-                raise ApiError(409, "too_many", "You already host 2 bedrooms. Close one first.")
+                raise ApiError(409, "too_many", "You already host 2 music rooms. Close one first.")
             code = "".join(secrets.choice(ALPHA) for _ in range(6))
             while code in ROOMS:
                 code = "".join(secrets.choice(ALPHA) for _ in range(6))
@@ -454,16 +454,16 @@ def build_routes(m):
         code = str(request.path_params["code"]).upper()
         r = ROOMS.get(code)
         if not r:
-            raise ApiError(404, "no_room", "This bedroom is closed.")
+            raise ApiError(404, "no_room", "This music room is closed.")
         return JSONResponse({"link": invite(r.code), **r.summary()})
 
     async def close(request):
         me = await who(request, True)
         r = ROOMS.get(str(request.path_params["code"]).upper())
         if not r:
-            raise ApiError(404, "no_room", "This bedroom is already closed.")
+            raise ApiError(404, "no_room", "This music room is already closed.")
         if r.host != me["id"]:
-            raise ApiError(403, "not_host", "Only the host can close the bedroom.")
+            raise ApiError(403, "not_host", "Only the host can close the music room.")
         close_room(r)
         return JSONResponse({"ok": True})
 

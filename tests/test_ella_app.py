@@ -87,4 +87,4 @@ def test_bedroom_group_link_and_help(monkeypatch):
     assert ella_app.bedroom_link(-1005825644744, "MyBot") == "https://t.me/MyBot?startapp=br_G1005825644744"
     monkeypatch.setenv("ELLA_GAMING_LINK", "https://t.me/MyBot/play")
     assert ella_app.bedroom_link(-100123456, "x") == "https://t.me/MyBot/play?startapp=br_G100123456"
-    assert "bedroom" in dict(H.DESC_LIST)
+    assert "musicroom" in dict(H.DESC_LIST)
