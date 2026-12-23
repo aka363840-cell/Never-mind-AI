@@ -474,3 +474,8 @@ body::before{
 .br-disc .br-cover{aspect-ratio:1/1;height:auto;border-radius:50%;overflow:hidden;box-shadow:0 26px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.18),0 0 0 10px rgba(255,255,255,.05)}
 .br-disc .br-cover>*,.br-disc .br-cover .m-art{width:100%!important;height:100%!important;aspect-ratio:1/1;border-radius:50%;object-fit:cover;box-shadow:none!important;display:block}
 .br-disc .br-cover img{width:100%;height:100%;object-fit:cover}
+
+.br-linkbox{position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(0,0,0,.55);padding:16px}
+.br-linkbox>div{width:100%;max-width:440px;display:grid;gap:10px;padding:18px;border-radius:24px;background:#1a1228;border:1px solid rgba(255,255,255,.12)}
+.br-linkbox p{margin:0;font-size:12.5px;color:var(--muted)}
+.br-linkbox input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line-strong);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:14px}

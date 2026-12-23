@@ -129,15 +129,25 @@ export async function openBedroom(ctx, opt) {
     });
 
     // Invite = copy the room link only (no share picker); whoever opens the link lands straight in this room
+    const copyText = async (url) => {
+      try { await navigator.clipboard.writeText(url); return true; } catch {}
+      try {
+        const t = document.createElement("textarea");
+        t.value = url; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px";
+        document.body.append(t); t.focus(); t.select(); t.setSelectionRange(0, url.length);
+        const ok = document.execCommand("copy"); t.remove(); return ok;
+      } catch { return false; }
+    };
     const invite = async () => {
       const url = link || code;
-      let ok = false;
-      try { await navigator.clipboard.writeText(url); ok = true; } catch {}
-      if (!ok) {
-        try { const t = h("textarea", { value: url, style: "position:fixed;opacity:0" }); document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch {}
-      }
       tg.haptic("light");
-      ctx.toast(ok ? "Invite link copied. Send it to anyone." : "Room code: " + code);
+      if (await copyText(url)) { ctx.toast("Invite link copied. Send it to anyone."); return; }
+      // the phone refused to copy: show the link so it can be long-pressed and copied by hand
+      const input = h("input", { type: "text", value: url, readonly: "", "aria-label": "Invite link" });
+      const sheet = h("div", { class: "br-linkbox", onclick: (e) => { if (e.target === sheet) sheet.remove(); } },
+        h("div", {}, h("b", {}, "Invite link"), h("p", {}, "Press and hold the link, choose Copy, then send it."), input,
+          h("button", { class: "m-play", onclick: () => sheet.remove() }, "Done")));
+      body.append(sheet); input.focus(); input.select(); try { input.setSelectionRange(0, url.length); } catch {}
     };
     const endRoom = async () => {
       if (!isHost()) return;
