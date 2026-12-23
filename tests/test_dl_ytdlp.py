@@ -261,18 +261,18 @@ def test_getsong_list_is_paged():
     assert "page" not in b4 and len(k4.inline_keyboard) == 1
 
 
-def test_smdownloader_is_the_first_engine_and_no_session_is_used(monkeypatch, tmp_path):
+def test_free_api_is_the_first_engine(monkeypatch, tmp_path):
     import asyncio
     from services.insta import Media
 
-    async def smd(url, folder):
-        return [Media(str(tmp_path / "sm1.mp4"), "video")]
+    async def fast(url, site, folder):
+        return [Media(str(tmp_path / "fast1.mp4"), "video")]
 
-    async def never(url, folder):
-        raise AssertionError("yt-dlp must not run when SMDownloader succeeded")
+    def never(url, folder):
+        raise AssertionError("yt-dlp must not run when a free API succeeded")
 
-    (tmp_path / "sm1.mp4").write_bytes(b"v")
-    monkeypatch.setattr(insta, "_smdownloader", smd)
+    (tmp_path / "fast1.mp4").write_bytes(b"v")
+    monkeypatch.setattr(insta, "_fastapi", fast)
     monkeypatch.setattr(insta, "_ytdlp", never)
-    out = asyncio.run(insta.fetch_media("https://www.instagram.com/reel/abc/", "instagram", str(tmp_path)))
-    assert out and out[0].path.endswith("sm1.mp4")
+    out = asyncio.run(insta.fetch_media("https://www.tiktok.com/@u/video/1", "tiktok", str(tmp_path)))
+    assert out and out[0].path.endswith("fast1.mp4")

@@ -1,8 +1,8 @@
 """Download a public post / reel / video from Instagram, YouTube, Facebook, Pinterest, TikTok or X.
 
 Engines are tried in turn until one works (no site offers a free key-less official API, and big sites block cloud IPs at times):
-  1. SMDownloader       - public browser downloader, no account and no stored session; used first for every supported link
-  2. yt-dlp             - handles most sites. YTDLP_PROXY (e.g. a residential proxy) can help; no cookies/session files are used
+  1. free APIs          - TikTok through TikWM, X/Twitter through FxTwitter (no key, no session)
+  2. yt-dlp             - all other sites (and fallback). YTDLP_PROXY can help; no cookies/session files are used
   3. Instagram embed    - the public embed page of a post
   4. page meta tags     - og:video / og:image of the public page (works for Pinterest, many Facebook posts)
 Best effort: the post must be public."""
@@ -479,18 +479,49 @@ async def resolve_share(url: str) -> str:
     return url
 
 
-async def _smdownloader(url: str, folder: str) -> list[Media]:
-    """Resolve through SMDownloader in a throw-away browser (no saved session/cookies)."""
-    from services import smdownloader
-    try:
-        return [Media(p, k) for p, k in await smdownloader.fetch(url, folder)]
-    except smdownloader.SMDError as e:
-        raise InstaError(f"smdownloader: {e}") from e
+async def _fastapi(url: str, site: str, folder: str) -> list[Media]:
+    """Free, key-less fast paths: TikWM for TikTok and FxTwitter for X. Other sites use yt-dlp."""
+    if site == "tiktok":
+        async with _session() as s:
+            async with s.get("https://www.tikwm.com/api/", params={"url": url}, headers={"User-Agent": UA}) as r:
+                if r.status != 200:
+                    raise InstaError(f"tikwm HTTP {r.status}")
+                d = await r.json(content_type=None)
+        if d.get("code") != 0:
+            raise InstaError(str(d.get("msg") or "tikwm rejected the post")[:160])
+        data = d.get("data") or {}
+        video = data.get("hdplay") or data.get("play")
+        links = ([video] if isinstance(video, str) else []) + [u for u in (data.get("images") or []) if isinstance(u, str)]
+        links = list(dict.fromkeys(u for u in links if isinstance(u, str) and u.startswith("http")))
+        if not links:
+            raise InstaError("tikwm returned no media")
+        async with _session() as s:
+            return [await _save(s, u, folder, f"fast{i}", {"User-Agent": UA, "Referer": "https://www.tikwm.com/"}) for i, u in enumerate(links[:10], 1)]
+    if site == "twitter":
+        m = re.search(r"/status/(\d+)", url)
+        if not m:
+            raise InstaError("not an X/Twitter status link")
+        async with _session() as s:
+            async with s.get(f"https://api.fxtwitter.com/status/{m.group(1)}", headers={"User-Agent": UA}) as r:
+                if r.status != 200:
+                    raise InstaError(f"fxtwitter HTTP {r.status}")
+                d = await r.json(content_type=None)
+        tweet = d.get("tweet") or {}
+        media = tweet.get("media") or {}
+        links = [v.get("url") for v in (media.get("videos") or []) if isinstance(v, dict)]
+        if not links:
+            links = [p.get("url") for p in (media.get("photos") or []) if isinstance(p, dict)]
+        links = [u for u in links if isinstance(u, str) and u.startswith("http")]
+        if not links:
+            raise InstaError("fxtwitter returned no media")
+        async with _session() as s:
+            return [await _save(s, u, folder, f"fast{i}", {"User-Agent": UA, "Referer": "https://x.com/"}) for i, u in enumerate(links[:10], 1)]
+    raise InstaError("no fast free API for this site")
 
 
 async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
     url = await resolve_share(url)
-    engines: list[tuple[str, object]] = [("smdownloader", lambda: _smdownloader(url, folder)),
+    engines: list[tuple[str, object]] = [("fastapi", lambda: _fastapi(url, site, folder)),
                                          ("yt-dlp", lambda: asyncio.to_thread(_ytdlp, url, folder))]
     if _apify_tokens():
         engines.append(("apify", lambda: _apify(url, folder)))
@@ -503,7 +534,7 @@ async def fetch_media(url: str, site: str, folder: str) -> list[Media]:
         if left < 5:
             break
         try:
-            out = await asyncio.wait_for(run(), min(left, 45 if name == "smdownloader" else 110 if name in ("yt-dlp", "apify") else 30))
+            out = await asyncio.wait_for(run(), min(left, 110 if name in ("yt-dlp", "apify") else 45 if name == "fastapi" else 30))
             if out:
                 for m in out:
                     if m.kind == "video":

@@ -1080,9 +1080,8 @@ async def probe_extra() -> list[tuple[str, str]]:
             out.append((f"apify token {n}", f"✅ ${used:.2f} of ${cap:.2f} used this month" if isinstance(used, (int, float)) and isinstance(cap, (int, float)) else "✅ token works"))
         except Exception as e:  # noqa: BLE001
             out.append((f"apify token {n}", f"❌ {type(e).__name__}: {str(e)[:60]}"))
-    # ---- /dl browser resolver (SMDownloader, no stored session)
-    from services import smdownloader as S
-    out.append(("dl smdownloader", "✅ enabled (throw-away browser)" if S.enabled() else "➖ SMDOWNLOADER_ENABLED=0"))
+    # ---- /dl free fast APIs (no key/session); every other site uses yt-dlp
+    out.append(("dl free apis", "✅ TikTok (TikWM) + X (FxTwitter), yt-dlp fallback"))
     # ---- unified music API (mini app "More songs"): runs inside the mini-app container, so ask the mini app; UNIFIED_API (own service) is used when set
     ub = [x.strip().rstrip("/") for x in re.split(r"[,\s]+", os.environ.get("UNIFIED_API", "").strip().strip("\"'").lstrip("=")) if x.strip().startswith("http")]
     mini = os.environ.get("ELLA_GAMING_URL", "").strip().rstrip("/")
