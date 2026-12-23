@@ -318,9 +318,17 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
     return out
 
 
+_NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up)\b", re.I)
+
+
+def _official_rank(row: dict) -> int:
+    return 1 if _NON_OFFICIAL.search(str(row.get("title", ""))) else 0
+
+
 def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict]) -> list[dict]:
-    """Every source stays visible: official JioSaavn first, then Pandujaat, then the rest, then Songspk."""
-    return [row for row in saavn + uni + pandu + sp if row]
+    """Official songs from every source first, then remixes/covers/lo-fi; source order stays JioSaavn, unified, Pandujaat, Songspk."""
+    rows = [row for row in saavn + uni + pandu + sp if row]
+    return sorted(rows, key=_official_rank)
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:

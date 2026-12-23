@@ -145,6 +145,17 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Same", "YT"), ("Only YT", "YT")]
 
 
+def test_quality_order_puts_official_songs_before_mixes_and_covers():
+    from ella_server import app
+    out = app._quality_order(
+        [{"title": "Song (Remix)", "artist": "A"}],
+        [{"title": "Song", "artist": "B"}],
+        [],
+        [{"title": "Song Cover", "artist": "C"}],
+    )
+    assert [x["title"] for x in out] == ["Song", "Song (Remix)", "Song Cover"]
+
+
 def test_pandujaat_album_and_track_parsing():
     row = pandujaat.album("https://pendujatt.com.se/album/raazi-shankar-ehsaan-loy",
                           '<img src="/uploads/album/raazi.webp"><span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Asees Kaur</span>')

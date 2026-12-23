@@ -16,6 +16,9 @@ export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComp
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
 export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 1 : 0);
+const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up)\b/i;
+export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
+const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
@@ -32,11 +35,11 @@ export const sourceOf = (s) => {
   return "";
 };
 export function sortByQuality(rows) {
-  return (rows || []).map((s, i) => [s, i]).sort((a, b) => qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  return (rows || []).map((s, i) => [s, i]).sort((a, b) => songRank(a[0]) - songRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
 export function addByQuality(rows, song) {
-  const rank = qualityRank(song);
-  let i = rows.findIndex((x) => qualityRank(x) > rank);
+  const rank = songRank(song);
+  let i = rows.findIndex((x) => songRank(x) > rank);
   rows.splice(i < 0 ? rows.length : i, 0, song);
 }
 export function moreBtn(first, loadStage, have, onAdd, stale) {
@@ -277,7 +280,7 @@ export function renderListen(ctx) {
       const list = h("div", { class: "m-list" });
       const paintSongs = () => {
         const rows = songs.map((x, i) => [x, i]);
-        const top = rows.filter(([x]) => qualityRank(x) <= 2), rest = rows.filter(([x]) => qualityRank(x) > 2);
+        const top = rows.filter(([x]) => !officialRank(x)), rest = rows.filter(([x]) => officialRank(x));
         list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albums.map((c) => albumRow(c, ctx)), ...rest.map(([x, i]) => songRow(x, songs, i, true)));
       };
       paintSongs();
