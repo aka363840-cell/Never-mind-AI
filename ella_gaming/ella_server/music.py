@@ -26,7 +26,7 @@ _art: dict[str, tuple[float, str]] = {}
 
 # id -> (title, emoji, search query). The Listen tab shows them as chips and as rails on the home page.
 CATEGORIES = [
-    ("trending", "Trending", "🔥", "trending hindi songs"),
+    ("trending", "Trending", "🔥", "new hindi songs"),
     ("bollywood", "Bollywood", "🎬", "latest bollywood songs"),
     ("romantic", "Romantic", "💞", "romantic hindi songs"),
     ("punjabi", "Punjabi", "🕺", "punjabi hits"),
@@ -52,12 +52,20 @@ def _img(v) -> str:
     """Largest image of the answer (old shape: [{quality, link}], new shape: [{quality, url}] or a plain string)."""
     if isinstance(v, str):
         return v if v.startswith("https://") else ""
-    best = ""
+    best, best_q = "", -1
     if isinstance(v, list):
         for d in v:
             u = (d.get("link") or d.get("url")) if isinstance(d, dict) else d
-            if isinstance(u, str) and u.startswith("http"):
-                best = u
+            if not isinstance(u, str) or not u.startswith("http"):
+                continue
+            q = 0
+            if isinstance(d, dict):
+                try:
+                    q = int(re.sub(r"\D", "", str(d.get("quality") or "")) or 0)
+                except ValueError:
+                    q = 0
+            if q >= best_q:
+                best, best_q = u, q
     return best.replace("http://", "https://", 1)
 
 
@@ -124,7 +132,13 @@ async def _itunes_art(title: str, artist: str) -> str:
         if status == 200:
             rows = (json.loads(body.decode("utf-8", "replace")).get("results") or [])
             if rows and isinstance(rows[0], dict):
-                art = str(rows[0].get("artworkUrl100") or "").replace("100x100bb", "600x600bb")
+                hit = rows[0]
+                def norm(x):
+                    return re.sub(r"[^a-z0-9]+", " ", str(x or "").lower()).strip()
+                want_t, got_t = norm(title), norm(hit.get("trackName"))
+                want_a, got_a = norm(artist).split(" ")[0] if norm(artist) else "", norm(hit.get("artistName"))
+                if got_t and (want_t in got_t or got_t in want_t) and (not want_a or want_a in got_a):
+                    art = str(hit.get("artworkUrl100") or "").replace("100x100bb", "600x600bb")
                 if not art.startswith("https://"):
                     art = ""
     except Exception:  # noqa: BLE001
@@ -287,13 +301,30 @@ async def collection_songs(kind: str, cid: str) -> dict:
             "image": _img(d.get("image")), "songs": songs}
 
 
+MIXED_RAILS = {"trending", "bollywood", "punjabi"}
+
+
+async def mixed_for(query: str, limit: int = 14) -> list[dict]:
+    """JioSaavn plus Pandujaat and Songspk for a home rail, so the home page is not JioSaavn-only."""
+    from . import pandujaat
+    tasks = [songs_for(query, limit), songspk_for(query, max(6, limit // 2))]
+    if pandujaat.enabled():
+        tasks.append(pandujaat.search(query, max(4, limit // 2)))
+    rows: list[dict] = []
+    for part in await asyncio.gather(*tasks, return_exceptions=True):
+        if isinstance(part, list):
+            rows.extend(part)
+    return rows
+
+
 async def home() -> dict:
     last: list[str] = []
 
     async def rail(cid):
         _id, title, emoji, q = CAT[cid]
         try:
-            return {"id": cid, "title": title, "emoji": emoji, "songs": (await songs_for(q, 14))}
+            songs = await (mixed_for(q, 14) if cid in MIXED_RAILS else songs_for(q, 14))
+            return {"id": cid, "title": title, "emoji": emoji, "songs": songs}
         except Exception as e:  # noqa: BLE001
             last.append(str(e)[:120])
             log.warning("music rail %s failed: %s", cid, e)

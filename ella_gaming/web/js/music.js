@@ -320,9 +320,12 @@ export function renderListen(ctx) {
       if (!alive()) return;
       home.replaceChildren(
         h("div", { class: "m-chips" }, d.categories.map((c) => h("button", { class: "m-chip", onclick: () => openCategory(ctx, c) }, h("span", {}, c.emoji), c.title))),
-        ...d.rails.map((r) => h("section", { class: "section" },
-          h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji} ${r.title}`), h("button", { class: "more", onclick: () => openCategory(ctx, r) }, "See all")),
-          h("div", { class: "m-rail" }, r.songs.map((s, i) => songCard(s, r.songs, i))))),
+        ...d.rails.map((r) => {
+          const songs = sortByQuality(r.songs);
+          return h("section", { class: "section" },
+            h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji} ${r.title}`), r.seeAll === false ? null : h("button", { class: "more", onclick: () => openCategory(ctx, r) }, "See all")),
+            h("div", { class: "m-rail" }, songs.map((s, i) => songCard(s, songs, i))));
+        }),
         d.playlists.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "💿 Playlists")), h("div", { class: "m-rail" }, d.playlists.map((c) => collCard(c, ctx)))) : null,
         d.albums.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "🆕 New albums")), h("div", { class: "m-rail" }, d.albums.map((c) => collCard(c, ctx)))) : null);
     } catch (e) { if (alive()) home.replaceChildren(errorBox(nameOf(e), load)); }

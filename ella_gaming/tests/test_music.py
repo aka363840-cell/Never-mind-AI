@@ -30,6 +30,7 @@ def test_collection_and_results():
 
 def test_home_with_stub(monkeypatch):
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
+    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
 
     async def fake(path, **p):
         if path == "/search/songs":
@@ -43,6 +44,7 @@ def test_home_with_stub(monkeypatch):
 
 def test_home_dead_upstream(monkeypatch):
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
+    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     async def dead(path, **p):
         raise RuntimeError("down")
     monkeypatch.setattr(music, "fetch", dead)
