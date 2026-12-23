@@ -277,27 +277,22 @@ export function renderListen(ctx) {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
       const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
+      const panduSongs = songs.filter((x) => x.p), otherSongs = songs.filter((x) => !x.p);
       const list = h("div", { class: "m-list" });
-      let expanded = false;
-      const srcKey = (x) => x.p ? "p" : x.src === "songspk" ? "sp" : (x.u || x.via) ? "uni" : "jio";
-      const caps = { jio: 8, uni: 5, sp: 6, p: 99, x: 8 };
-      const visibleSongs = () => {
-        if (expanded) return songs;
-        const used = {};
-        return songs.filter((x) => { const k = srcKey(x); used[k] = (used[k] || 0) + 1; return used[k] <= (caps[k] || 8); });
-      };
       const paintSongs = () => {
-        const shown = visibleSongs(), rows = shown.map((x) => [x, songs.indexOf(x)]);
+        const rows = otherSongs.map((x, i) => [x, i]);
         const top = rows.filter(([x]) => !officialRank(x)), rest = rows.filter(([x]) => officialRank(x));
-        const more = !expanded && shown.length < songs.length
-          ? h("button", { class: "m-more", type: "button", onclick: () => { expanded = true; paintSongs(); } }, `Show all ${songs.length} songs`) : null;
-        list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albums.map((c) => albumRow(c, ctx)), ...rest.map(([x, i]) => songRow(x, songs, i, true)), more);
+        list.replaceChildren(...top.map(([x, i]) => songRow(x, otherSongs, i, true)), ...rest.map(([x, i]) => songRow(x, otherSongs, i, true)));
       };
       paintSongs();
-      const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
-        (x) => { addByQuality(songs, x); paintSongs(); }, () => my !== seq || !alive()) : null;
+      const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => otherSongs,
+        (x) => { addByQuality(otherSongs, x); paintSongs(); }, () => my !== seq || !alive()) : null;
+      const pandu = panduSongs.length || albums.length ? h("section", { class: "section" },
+        h("div", { class: "sec-head" }, h("h2", {}, "🍎 Pandujaat"), h("small", { class: "m-hint" }, "Apple Music · tap an album for the full track list")),
+        h("div", { class: "m-rail" }, [...panduSongs.map((x, i) => songCard(x, panduSongs, i)), ...albums.map((c) => collCard(c, ctx))])) : null;
       results.replaceChildren(
-        songs.length || albums.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
+        pandu,
+        otherSongs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
         !songs.length && !albums.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
