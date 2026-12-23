@@ -143,3 +143,14 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(pandujaat, "search", fake_pandu)
     out = asyncio.run(app._mixed("x", 1))
     assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Only YT", "YT")]
+
+
+def test_pandujaat_album_and_track_parsing():
+    row = pandujaat.album("https://pendujatt.com.se/album/raazi-shankar-ehsaan-loy",
+                          '<img src="/uploads/album/raazi.webp"><span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Asees Kaur</span>')
+    assert row["id"] == "raazi-shankar-ehsaan-loy" and row["kind"] == "palbum" and row["title"] == "Dilbaro"
+    assert row["subtitle"] == "Asees Kaur" and row["image"] == "https://pendujatt.com.se/uploads/album/raazi.webp"
+    song = pandujaat.track("https://pendujatt.com.se/song/dilbaro-vibha-saraf-mp3-song",
+                           '<span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Vibha Saraf</span>')
+    assert song["p"] == "dilbaro-vibha-saraf-mp3-song" and song["via"] == "Apple Music"
+    assert pandujaat.album("https://pendujatt.com.se/song/x", "") is None

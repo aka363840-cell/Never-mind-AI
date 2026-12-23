@@ -399,7 +399,10 @@ async def music_search(request: Request):
                 return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
             return JSONResponse({"songs": await _mixed(q, page), "more": extra.enabled() and page == 1})
         if kind in ("playlist", "album"):
-            return JSONResponse({"items": await music.collections_for(q, kind, 20)})
+            items = await music.collections_for(q, kind, 20)
+            if kind == "album" and pandujaat.enabled():
+                items = await pandujaat.search_albums(q, 20) + items
+            return JSONResponse({"items": items})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
     raise ApiError(400, "bad_param", "type")
@@ -434,9 +437,11 @@ async def music_collection(request: Request):
     limit_ip(request)
     await authed(request)
     kind, cid = request.path_params["kind"], request.path_params["cid"]
-    if kind not in ("playlist", "album") or not cid.replace("_", "").replace("-", "").isalnum() or len(cid) > 40:
+    if kind not in ("playlist", "album", "palbum") or not cid.replace("_", "").replace("-", "").isalnum() or len(cid) > (140 if kind == "palbum" else 40):
         raise ApiError(400, "bad_param")
     try:
+        if kind == "palbum":
+            return JSONResponse(await pandujaat.album_songs(cid))
         return JSONResponse(await music.collection_songs(kind, cid))
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))

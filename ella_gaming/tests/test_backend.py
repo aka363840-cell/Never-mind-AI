@@ -279,3 +279,16 @@ def test_pandujaat_audio_route_uses_p(ella, monkeypatch, tmp_path):
         body = r.read()
         assert r.status == 200 and r.headers["content-type"] == "audio/mpeg" and body.startswith(b"ID3")
     assert seen == ["dilbaro-hindi-kk-mp3-song"]
+
+
+def test_pandujaat_album_route(ella, monkeypatch):
+    from ella_server import pandujaat
+
+    async def fake(slug):
+        assert slug == "raazi-shankar-ehsaan-loy"
+        return {"title": "Raazi", "subtitle": "Shankar-Ehsaan-Loy", "image": "", "songs": []}
+
+    monkeypatch.setattr(pandujaat, "album_songs", fake)
+    ta = login(ella, ADA)
+    s, b, _ = call(ella, "GET", "/api/music/palbum/raazi-shankar-ehsaan-loy", token=ta)
+    assert s == 200 and b["title"] == "Raazi" and b["songs"] == []

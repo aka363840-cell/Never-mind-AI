@@ -202,7 +202,9 @@ function songCard(s, list, i) {
     sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
-  return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
+  return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
+    h("small", {}, c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist")),
+    c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
 }
 const skeleton = (n = 6) => h("div", { class: "m-skels" }, [...Array(n)].map(() => h("div", { class: "m-skel" })));
 function errorBox(msg, retry) {
