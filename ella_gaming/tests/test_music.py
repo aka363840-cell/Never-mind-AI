@@ -133,7 +133,7 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
         return [{"id": "u:p1", "u": "pagalworld:p1", "title": "Same", "artist": "A", "url": "u:p1", "via": "PagalWorld"},
                 {"id": "u:p2", "u": "pagalworld:p2", "title": "Only PagalWorld", "artist": "C", "url": "u:p2", "via": "PagalWorld"}]
 
-    monkeypatch.setattr(music, "songs_for", fake_songs)
+    monkeypatch.setattr(music, "deep_songs", fake_songs)
     monkeypatch.setattr(music, "songspk_for", fake_sp)
     monkeypatch.setattr(music, "songspk_enabled", lambda: True)
     async def fake_pandu(q, n):
@@ -142,7 +142,7 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(unified, "mix", fake_mix)
     monkeypatch.setattr(pandujaat, "enabled", lambda: True)
-    monkeypatch.setattr(pandujaat, "search", fake_pandu)
+    monkeypatch.setattr(pandujaat, "search_deep", fake_pandu)
     out = asyncio.run(app._mixed("x", 1))
     assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Same", "YT"), ("Only YT", "YT")]
 
@@ -156,6 +156,20 @@ def test_quality_order_puts_official_songs_before_mixes_and_covers():
         [{"title": "Song Cover", "artist": "C"}],
     )
     assert [x["title"] for x in out] == ["Song", "Song (Remix)", "Song Cover"]
+
+
+def test_pandujaat_deep_search_pulls_album_only_song(monkeypatch):
+    async def no_direct(q, limit=20):
+        return []
+    async def albums(q, limit=20):
+        return [{"id": "a1", "title": "Some Album", "track": "Jadugar Tere Naina", "tracks": 10}]
+    async def tracks(slug):
+        return {"title": "Some Album", "songs": [{"p": "song-1", "title": "Jadugar Tere Naina", "artist": "Kishore Kumar"}]}
+    monkeypatch.setattr(pandujaat, "search", no_direct)
+    monkeypatch.setattr(pandujaat, "search_albums", albums)
+    monkeypatch.setattr(pandujaat, "album_songs", tracks)
+    out = asyncio.run(pandujaat.search_deep("jadugar tere naina", 10))
+    assert [x["p"] for x in out] == ["song-1"] and out[0]["album"] == "Some Album"
 
 
 def test_pandujaat_album_and_track_parsing():

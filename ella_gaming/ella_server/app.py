@@ -335,9 +335,9 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     """JioSaavn, the unified API, Pandujaat and Songspk in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
     if page != 1:
         return await music.songs_for(q, limit, page)
-    saavn_task = asyncio.ensure_future(music.songs_for(q, limit, page))
+    saavn_task = asyncio.ensure_future(music.deep_songs(q, limit, page))
     sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
-    pandu_task = asyncio.ensure_future(pandujaat.search(q, limit)) if pandujaat.enabled() else None
+    pandu_task = asyncio.ensure_future(pandujaat.search_deep(q, limit)) if pandujaat.enabled() else None
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
     err = None
     try:
@@ -397,7 +397,8 @@ async def music_search(request: Request):
             if request.query_params.get("src") == "extra":
                 return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
             songs, albums = await asyncio.gather(_mixed(q, page), pandujaat.search_albums(q, 20) if pandujaat.enabled() else asyncio.sleep(0, result=[]))
-            return JSONResponse({"songs": songs, "albums": albums, "more": extra.enabled() and page == 1})
+            return JSONResponse({"songs": songs, "albums": albums, "more": extra.enabled() and page == 1},
+                                headers={"Cache-Control": "private, no-store"})
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)
             if kind == "album" and pandujaat.enabled():

@@ -220,6 +220,40 @@ async def search_albums(query: str = "", limit: int = 20) -> list[dict]:
         return []
 
 
+def _matches(title: str, query: str) -> bool:
+    words = [w for w in re.split(r"\W+", (query or "").lower()) if w]
+    text = (title or "").lower()
+    return bool(words) and all(w in text for w in words)
+
+
+async def search_deep(query: str, limit: int = 20) -> list[dict]:
+    """Direct search first; when it misses a song that only lives inside an album/playlist, open matching album rows and pull that track out."""
+    rows = await search(query, limit)
+    if any(_matches(r.get("title", ""), query) for r in rows):
+        return rows
+    albums = await search_albums(query, min(10, max(4, limit)))
+    candidates = [a for a in albums if _matches(a.get("track", ""), query)][:4]
+    if not candidates:
+        return rows
+    found: list[dict] = []
+    seen = {r.get("p") for r in rows if r.get("p")}
+
+    async def pull(a: dict) -> None:
+        try:
+            data = await album_songs(a["id"])
+        except Exception:  # noqa: BLE001
+            return
+        for song in data.get("songs") or []:
+            if song.get("p") in seen or not _matches(song.get("title", ""), query):
+                continue
+            seen.add(song.get("p"))
+            song["album"] = data.get("title") or a.get("title") or ""
+            found.append(song)
+
+    await asyncio.gather(*(pull(a) for a in candidates), return_exceptions=True)
+    return rows + found
+
+
 async def album_songs(slug: str) -> dict:
     slug = (slug or "").strip().strip("/")
     if not valid_slug(slug) or not enabled():

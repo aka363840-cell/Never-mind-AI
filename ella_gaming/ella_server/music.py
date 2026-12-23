@@ -280,6 +280,42 @@ async def songs_for(query: str, limit: int = 20, page: int = 1) -> list[dict]:
     return out
 
 
+def _matches(title: str, query: str) -> bool:
+    words = [w for w in re.split(r"\W+", (query or "").lower()) if w]
+    text = (title or "").lower()
+    return bool(words) and all(w in text for w in words)
+
+
+async def deep_songs(query: str, limit: int = 20, page: int = 1) -> list[dict]:
+    """Search songs first; if the song only lives inside a JioSaavn album/playlist, scan matching collections for it."""
+    rows = await songs_for(query, limit, page)
+    if page != 1 or any(_matches(x.get("title", ""), query) for x in rows):
+        return rows
+    cols = []
+    for kind in ("playlist", "album"):
+        try:
+            cols.extend(await collections_for(query, kind, 3))
+        except Exception:  # noqa: BLE001
+            pass
+    if not cols:
+        return rows
+    found: list[dict] = []
+    seen = {x.get("id") for x in rows}
+    async def pull(c: dict) -> None:
+        try:
+            d = await collection_songs(c.get("kind", "playlist"), c["id"])
+        except Exception:  # noqa: BLE001
+            return
+        for song in d.get("songs") or []:
+            if song.get("id") in seen or not _matches(song.get("title", ""), query):
+                continue
+            seen.add(song.get("id"))
+            song["album"] = d.get("title") or song.get("album") or ""
+            found.append(song)
+    await asyncio.gather(*(pull(c) for c in cols), return_exceptions=True)
+    return rows + found
+
+
 async def collections_for(query: str, kind: str, limit: int = 12) -> list[dict]:
     data = await fetch("/search/albums" if kind == "album" else "/search/playlists", query=query, limit=limit)
     out = []
