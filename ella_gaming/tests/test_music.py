@@ -29,6 +29,8 @@ def test_collection_and_results():
 
 
 def test_home_with_stub(monkeypatch):
+    monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
+
     async def fake(path, **p):
         if path == "/search/songs":
             return {"data": {"results": [OLD, OLD, NEW]}}
@@ -40,6 +42,7 @@ def test_home_with_stub(monkeypatch):
 
 
 def test_home_dead_upstream(monkeypatch):
+    monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
     async def dead(path, **p):
         raise RuntimeError("down")
     monkeypatch.setattr(music, "fetch", dead)
@@ -90,5 +93,5 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
     rows = music.parse_songspk(page)
     assert rows == [{"id": "sp-7", "title": "Marjawa", "artist": "Sonu Nigam", "album": "", "duration": 141,
                      "image": "", "url": "https://cs1.mp3.pm/listen/7/a.mp3", "hq": "https://cs1.mp3.pm/listen/7/a.mp3",
-                     "src": "songspk", "via": "Songspk"}]
+                     "src": "songspk", "via": "YT"}]
     assert music.song(OLD)["via"] == "Saavn"

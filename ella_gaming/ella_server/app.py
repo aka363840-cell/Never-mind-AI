@@ -384,7 +384,13 @@ async def music_lyrics(request: Request):
 async def music_category(request: Request):
     limit_ip(request)
     await authed(request)
-    c = music.CAT.get(request.path_params["cid"])
+    cid = request.path_params["cid"]
+    if cid == "songspk":
+        try:
+            return JSONResponse({"title": "YT", "emoji": "▶", "songs": await music.songspk_for("", 30), "q": "", "more": False})
+        except Exception as e:  # noqa: BLE001
+            raise ApiError(503, "music_unavailable", str(e))
+    c = music.CAT.get(cid)
     if not c:
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)

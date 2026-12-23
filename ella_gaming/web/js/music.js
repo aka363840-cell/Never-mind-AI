@@ -254,7 +254,7 @@ export function renderListen(ctx) {
     else tog.replaceChildren();
   }
   view.replaceChildren(
-    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen"), h("div", { class: "m-src-line" }, "Saavn · Songspk · My API · iTunes")), h("div", { class: "m-note" }, "Free music, streamed")),
+    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen"), h("div", { class: "m-src-line" }, "Saavn · YT · My API · iTunes")), h("div", { class: "m-note" }, "Free music, streamed")),
     hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
   setMode(mode);
 

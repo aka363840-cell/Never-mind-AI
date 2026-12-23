@@ -103,7 +103,7 @@ def parse_songspk(page: str, query: str = "") -> list[dict]:
         if not url.startswith("https://"):
             continue
         out.append({"id": "sp-" + sid.group(1), "title": title[:100], "artist": artist[:100] or "Unknown", "album": "",
-                    "duration": seconds, "image": "", "url": url, "hq": url, "src": "songspk", "via": "Songspk"})
+                    "duration": seconds, "image": "", "url": url, "hq": url, "src": "songspk", "via": "YT"})
     if query:
         words = [w for w in re.split(r"\W+", query.lower()) if w]
         out = [x for x in out if all(w in (x["title"] + " " + x["artist"]).lower() for w in words)]
@@ -258,11 +258,14 @@ async def home() -> dict:
             last.append(str(e)[:120])
             log.warning("music rail %s failed: %s", cid, e)
             return {"id": cid, "title": title, "emoji": emoji, "songs": []}
-    rails, playlists, albums = await asyncio.gather(
+    rails, playlists, albums, sp = await asyncio.gather(
         asyncio.gather(*[rail(c) for c in HOME_RAILS]),
         _safe(collections_for("top hindi playlist", "playlist", 12)),
-        _safe(collections_for("new hindi albums", "album", 12)))
+        _safe(collections_for("new hindi albums", "album", 12)),
+        _safe(songspk_for("", 14)))
     rails = [r for r in rails if r["songs"]]
+    if sp:
+        rails.insert(0, {"id": "songspk", "title": "YT", "emoji": "▶", "songs": sp})
     if not rails:
         raise RuntimeError(last[0] if last else "music source returned no songs")
     return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}
