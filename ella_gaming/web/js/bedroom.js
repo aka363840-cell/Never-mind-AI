@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, moreBtn } from "./music.js?v=19";
+import { audio, hooks, art, fmt, srcOf, moreBtn, sortByQuality, addByQuality } from "./music.js?v=20";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -236,15 +236,17 @@ export async function openBedroom(ctx, opt) {
           try {
             const d = await call("GET", "/api/music/search?type=songs&q=" + encodeURIComponent(q));
             if (my !== seq) return;
-            const songs = d.songs || [];
+            const songs = sortByQuality(d.songs || []);
             const rowOf = (s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title),
-                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "From the extra music API" }, "✦ " + s.via) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
-            const list = h("div", { class: "m-list" }, songs.map(rowOf));
-            const shown = [...songs];
+            const list = h("div", { class: "m-list" });
+            const paintSongs = () => list.replaceChildren(...songs.map(rowOf));
+            paintSongs();
+            const shown = songs;
             const more = d.more ? moreBtn(d.more, (st) => call("GET", "/api/music/search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => shown,
-              (x) => { shown.push(x); list.append(rowOf(x)); }, () => my !== seq) : null;
+              (x) => { addByQuality(shown, x); paintSongs(); }, () => my !== seq) : null;
             res.replaceChildren(...(songs.length || more ? [list, more] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
           } catch (e) { if (my === seq) res.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
         };

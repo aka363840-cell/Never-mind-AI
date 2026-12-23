@@ -14,6 +14,15 @@ export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComp
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
+export const qualityRank = (s) => (s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
+export function sortByQuality(rows) {
+  return (rows || []).map((s, i) => [s, i]).sort((a, b) => qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+export function addByQuality(rows, song) {
+  const rank = qualityRank(song);
+  let i = rows.findIndex((x) => qualityRank(x) > rank);
+  rows.splice(i < 0 ? rows.length : i, 0, song);
+}
 export function moreBtn(first, loadStage, have, onAdd, stale) {
   let stage = first === true ? "extra" : first;
   const b = h("button", { class: "m-more", type: "button", onclick: async () => {
@@ -237,10 +246,12 @@ export function renderListen(ctx) {
     try {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
-      const songs = s.songs || [], cols = [...(a.items || []), ...(p.items || [])];
-      const list = h("div", { class: "m-list" }, songs.map((x, i) => songRow(x, songs, i, true)));
+      const songs = sortByQuality(s.songs || []), cols = [...(a.items || []), ...(p.items || [])];
+      const list = h("div", { class: "m-list" });
+      const paintSongs = () => list.replaceChildren(...songs.map((x, i) => songRow(x, songs, i, true)));
+      paintSongs();
       const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
-        (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1, true)); }, () => my !== seq || !alive()) : null;
+        (x) => { addByQuality(songs, x); paintSongs(); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
         songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
