@@ -140,10 +140,14 @@ export async function openBedroom(ctx, opt) {
     };
     const actions = h("div", { class: "br-actions" });
 
-    body.append(bg, fx, h("div", { class: "m-hero br-hero" }, h("div", { class: "br-ico big" }, "🛏"), h("div", {}, title, sub)), status,
-      h("div", { class: "br-player" }, cover, h("div", { class: "m-meta br-song" }, sTitle, sArtist), ticker,
+    const headFaces = h("div", { class: "br-hf" });
+    const disc = h("div", { class: "br-disc" }, h("i", { class: "br-ring" }), cover);
+    body.append(bg, fx, status,
+      h("header", { class: "br-top" }, headFaces, h("div", { class: "br-tt" }, title, sub), actions),
+      rules,
+      h("section", { class: "br-stage" }, disc, h("div", { class: "m-meta br-song" }, sTitle, sArtist), ticker,
         h("div", { class: "fp-time" }, t0, seek, t1), h("div", { class: "br-ctl" }, bShuf, bPrev, bPlay, bNext, bRep), lock, tapBtn, reacts),
-      actions, rules, members, tabs, panel);
+      h("section", { class: "br-sheet" }, members, tabs, panel));
 
     // ---- floating reactions + activity ticker
     function float(e, who) {
@@ -169,9 +173,10 @@ export async function openBedroom(ctx, opt) {
         l, k === "chat" && unread ? h("i", { class: "br-badge" }, String(Math.min(unread, 99))) : null)));
     }
     function renderActions() {
-      actions.replaceChildren(h("button", { class: "m-shuf", onclick: invite }, "📨 Invite"),
-        isHost() ? h("button", { class: "m-shuf", onclick: () => { rules.hidden = !rules.hidden; renderRules(); } }, "⚙ Rules") : null,
-        isHost() ? h("button", { class: "m-shuf br-end", onclick: endRoom }, "⛔ Close") : h("button", { class: "m-shuf", onclick: () => close() }, "🚪 Leave"));
+      const ib = (ico, label, fn, cls = "") => h("button", { class: "br-ib " + cls, "aria-label": label, title: label, onclick: fn }, ico);
+      actions.replaceChildren(ib("📨", "Invite friends", invite),
+        isHost() ? ib("⚙", "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }) : null,
+        isHost() ? ib("⛔", "Close room", endRoom, "end") : ib("🚪", "Leave room", () => close()));
     }
     function renderRules() {
       if (rules.hidden || !room) return;
@@ -291,6 +296,7 @@ export async function openBedroom(ctx, opt) {
     let lastCover = "";
     function render() {
       title.textContent = room.title; sub.textContent = `${room.members.length} listening${room.group ? " · group room" : ""}`;
+      headFaces.replaceChildren(faces(room.members)); disc.classList.toggle("spin", !!room.playing);
       const s = cur();
       sTitle.textContent = s ? s.title : "Nothing playing yet"; sArtist.textContent = s ? s.artist + (s.auto ? " · autoplay" : s.by ? " · added by " + s.by : "") : "Add a song to start";
       const img = (s && s.image) || "";
