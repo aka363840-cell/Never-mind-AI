@@ -128,10 +128,16 @@ export async function openBedroom(ctx, opt) {
       if (d) send({ t: "seek", pos: (seek.value / 1000) * d });
     });
 
-    const invite = () => {
-      const url = link, text = `Join my music room on Ella 🎶 — ${room ? room.title : ""}`;
-      if (url && W() && W().openTelegramLink) return W().openTelegramLink("https://t.me/share/url?" + new URLSearchParams({ url, text }));
-      (navigator.clipboard && url ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => ctx.toast("Invite link copied"), () => ctx.toast("Code: " + code));
+    // Invite = copy the room link only (no share picker); whoever opens the link lands straight in this room
+    const invite = async () => {
+      const url = link || code;
+      let ok = false;
+      try { await navigator.clipboard.writeText(url); ok = true; } catch {}
+      if (!ok) {
+        try { const t = h("textarea", { value: url, style: "position:fixed;opacity:0" }); document.body.append(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch {}
+      }
+      tg.haptic("light");
+      ctx.toast(ok ? "Invite link copied. Send it to anyone." : "Room code: " + code);
     };
     const endRoom = async () => {
       if (!isHost()) return;
