@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from ella_server import music  # noqa: E402
+from ella_server import monochrome, music  # noqa: E402
 
 OLD = {"id": "a1", "name": "Kesariya (From &quot;Brahmastra&quot;)", "primaryArtists": "Arijit Singh", "duration": "268",
        "album": {"name": "Brahmastra"}, "image": [{"quality": "50x50", "link": "http://c/50.jpg"}, {"quality": "500x500", "link": "http://c/500.jpg"}],
@@ -97,6 +97,24 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
     assert "via" not in music.song(OLD)
 
 
+def test_monochrome_track_is_normalised_and_needs_no_extra_fields():
+    row = monochrome.track({"trackId": "x:abc", "title": "Kesariya", "artistNames": ["Pritam", "Arijit Singh"],
+                            "albumTitle": "Brahmastra", "duration": 268165, "artwork": "https://c/x.jpg", "playable": True})
+    assert row["id"] == "mc-x:abc" and row["m"] == "x:abc" and row["artist"] == "Pritam, Arijit Singh"
+    assert row["duration"] == 268 and row["src"] == "monochrome" and row["via"] == "Apple Music" and row["url"] == ""
+    assert monochrome.track({"trackId": "x:abc", "title": "No", "playable": False}) is None
+
+
+def test_monochrome_search_parses_the_public_catalogue(monkeypatch):
+    body = b'{"tracks":[{"trackId":"x:abc","title":"Kesariya","artistNames":["Pritam"],"duration":268165,"playable":true}]}'
+    monkeypatch.setattr(monochrome, "TOKEN", "test")
+    monkeypatch.setattr(monochrome, "http_get", lambda *a, **k: (200, {}, body))
+    monochrome._cache.clear()
+    rows = asyncio.run(monochrome.search("kesariya", 5))
+    assert rows and rows[0]["id"] == "mc-x:abc" and rows[0]["duration"] == 268
+    monkeypatch.setattr(monochrome, "TOKEN", "")
+
+
 def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
     from ella_server import app, unified
 
@@ -114,7 +132,12 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(music, "songs_for", fake_songs)
     monkeypatch.setattr(music, "songspk_for", fake_sp)
     monkeypatch.setattr(music, "songspk_enabled", lambda: True)
+    async def fake_mono(q, n):
+        return [{"id": "mc-1", "m": "x:1", "title": "Only Monochrome", "artist": "D", "url": "", "src": "monochrome", "via": "Apple Music"}]
+
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(unified, "mix", fake_mix)
+    monkeypatch.setattr(monochrome, "enabled", lambda: True)
+    monkeypatch.setattr(monochrome, "search", fake_mono)
     out = asyncio.run(app._mixed("x", 1))
-    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only YT", "YT")]
+    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only Monochrome", "Apple Music"), ("Only YT", "YT")]

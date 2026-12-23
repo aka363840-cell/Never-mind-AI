@@ -11,10 +11,11 @@ audio.preload = "auto";
 export const hooks = { room: false, section: null, together: null };
 // extra-catalogue songs (s.x) and unified songs (s.u) are served by our own server; the other sources play from their CDN
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
-  : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
+  : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
+  : s.m ? "/api/m/audio?id=" + encodeURIComponent(s.m) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.m ? 4 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
 export function sortByQuality(rows) {
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }

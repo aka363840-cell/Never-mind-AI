@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, extra, music, premium, unified
+from . import auth, bedroom, categories, extra, monochrome, music, premium, unified
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -294,6 +294,20 @@ async def unified_audio(request: Request):
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
 
 
+async def monochrome_audio(request: Request):
+    """Redirect a Monochrome track to its direct audio URL (the session token never reaches the browser)."""
+    limit_ip(request, 240, "maudio")
+    try:
+        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
+    except auth.AuthError:
+        raise ApiError(401, "unauthorized", "Invalid token")
+    try:
+        link = await monochrome.audio_link(request.query_params.get("id", ""))
+    except RuntimeError:
+        raise ApiError(502, "unavailable", "This song is not available right now")
+    return RedirectResponse(link, status_code=302, headers={"Cache-Control": "private, max-age=600"})
+
+
 def _dedupe_songs(rows: list[dict]) -> list[dict]:
     out, seen = [], set()
     for row in rows:
@@ -304,10 +318,10 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
     return out
 
 
-def _quality_order(saavn: list[dict], uni: list[dict], sp: list[dict]) -> list[dict]:
-    """One copy of every unique song, best source first: JioSaavn/unified (320) before Songspk (128)."""
+def _quality_order(saavn: list[dict], uni: list[dict], mono: list[dict], sp: list[dict]) -> list[dict]:
+    """One copy of every unique song, best source first: JioSaavn/unified/Monochrome before Songspk (128)."""
     out, seen = [], set()
-    for row in saavn + uni + sp:
+    for row in saavn + uni + mono + sp:
         key = unified.dkey(row.get("title", ""), row.get("artist", ""))
         if key and key not in seen:
             seen.add(key)
@@ -321,6 +335,7 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
         return await music.songs_for(q, limit, page)
     saavn_task = asyncio.ensure_future(music.songs_for(q, limit, page))
     sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
+    mono_task = asyncio.ensure_future(monochrome.search(q, limit)) if monochrome.enabled() else None
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
     err = None
     try:
@@ -338,11 +353,17 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     uni = await unified.mix(q, saavn, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
-    uni_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in uni}
-    sp = [x for x in sp if unified.dkey(x["title"], x["artist"]) not in uni_keys]
-    if err and not saavn and not uni and not sp:
+    mono = []
+    if mono_task:
+        try:
+            mono = await mono_task
+        except Exception as e:  # noqa: BLE001
+            log.warning("monochrome search failed: %s", e)
+    keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn + uni}
+    sp = [x for x in sp if unified.dkey(x["title"], x["artist"]) not in keys]
+    if err and not saavn and not uni and not mono and not sp:
         raise err
-    return _quality_order(saavn, uni, sp)
+    return _quality_order(saavn, uni, mono, sp)
 
 
 async def music_related(request: Request):
@@ -683,6 +704,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
         Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
+        Route("/api/m/audio", monochrome_audio, methods=["GET"]),
         Route("/api/unified/health", unified_health, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),
