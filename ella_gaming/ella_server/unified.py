@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 log = logging.getLogger("ella.unified")
-SOURCES = {"jiosaavn": "JioSaavn", "gaana": "Gaana", "pagalworld": "PagalWorld", "apple": "Apple", "spotify": "Spotify", "wynk": "Wynk"}
+SOURCES = {"jiosaavn": "JioSaavn", "gaana": "Gaana", "pagalworld": "PagalWorld", "apple": "iTunes", "spotify": "Spotify", "wynk": "Wynk"}
 KEY = re.compile(r"^(" + "|".join(SOURCES) + r"):([\w\-.~%:/+]{1,160})$")
 CACHE = Path(os.getenv("UNIFIED_CACHE_DIR", "/tmp/ella-u"))
 MAX_FILES, MAX_BYTES = 60, 60 * 1024 * 1024

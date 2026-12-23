@@ -1,5 +1,5 @@
-"""Listen tab: JioSaavn (unofficial public API) proxy for the Mini App. The browser never talks to the API itself: the server
-fetches, normalises and caches (30 min), so the app keeps working with one stable shape even if the upstream changes its fields.
+"""Listen tab catalog: JioSaavn (unofficial public API) plus Songspk's direct MP3 list for the Mini App. The browser never
+talks to either provider itself: the server fetches, normalises and caches, so no provider page or ad script reaches Telegram.
 Songs play straight from the CDN (CSP media-src), nothing is stored here."""
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import html
 import json
 import logging
 import os
+import re
 import time
 from urllib.parse import urlencode
 
@@ -17,6 +18,7 @@ log = logging.getLogger("ella.music")
 
 _DEFAULT_APIS = "https://jiosaavn-api.aka363840.workers.dev/api,https://jiosaavn-api-privatecvc2.vercel.app"
 APIS = [a.strip().rstrip("/") for a in (os.getenv("ELLA_SAAVN_APIS") or os.getenv("ELLA_SAAVN_API") or _DEFAULT_APIS).split(",") if a.strip()]
+SONGSPK = os.getenv("ELLA_SONGSPK_URL", "https://s-songspk.mp3.pm/").strip().rstrip("/") + "/"
 _bad: dict[str, float] = {}               # api -> skip it until (a dead / over-quota host, e.g. HTTP 402, is retried every 5 min)
 TTL = 1800
 _cache: dict[str, tuple[float, object]] = {}
@@ -68,6 +70,75 @@ def _artists(r: dict) -> str:
     return _clean(r.get("subtitle") or r.get("music") or "")
 
 
+def songspk_enabled() -> bool:
+    return os.getenv("ELLA_SONGSPK_ENABLED", "1").strip() != "0"
+
+
+def _sp_title(value: str) -> str:
+    value = re.sub(r"[\[(][^\])]*songs?pk[^\])]*[\])]", "", value, flags=re.I)
+    value = re.sub(r"\s*[-–|]\s*(?:songs?pk\.[a-z.]+|mp3\.pm).*$", "", value, flags=re.I)
+    value = re.sub(r"\s*(?:[-–|]\s*)?\(?(?:128|320)\s*(?:kbps)?\)?\s*$", "", value, flags=re.I)
+    return re.sub(r"\s+", " ", value).strip(" -–|")
+
+
+def parse_songspk(page: str, query: str = "") -> list[dict]:
+    out = []
+    for block in re.findall(r'<li class="cplayer-sound-item"(.*?)</li>', page, re.S):
+        sid = re.search(r'data-sound-id="([^"]+)"', block)
+        stream = re.search(r'data-sound-url="([^"]+)"', block)
+        title = re.search(r'class="cplayer-data-sound-title">(.*?)</b>', block, re.S)
+        if not sid or not stream or not title:
+            continue
+        title = _sp_title(html.unescape(re.sub(r"<[^>]+>", " ", title.group(1))))
+        if not title:
+            continue
+        artist = re.search(r'class="cplayer-data-sound-author">(.*?)</i>', block, re.S)
+        artist = _sp_title(html.unescape(re.sub(r"<[^>]+>", " ", artist.group(1)))) if artist else ""
+        dur = re.search(r'class="cplayer-data-sound-time">(.*?)</em>', block, re.S)
+        try:
+            seconds = sum(int(x) * 60 ** i for i, x in enumerate(reversed((dur.group(1) if dur else "0").strip().split(":"))))
+        except ValueError:
+            seconds = 0
+        url = html.unescape(stream.group(1)).strip()
+        if not url.startswith("https://"):
+            continue
+        out.append({"id": "sp-" + sid.group(1), "title": title[:100], "artist": artist[:100] or "Unknown", "album": "",
+                    "duration": seconds, "image": "", "url": url, "hq": url, "src": "songspk", "via": "Songspk"})
+    if query:
+        words = [w for w in re.split(r"\W+", query.lower()) if w]
+        out = [x for x in out if all(w in (x["title"] + " " + x["artist"]).lower() for w in words)]
+    return out
+
+
+async def songspk_for(query: str = "", limit: int = 20) -> list[dict]:
+    """Songspk's own list (its search URL is currently broken, so the newest pages are searched locally). Direct MP3 CDN links only."""
+    if not songspk_enabled():
+        return []
+    key = "sp|" + (query or "").lower().strip()
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 300:
+        return hit[1][:limit]
+    pages = 3 if query else 1
+    out: list[dict] = []
+    for n in range(1, pages + 1):
+        url = SONGSPK if n == 1 else SONGSPK + f"page/{n}/"
+        try:
+            status, _h, body = await asyncio.to_thread(http_get, url, {"Referer": SONGSPK, "Accept": "text/html"}, 12, 2 * 1024 * 1024)
+            if status == 200:
+                out.extend(parse_songspk(body.decode("utf-8", "replace"), query))
+        except Exception as e:  # noqa: BLE001
+            log.warning("songspk page %s failed: %s", n, e)
+        if len(out) >= limit:
+            break
+    seen, clean = set(), []
+    for x in out:
+        if x["id"] not in seen:
+            seen.add(x["id"])
+            clean.append(x)
+    _cache[key] = (time.time(), clean)
+    return clean[:limit]
+
+
 def song(r) -> dict | None:
     if not isinstance(r, dict):
         return None
@@ -85,7 +156,7 @@ def song(r) -> dict | None:
     alb = r.get("album")
     return {"id": str(r["id"])[:40], "title": _clean(r.get("name") or r.get("title") or "Unknown", 100), "artist": _artists(r) or "Unknown",
             "album": _clean(alb.get("name") if isinstance(alb, dict) else alb, 80), "duration": dur, "image": _img(r.get("image")),
-            "url": urls[-1], "hq": urls[-1]}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
+            "url": urls[-1], "hq": urls[-1], "src": "saavn", "via": "Saavn"}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
 
 
 def collection(r) -> dict | None:
@@ -205,7 +276,6 @@ async def _safe(coro):
 
 
 # ------------------------------------------------------------------ lyrics (LRCLIB: free, no key; synced lines when it has them)
-import re
 
 _LRC = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
 _lyr: dict[str, tuple[float, dict]] = {}

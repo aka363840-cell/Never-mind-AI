@@ -294,25 +294,45 @@ async def unified_audio(request: Request):
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
 
 
+def _dedupe_songs(rows: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for row in rows:
+        key = unified.dkey(row.get("title", ""), row.get("artist", ""))
+        if key and key not in seen:
+            seen.add(key)
+            out.append(row)
+    return out
+
+
 async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
-    """JioSaavn songs, then the unified API's extra songs (page 1 only). The unified part is slow at times, so it never holds the list up for long."""
-    if page != 1 or not unified.enabled():
+    """JioSaavn, Songspk and the unified API in one list (page 1 only). Slow providers never hold the list up for long."""
+    if page != 1:
         return await music.songs_for(q, limit, page)
-    uni_task = asyncio.ensure_future(unified.search_wait(q))          # starts now, runs while JioSaavn answers
+    saavn_task = asyncio.ensure_future(music.songs_for(q, limit, page))
+    sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
+    uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
     err = None
     try:
-        saavn = await music.songs_for(q, limit, page)
+        saavn = await saavn_task
     except RuntimeError as e:
         saavn, err = [], e
-    uni = await unified.mix(q, saavn)
-    uni_task.cancel()
-    if err and not uni:
+    sp = []
+    if sp_task:
+        try:
+            sp = await sp_task
+        except Exception as e:  # noqa: BLE001
+            log.warning("songspk search failed: %s", e)
+    merged = _dedupe_songs(saavn + sp)
+    uni = await unified.mix(q, merged) if unified.enabled() else []
+    if uni_task:
+        uni_task.cancel()
+    if err and not merged and not uni:
         raise err
-    return saavn + uni
+    return merged + uni
 
 
 async def music_related(request: Request):
-    """Autoplay: songs like the playing one (same artist; JioSaavn + the unified API, never the credit catalogue)."""
+    """Autoplay: songs like the playing one (same artist; JioSaavn, Songspk + the unified API, never the credit catalogue)."""
     limit_ip(request)
     await authed(request)
     title = request.query_params.get("title", "").strip()[:100]

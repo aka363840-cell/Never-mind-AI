@@ -80,3 +80,15 @@ def test_lrc_parse_and_lyrics_lookup(monkeypatch):
     monkeypatch.setattr(music, "http_get", lambda *a, **k: (404, {}, b""))
     r = asyncio.run(music.lyrics_for("zzz nothing", "nobody", 0))
     assert r == {"synced": False, "lines": []}
+
+
+def test_songspk_parser_uses_direct_audio_and_clean_names():
+    page = """<li class="cplayer-sound-item" data-sound-id="7" data-sound-url="https://cs1.mp3.pm/listen/7/a.mp3">
+      <a><i class="cplayer-data-sound-author">Sonu Nigam</i></a>
+      <a><b class="cplayer-data-sound-title">Marjawa - SongsPK.info</b></a>
+      <em class="cplayer-data-sound-time">02:21</em></li>"""
+    rows = music.parse_songspk(page)
+    assert rows == [{"id": "sp-7", "title": "Marjawa", "artist": "Sonu Nigam", "album": "", "duration": 141,
+                     "image": "", "url": "https://cs1.mp3.pm/listen/7/a.mp3", "hq": "https://cs1.mp3.pm/listen/7/a.mp3",
+                     "src": "songspk", "via": "Songspk"}]
+    assert music.song(OLD)["via"] == "Saavn"

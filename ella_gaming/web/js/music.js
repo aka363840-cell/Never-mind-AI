@@ -9,7 +9,7 @@ const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
-// extra-catalogue songs (s.x) are served by our own server as a normal audio file; JioSaavn songs play from their own url
+// extra-catalogue songs (s.x) and unified songs (s.u) are served by our own server; JioSaavn and Songspk play from their own url
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
@@ -154,7 +154,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "From the extra music API" }, "✦ " + s.via) : null,
+      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -163,7 +163,7 @@ function songRow(s, list, i, single = false) {
   return row;
 }
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist));
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist), s.via ? h("i", { class: "m-via m-card-via" }, "✦ " + s.via) : null);
 }
 function collCard(c, ctx) {
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
@@ -254,7 +254,7 @@ export function renderListen(ctx) {
     else tog.replaceChildren();
   }
   view.replaceChildren(
-    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
+    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen"), h("div", { class: "m-src-line" }, "Saavn · Songspk · My API · iTunes")), h("div", { class: "m-note" }, "Free music, streamed")),
     hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
   setMode(mode);
 
