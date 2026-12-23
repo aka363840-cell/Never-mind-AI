@@ -34,6 +34,8 @@ export const sourceOf = (s) => {
   if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
+export const sourceKey = (s) => s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
+export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
 export function sortByQuality(rows) {
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => songRank(a[0]) - songRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
@@ -277,8 +279,7 @@ export function renderListen(ctx) {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
       const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
-      const srcKey = (x) => x.p ? "p" : x.src === "songspk" ? "sp" : (x.u || x.via) ? "uni" : "jio";
-      const srcName = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
+      const srcKey = sourceKey;
       let src = "all";
       const list = h("div", { class: "m-list" });
       const chips = h("div", { class: "m-chips" });
@@ -293,7 +294,7 @@ export function renderListen(ctx) {
       const counts = { all: songs.length, jio: 0, uni: 0, p: 0, sp: 0 };
       for (const x of songs) counts[srcKey(x)] = (counts[srcKey(x)] || 0) + 1;
       const drawChips = () => {
-        chips.replaceChildren(...Object.entries(srcName).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
+        chips.replaceChildren(...Object.entries(SOURCE_LABELS).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
           label + (counts[k] ? " · " + counts[k] : ""))));
       };
       drawChips(); paintSongs();

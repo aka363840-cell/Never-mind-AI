@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, moreBtn, sortByQuality, addByQuality } from "./music.js?v=35";
+import { audio, hooks, art, fmt, srcOf, sourceOf, moreBtn, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS } from "./music.js?v=36";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -229,7 +229,7 @@ export async function openBedroom(ctx, opt) {
       panel.dataset.k = "add";
       if (!addBox) {
         const input = h("input", { type: "search", placeholder: "Search songs to add", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
-        const res = h("div", { class: "m-list" });
+        const res = h("div", {});
         let tm = null, seq = 0;
         const adder = (m) => () => { if (!canAdd()) { ctx.toast("Only the host can add songs."); return; } send(m); ctx.toast(m.now ? "Playing now" : "Added to the room"); };
         const run = async (q) => {
@@ -239,17 +239,22 @@ export async function openBedroom(ctx, opt) {
             const d = await call("GET", "/api/music/search?type=songs&q=" + encodeURIComponent(q));
             if (my !== seq) return;
             const songs = sortByQuality(d.songs || []);
+            let src = "all";
+            const chips = h("div", { class: "m-chips" });
+            const counts = { all: songs.length, jio: 0, uni: 0, p: 0, sp: 0 };
+            for (const x of songs) counts[sourceKey(x)] = (counts[sourceKey(x)] || 0) + 1;
             const rowOf = (s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title),
                 h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
             const list = h("div", { class: "m-list" });
-            const paintSongs = () => list.replaceChildren(...songs.map(rowOf));
-            paintSongs();
-            const shown = songs;
-            const more = d.more ? moreBtn(d.more, (st) => call("GET", "/api/music/search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => shown,
-              (x) => { addByQuality(shown, x); paintSongs(); }, () => my !== seq) : null;
-            res.replaceChildren(...(songs.length || more ? [list, more] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
+            const paintSongs = () => list.replaceChildren(...songs.filter((x) => src === "all" || sourceKey(x) === src).map(rowOf));
+            const drawChips = () => chips.replaceChildren(...Object.entries(SOURCE_LABELS).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
+              label + (counts[k] ? " · " + counts[k] : ""))));
+            drawChips(); paintSongs();
+            const more = d.more ? moreBtn(d.more, (st) => call("GET", "/api/music/search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
+              (x) => { addByQuality(songs, x); counts.all = songs.length; counts[sourceKey(x)] = (counts[sourceKey(x)] || 0) + 1; drawChips(); paintSongs(); }, () => my !== seq) : null;
+            res.replaceChildren(...(songs.length || more ? [chips, list, ...(more ? [more] : [])] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
           } catch (e) { if (my === seq) res.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
         };
         input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => run(input.value.trim()), 400); });
