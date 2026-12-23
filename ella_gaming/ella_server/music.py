@@ -111,25 +111,34 @@ def parse_songspk(page: str, query: str = "") -> list[dict]:
 
 
 async def songspk_for(query: str = "", limit: int = 20) -> list[dict]:
-    """Songspk's own list (its search URL is currently broken, so the newest pages are searched locally). Direct MP3 CDN links only."""
+    """Songspk's search results (or its newest list when no query). Direct MP3 CDN links only; the page itself never reaches the browser."""
     if not songspk_enabled():
         return []
-    key = "sp|" + (query or "").lower().strip()
+    query = (query or "").strip()
+    key = "sp|" + query.lower()
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 300:
         return hit[1][:limit]
-    pages = 3 if query else 1
     out: list[dict] = []
-    for n in range(1, pages + 1):
-        url = SONGSPK if n == 1 else SONGSPK + f"page/{n}/"
+
+    async def add(url: str, local_filter: str = "") -> None:
         try:
             status, _h, body = await asyncio.to_thread(http_get, url, {"Referer": SONGSPK, "Accept": "text/html"}, 12, 2 * 1024 * 1024)
             if status == 200:
-                out.extend(parse_songspk(body.decode("utf-8", "replace"), query))
+                out.extend(parse_songspk(body.decode("utf-8", "replace"), local_filter))
         except Exception as e:  # noqa: BLE001
-            log.warning("songspk page %s failed: %s", n, e)
-        if len(out) >= limit:
-            break
+            log.warning("songspk %s failed: %s", url, e)
+
+    if query:
+        await add(SONGSPK + "search?" + urlencode({"q": query}))
+        if not out:                                              # the search page is occasionally empty; fall back to the newest pages
+            for n in range(1, 4):
+                await add(SONGSPK if n == 1 else SONGSPK + f"page/{n}/", query)
+                if len(out) >= limit:
+                    break
+    else:
+        await add(SONGSPK)
+        await add(SONGSPK + "page/2/")
     seen, clean = set(), []
     for x in out:
         if x["id"] not in seen:
@@ -156,7 +165,7 @@ def song(r) -> dict | None:
     alb = r.get("album")
     return {"id": str(r["id"])[:40], "title": _clean(r.get("name") or r.get("title") or "Unknown", 100), "artist": _artists(r) or "Unknown",
             "album": _clean(alb.get("name") if isinstance(alb, dict) else alb, 80), "duration": dur, "image": _img(r.get("image")),
-            "url": urls[-1], "hq": urls[-1], "src": "saavn", "via": "Saavn"}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
+            "url": urls[-1], "hq": urls[-1]}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
 
 
 def collection(r) -> dict | None:
@@ -258,14 +267,11 @@ async def home() -> dict:
             last.append(str(e)[:120])
             log.warning("music rail %s failed: %s", cid, e)
             return {"id": cid, "title": title, "emoji": emoji, "songs": []}
-    rails, playlists, albums, sp = await asyncio.gather(
+    rails, playlists, albums = await asyncio.gather(
         asyncio.gather(*[rail(c) for c in HOME_RAILS]),
         _safe(collections_for("top hindi playlist", "playlist", 12)),
-        _safe(collections_for("new hindi albums", "album", 12)),
-        _safe(songspk_for("", 14)))
+        _safe(collections_for("new hindi albums", "album", 12)))
     rails = [r for r in rails if r["songs"]]
-    if sp:
-        rails.insert(0, {"id": "songspk", "title": "YT", "emoji": "▶", "songs": sp})
     if not rails:
         raise RuntimeError(last[0] if last else "music source returned no songs")
     return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}

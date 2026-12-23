@@ -94,4 +94,4 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
     assert rows == [{"id": "sp-7", "title": "Marjawa", "artist": "Sonu Nigam", "album": "", "duration": 141,
                      "image": "", "url": "https://cs1.mp3.pm/listen/7/a.mp3", "hq": "https://cs1.mp3.pm/listen/7/a.mp3",
                      "src": "songspk", "via": "YT"}]
-    assert music.song(OLD)["via"] == "Saavn"
+    assert "via" not in music.song(OLD)

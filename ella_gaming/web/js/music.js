@@ -163,7 +163,7 @@ function songRow(s, list, i, single = false) {
   return row;
 }
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist), s.via ? h("i", { class: "m-via m-card-via" }, "✦ " + s.via) : null);
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist));
 }
 function collCard(c, ctx) {
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
@@ -254,7 +254,7 @@ export function renderListen(ctx) {
     else tog.replaceChildren();
   }
   view.replaceChildren(
-    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen"), h("div", { class: "m-src-line" }, "Saavn · YT · My API · iTunes")), h("div", { class: "m-note" }, "Free music, streamed")),
+    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
     hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
   setMode(mode);
 

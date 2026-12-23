@@ -304,6 +304,19 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _with_songspk(saavn: list[dict], sp: list[dict], uni: list[dict]) -> list[dict]:
+    """Keep the existing Saavn/unified order, but drop YT rows into it instead of leaving them at the bottom."""
+    base = saavn + uni
+    yt = list(sp)
+    out = []
+    for i, row in enumerate(base):
+        out.append(row)
+        if yt and (i + 1) % 3 == 0:
+            out.append(yt.pop(0))
+    out.extend(yt)
+    return out
+
+
 async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
     """JioSaavn, Songspk and the unified API in one list (page 1 only). Slow providers never hold the list up for long."""
     if page != 1:
@@ -322,13 +335,15 @@ async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
             sp = await sp_task
         except Exception as e:  # noqa: BLE001
             log.warning("songspk search failed: %s", e)
-    merged = _dedupe_songs(saavn + sp)
+    saavn_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn}
+    sp = [x for x in _dedupe_songs(sp) if unified.dkey(x["title"], x["artist"]) not in saavn_keys]
+    merged = saavn + sp
     uni = await unified.mix(q, merged) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
     if err and not merged and not uni:
         raise err
-    return merged + uni
+    return _with_songspk(saavn, sp, uni)
 
 
 async def music_related(request: Request):
@@ -384,13 +399,7 @@ async def music_lyrics(request: Request):
 async def music_category(request: Request):
     limit_ip(request)
     await authed(request)
-    cid = request.path_params["cid"]
-    if cid == "songspk":
-        try:
-            return JSONResponse({"title": "YT", "emoji": "▶", "songs": await music.songspk_for("", 30), "q": "", "more": False})
-        except Exception as e:  # noqa: BLE001
-            raise ApiError(503, "music_unavailable", str(e))
-    c = music.CAT.get(cid)
+    c = music.CAT.get(request.path_params["cid"])
     if not c:
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)
