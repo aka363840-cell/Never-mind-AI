@@ -95,3 +95,26 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
                      "image": "", "url": "https://cs1.mp3.pm/listen/7/a.mp3", "hq": "https://cs1.mp3.pm/listen/7/a.mp3",
                      "src": "songspk", "via": "YT"}]
     assert "via" not in music.song(OLD)
+
+
+def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
+    from ella_server import app, unified
+
+    async def fake_songs(q, n, page):
+        return [{"id": "s1", "title": "Same", "artist": "A", "url": "https://saavn/1", "image": ""}]
+
+    async def fake_sp(q, n):
+        return [{"id": "sp1", "title": "Same", "artist": "A", "url": "https://sp/1", "via": "YT"},
+                {"id": "sp2", "title": "Only YT", "artist": "B", "url": "https://sp/2", "via": "YT"}]
+
+    async def fake_mix(q, rows, limit=20):
+        return [{"id": "u:p1", "u": "pagalworld:p1", "title": "Same", "artist": "A", "url": "u:p1", "via": "PagalWorld"},
+                {"id": "u:p2", "u": "pagalworld:p2", "title": "Only PagalWorld", "artist": "C", "url": "u:p2", "via": "PagalWorld"}]
+
+    monkeypatch.setattr(music, "songs_for", fake_songs)
+    monkeypatch.setattr(music, "songspk_for", fake_sp)
+    monkeypatch.setattr(music, "songspk_enabled", lambda: True)
+    monkeypatch.setattr(unified, "enabled", lambda: True)
+    monkeypatch.setattr(unified, "mix", fake_mix)
+    out = asyncio.run(app._mixed("x", 1))
+    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only YT", "YT")]

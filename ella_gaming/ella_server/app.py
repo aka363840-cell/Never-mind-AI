@@ -304,21 +304,19 @@ def _dedupe_songs(rows: list[dict]) -> list[dict]:
     return out
 
 
-def _with_songspk(saavn: list[dict], sp: list[dict], uni: list[dict]) -> list[dict]:
-    """Keep the existing Saavn/unified order, but drop YT rows into it instead of leaving them at the bottom."""
-    base = saavn + uni
-    yt = list(sp)
-    out = []
-    for i, row in enumerate(base):
-        out.append(row)
-        if yt and (i + 1) % 3 == 0:
-            out.append(yt.pop(0))
-    out.extend(yt)
+def _quality_order(saavn: list[dict], uni: list[dict], sp: list[dict]) -> list[dict]:
+    """One copy of every unique song, best source first: JioSaavn/unified (320) before Songspk (128)."""
+    out, seen = [], set()
+    for row in saavn + uni + sp:
+        key = unified.dkey(row.get("title", ""), row.get("artist", ""))
+        if key and key not in seen:
+            seen.add(key)
+            out.append(row)
     return out
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
-    """JioSaavn, Songspk and the unified API in one list (page 1 only). Slow providers never hold the list up for long."""
+    """JioSaavn, the unified API and Songspk in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
     if page != 1:
         return await music.songs_for(q, limit, page)
     saavn_task = asyncio.ensure_future(music.songs_for(q, limit, page))
@@ -337,13 +335,14 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             log.warning("songspk search failed: %s", e)
     saavn_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn}
     sp = [x for x in _dedupe_songs(sp) if unified.dkey(x["title"], x["artist"]) not in saavn_keys]
-    merged = saavn + sp
-    uni = await unified.mix(q, merged, limit) if unified.enabled() else []
+    uni = await unified.mix(q, saavn, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
-    if err and not merged and not uni:
+    uni_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in uni}
+    sp = [x for x in sp if unified.dkey(x["title"], x["artist"]) not in uni_keys]
+    if err and not saavn and not uni and not sp:
         raise err
-    return _with_songspk(saavn, sp, uni)
+    return _quality_order(saavn, uni, sp)
 
 
 async def music_related(request: Request):
