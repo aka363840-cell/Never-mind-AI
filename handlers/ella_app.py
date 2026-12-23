@@ -14,19 +14,25 @@ ELLA_GAMING_LINK (e.g. https://t.me/YourBot/play, a BotFather direct link) if se
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
+import logging
 import os
 from urllib.parse import urlparse
 
+import aiohttp
+
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message, WebAppInfo
 
 from keyboards.menus import kb
 from utils.telegram import safe_answer, safe_edit
 
 router = Router()
+log = logging.getLogger(__name__)
 
-TITLE = "🎮 <b>𝑬𝒍𝒍𝒂 𝑮𝒂𝒎𝒊𝒏𝒈</b>\n<i>Free games and music, one tap away.</i>\n\n♡ Hundreds of free games\n♡ 🎧 Listen: songs, playlists, albums and lyrics\n♡ Save your favourites\n♡ Pick up right where you left off"
+TITLE = "🎮 <b>𝑬𝒍𝒍𝒂 𝑷𝒍𝒂𝒚 ✦ 𝑳𝒊𝒔𝒕𝒆𝒏 ✦ 𝑻𝒐𝒈𝒆𝒕𝒉𝒆𝒓</b>\n<i>Games, music and your people, one tap away.</i>\n\n♡ Hundreds of free games + UNO, Ludo, Chess\n♡ 🎧 Songs, playlists, albums and synced lyrics\n♡ 🎶 Music rooms: same song, same second, with live chat\n♡ Your favourites, saved"
 NOT_READY = "🎮 <b>Ella Gaming</b> isn't switched on yet. The owner needs to set <code>ELLA_GAMING_URL</code>."
 
 
@@ -90,7 +96,7 @@ async def bedroom_cmd(m: Message):
             await m.reply(NOT_READY)
             return
         await m.reply("🎶 <b>Music room</b>\nListen to music together with friends. Open the app, go to <b>Listen → Listen together</b> and create a room, "
-                      "or send /musicroom in a group to open that group's room.", reply_markup=kb([[B(text="🛏 Open Ella Gaming", web_app=WebAppInfo(url=url))]]))
+                      "or send /musicroom in a group to open that group's room.", reply_markup=kb([[B(text="🎮 Open Ella", web_app=WebAppInfo(url=url))]]))
         return
     if not app_url():
         await m.reply(NOT_READY)
@@ -99,8 +105,21 @@ async def bedroom_cmd(m: Message):
     if not link:
         await m.reply("🎶 Music room needs <code>ELLA_GAMING_LINK</code> to be set by the owner.")
         return
-    await m.reply("🎶 <b>Music room</b>\nSame song, same moment for everyone in this group. Tap to join and add songs to the queue.",
-                  reply_markup=kb([[B(text="🎶 Open Music room", url=link)]]))
+    caption = "🎶 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n🌙 Quiet right now\n<i>Be the first one in and press play.</i>"
+    markup = kb([[B(text="🎶 Join the room", url=link)]])
+    try:
+        sent = await m.reply_photo(FSInputFile(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "musicroom.jpg")),
+                                   caption=caption, reply_markup=markup)
+    except Exception:  # noqa: BLE001
+        sent = await m.reply(caption, reply_markup=markup)
+        return
+    # the Mini App server keeps this card's caption up to date: who is listening, what is playing
+    try:
+        key = hmac.new(m.bot.token.encode(), b"bedroom-bot", hashlib.sha256).hexdigest()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            await s.post(app_url().rstrip("/") + "/api/bedroom/bot/card", json={"chat_id": m.chat.id, "message_id": sent.message_id, "link": link}, headers={"X-Ella-Key": key})
+    except Exception:  # noqa: BLE001
+        log.warning("music room card could not be registered", exc_info=True)
 
 
 @router.callback_query(F.data.in_({"ella:app", "ella:app:m"}))

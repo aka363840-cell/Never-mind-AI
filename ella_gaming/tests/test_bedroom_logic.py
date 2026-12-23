@@ -60,3 +60,11 @@ def test_repeat_and_shuffle():
     assert r.idx == 0 and r.playing
     b.apply(r, h, {"t": "shuffle"}, hc)
     assert sorted(x["id"] for x in r.queue) == ["s0", "s1", "s2", "s3"]
+
+
+def test_group_card_text_shows_listeners_and_song():
+    r, hc, h, g = mk()
+    assert "Quiet right now" in b.card_text(None)
+    b.apply(r, h, {"t": "add", "song": song(1)}, hc)
+    t = b.card_text(r)
+    assert "2</b> listening" in t and "T1" in t and "H, G" in t and "▶️" in t

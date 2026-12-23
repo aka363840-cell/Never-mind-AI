@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import hmac
+import html
 import json
 import logging
 import os
@@ -59,6 +62,58 @@ class Conn:
                 await self.ws.send_text(json.dumps(msg, separators=(",", ":")))
         except Exception:
             self.dead = True
+
+
+# ---- the live card /musicroom posts in a group: a photo whose caption shows who is listening (edited by this server)
+CARDS: dict[str, dict] = {}        # room code ("G<digits>") -> {chat, msg, link, text, task}
+
+
+def card_text(r: "Room | None") -> str:
+    on = r.online() if r else []
+    head = "🎶 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n"
+    if not on:
+        return head + "🌙 Quiet right now\n<i>Be the first one in and press play.</i>"
+    cur = r.current()
+    lines = []
+    if cur:
+        lines.append(("▶️ " if r.playing else "⏸ ") + f"<b>{html.escape(cur['title'])[:60]}</b>\n<i>{html.escape(cur['artist'])[:60]}</i>")
+    else:
+        lines.append("✨ Queue is empty, add the first song")
+    names = ", ".join(html.escape(m["name"]) for m in on[:5]) + (f" +{len(on) - 5}" if len(on) > 5 else "")
+    lines.append(f"🎧 <b>{len(on)}</b> listening\n{names}")
+    return head + "\n\n".join(lines)
+
+
+def card_touch(code: str) -> None:
+    c = CARDS.get(code)
+    if not c or c.get("task"):
+        return
+    try:
+        c["task"] = asyncio.get_running_loop().create_task(_card_push(code))
+    except RuntimeError:
+        pass
+
+
+async def _card_push(code: str) -> None:
+    await asyncio.sleep(3)                                     # one edit for a burst of changes (Telegram rate limits)
+    c = CARDS.get(code)
+    if not c:
+        return
+    c["task"] = None
+    token = os.getenv("ELLA_BOT_TOKEN", "").strip()
+    text = card_text(ROOMS.get(code))
+    if not token or text == c.get("text"):
+        return
+    from . import premium
+    try:
+        await premium.tg(token, "editMessageCaption", chat_id=c["chat"], message_id=c["msg"], caption=text, parse_mode="HTML",
+                         reply_markup={"inline_keyboard": [[{"text": "🎶 Join the room", "url": c["link"]}]]} if c.get("link") else {"inline_keyboard": []})
+        c["text"] = text
+    except Exception as ex:  # noqa: BLE001
+        if "not modified" in str(ex).lower():
+            c["text"] = text
+        else:
+            log.warning("music room card edit failed: %s", ex)
 
 
 class Room:
@@ -127,6 +182,7 @@ class Room:
         out = {"t": "state", "room": self.view()}
         for c in self.conns():
             c.push(out)
+        card_touch(self.code)
 
     def go(self, i: int) -> None:
         if 0 <= i < len(self.queue):
@@ -214,6 +270,7 @@ def close_room(r: Room) -> None:
     if r.closed:
         return
     r.closed = True
+    card_touch(r.code)
     ROOMS.pop(r.code, None)
     for c in r.conns():
         c.push({"t": "closed"})
@@ -467,6 +524,27 @@ def build_routes(m):
         close_room(r)
         return JSONResponse({"ok": True})
 
+    async def bot_card(request):
+        """The bot posted a photo card in a group (/musicroom) and tells us which message to keep updated."""
+        st = m.S(request)
+        key = hmac.new(st.bot_token.encode(), b"bedroom-bot", hashlib.sha256).hexdigest() if st.bot_token else ""
+        if not key or not hmac.compare_digest(key, request.headers.get("x-ella-key", "")):
+            raise ApiError(403, "forbidden")
+        d = await m.body(request)
+        chat, msg = d.get("chat_id"), d.get("message_id")
+        if not isinstance(chat, int) or not isinstance(msg, int):
+            raise ApiError(400, "bad_param")
+        code = "G" + str(abs(chat))
+        link = str(d.get("link") or "")
+        old = CARDS.get(code)
+        if old and old.get("task"):
+            old["task"].cancel()
+        CARDS[code] = {"chat": chat, "msg": msg, "link": link if link.startswith("https://t.me/") else "", "text": "", "task": None}
+        if len(CARDS) > 500:
+            CARDS.pop(next(iter(CARDS)))
+        card_touch(code)
+        return JSONResponse({"code": code, "text": CARDS[code]["text"]})
+
     async def fill(r: Room):
         """Autoplay for a room: songs like the current one are added (same rule as the solo player); never more than ~12 at a time."""
         cur = r.current()
@@ -563,5 +641,5 @@ def build_routes(m):
                 await ws.close()
 
     return [Route("/api/bedroom/rooms", rooms, methods=["GET"]), Route("/api/bedroom/rooms", create, methods=["POST"]),
-            Route("/api/bedroom/rooms/{code}", get, methods=["GET"]), Route("/api/bedroom/rooms/{code}/close", close, methods=["POST"]),
+            Route("/api/bedroom/bot/card", bot_card, methods=["POST"]), Route("/api/bedroom/rooms/{code}", get, methods=["GET"]), Route("/api/bedroom/rooms/{code}/close", close, methods=["POST"]),
             WebSocketRoute("/ws/bedroom/{code}", ws_room)]
