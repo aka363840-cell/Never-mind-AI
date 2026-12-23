@@ -278,10 +278,20 @@ export function renderListen(ctx) {
       if (my !== seq || !alive()) return;
       const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
       const list = h("div", { class: "m-list" });
+      let expanded = false;
+      const srcKey = (x) => x.p ? "p" : x.src === "songspk" ? "sp" : (x.u || x.via) ? "uni" : "jio";
+      const caps = { jio: 8, uni: 5, sp: 6, p: 99, x: 8 };
+      const visibleSongs = () => {
+        if (expanded) return songs;
+        const used = {};
+        return songs.filter((x) => { const k = srcKey(x); used[k] = (used[k] || 0) + 1; return used[k] <= (caps[k] || 8); });
+      };
       const paintSongs = () => {
-        const rows = songs.map((x, i) => [x, i]);
+        const shown = visibleSongs(), rows = shown.map((x) => [x, songs.indexOf(x)]);
         const top = rows.filter(([x]) => !officialRank(x)), rest = rows.filter(([x]) => officialRank(x));
-        list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albums.map((c) => albumRow(c, ctx)), ...rest.map(([x, i]) => songRow(x, songs, i, true)));
+        const more = !expanded && shown.length < songs.length
+          ? h("button", { class: "m-more", type: "button", onclick: () => { expanded = true; paintSongs(); } }, `Show all ${songs.length} songs`) : null;
+        list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albums.map((c) => albumRow(c, ctx)), ...rest.map(([x, i]) => songRow(x, songs, i, true)), more);
       };
       paintSongs();
       const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
