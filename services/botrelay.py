@@ -124,6 +124,23 @@ def _rate_ok(i: int) -> bool:
     return len(lst) < _int("RELAY_PER_MIN", 8)
 
 
+_last_note: dict[str, str] = {}      # bot -> what it answered when it sent no media (owner diagnostics, logs only)
+
+
+def _pick_button(msg):
+    """The button to press when a bot asks for a quality / format: best video quality first, else a 'download' button."""
+    want = ("1080", "720", "hd", "best", "video", "mp4", "download", "скач", "480", "360")
+    try:
+        flat = [b for row in (msg.buttons or []) for b in row]
+    except Exception:  # noqa: BLE001
+        return None
+    for w in want:
+        for b in flat:
+            if w in (getattr(b, "text", "") or "").lower() and getattr(b, "data", None) is not None:
+                return b
+    return None
+
+
 async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> list[tuple[str, str]]:
     from telethon import events
     q: asyncio.Queue = asyncio.Queue()
@@ -131,7 +148,11 @@ async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> 
     async def on_msg(ev):
         q.put_nowait(ev.message)
     c.add_event_handler(on_msg, events.NewMessage(chats=bot, incoming=True))
+    c.add_event_handler(on_msg, events.MessageEdited(chats=bot, incoming=True))      # some bots first send "wait..." and then EDIT that message into the video
     out: list[tuple[str, str]] = []
+    seen: set[int] = set()
+    clicked = False
+    notes: list[str] = []
     try:
         sent = await c.send_message(bot, url)
         _sent.setdefault(i, []).append(time.time())
@@ -150,7 +171,23 @@ async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> 
                 continue
             kind = classify(msg)
             if not kind:
+                txt = (getattr(msg, "message", "") or "").strip().replace("\n", " ")[:100]
+                if txt and txt not in notes:
+                    notes.append(txt)
+                    log.info("relay %s said: %s", bot, txt)
+                if not clicked and getattr(msg, "buttons", None):
+                    pick = _pick_button(msg)                    # a "choose quality / download" keyboard instead of the file
+                    if pick is not None:
+                        clicked = True
+                        try:
+                            await pick.click()
+                            deadline = max(deadline, time.monotonic() + 25)
+                        except Exception as e:  # noqa: BLE001
+                            log.info("relay button click failed: %s", e)
                 continue
+            if msg.id in seen:
+                continue
+            seen.add(msg.id)
             f = getattr(msg, "file", None)
             if f is not None and getattr(f, "size", 0) and f.size > MAX_BYTES:
                 raise RelayError("the bot's file is over Telegram's 50 MB bot limit")
@@ -163,6 +200,8 @@ async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> 
                 out.append((str(path), kind))
             if len(out) >= 5:
                 break
+        if not out and notes:
+            _last_note[bot] = notes[0][:80]
         if any(k == 'video' for _p, k in out):
             for p_, k in out:
                 if k != 'video':
@@ -173,10 +212,11 @@ async def _ask(c, i: int, bot: str, url: str, folder: str, max_seconds: int) -> 
             out = [x for x in out if x[1] == 'video']
         return out
     finally:
-        try:
-            c.remove_event_handler(on_msg)
-        except Exception:  # noqa: BLE001
-            pass
+        for ev_ in (events.NewMessage, events.MessageEdited):
+            try:
+                c.remove_event_handler(on_msg, ev_)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 async def fetch(url: str, site: str, folder: str, max_seconds: int = 1200) -> list[tuple[str, str]]:
@@ -222,7 +262,7 @@ async def fetch(url: str, site: str, folder: str, max_seconds: int = 1200) -> li
             if got:
                 _fails = 0
                 return got
-            errs.append(f"{bot}: no media")
+            errs.append(f"{bot}: no media" + (f" ({_last_note[bot]})" if _last_note.get(bot) else ""))
         break                                                # this account asked every bot and got nothing: the bots are silent, another account will not help
     _fails += 1
     if _fails >= 3:

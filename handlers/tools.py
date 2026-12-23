@@ -504,7 +504,10 @@ async def _send_media(m: Message, site: str, url: str) -> None:
         _expire_media(m.bot, m.chat.id, [x.message_id for x in sent])
     except insta_svc.InstaError as e:
         log.warning("download failed (%s): %s", site, e)
-        await wait.edit_text("❌ I couldn't download that. The post must be public, and some sites block bots at times.\n<i>" + html.escape(str(e))[:240] + "</i>")
+        low = str(e).lower()
+        why = ("This post is private or restricted (age / region / audience), so I can't reach it." if any(k in low for k in ("certain audiences", "private", "login required", "age-restricted", "not available in your"))
+               else "The post must be public, and some sites block bots at times.")
+        await wait.edit_text("❌ I couldn't download that. " + why + " Try again in a minute.")
     except Exception:
         log.exception("download failed")
         try:
