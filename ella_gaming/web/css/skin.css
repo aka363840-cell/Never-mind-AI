@@ -451,3 +451,21 @@ body::before{
 .br-sheet .br-tabs{position:sticky;top:0;z-index:3;padding:4px 0 8px;margin:0}
 .br-tabs .m-chip.on{background:linear-gradient(135deg,#ffe3a3,#f2b950 55%,#e9985a);box-shadow:0 4px 14px rgba(242,185,80,.35)}
 .br-sheet .m-row.on{background:rgba(246,215,154,.12);border-radius:14px}
+
+/* ---- Bedroom v3.1: static round cover, finer polish ---- */
+.br-disc.spin .br-cover,.br-disc.spin .br-ring{animation:none}
+.br-ring{background:radial-gradient(closest-side,rgba(255,200,120,.9),rgba(255,110,170,.55) 55%,transparent 75%);filter:blur(30px);opacity:.35;inset:-6%}
+.br-disc.spin .br-ring{opacity:.6}
+.br-disc::before{content:"";position:absolute;inset:3%;border-radius:50%;border:1px solid rgba(255,255,255,.14);z-index:1;pointer-events:none}
+.br-disc::after{content:"";position:absolute;inset:-2%;border-radius:50%;border:1px solid rgba(255,255,255,.06);z-index:1;pointer-events:none}
+.br-disc .br-cover{width:84%}
+.br-disc .br-cover .m-art{box-shadow:0 26px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.18),0 0 0 10px rgba(255,255,255,.05)}
+.br-song b{background:linear-gradient(180deg,#fff,#e9dcff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.br-song small{letter-spacing:.02em;opacity:.8}
+.br-stage .fp-seek{accent-color:#f2b950;height:4px}
+.br-ctl .fp-btn{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);border-radius:50%;width:48px;height:48px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.br-ctl .fp-btn.sm{width:40px;height:40px;background:none;border-color:transparent}
+.br-ctl .fp-btn.big{border:0}
+.br-reacts{box-shadow:0 8px 24px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.08)}
+.br-sheet{box-shadow:0 -20px 50px rgba(0,0,0,.4)}
+.br-top{padding:8px 10px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
