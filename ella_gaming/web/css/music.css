@@ -10,6 +10,7 @@
 .m-chips::-webkit-scrollbar,.m-rail::-webkit-scrollbar{display:none}
 .m-chip{flex:none;display:flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:99px;font-weight:700;font-size:13.5px;background:var(--surface2);border:1px solid var(--line)}
 .m-chip:active{transform:scale(.97)}
+.m-chip.on{background:linear-gradient(135deg,var(--rose),var(--peach));color:#2a0f1b;border-color:transparent}
 .m-rail{display:flex;gap:13px;overflow-x:auto;margin:0 -18px;padding:2px 18px 8px;scrollbar-width:none;scroll-snap-type:x proximity}
 .m-card{flex:none;width:132px;text-align:left;scroll-snap-align:start;display:flex;flex-direction:column;gap:3px}
 .m-card b{font-size:13.5px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
