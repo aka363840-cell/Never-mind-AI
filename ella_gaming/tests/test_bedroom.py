@@ -172,6 +172,10 @@ def test_extra_catalogue(ella, monkeypatch, tmp_path):
     ok = bedroom.clean_song({"x": "vXXE9ZhXTuI", "title": "T", "url": "https://evil.example/a.mp3"}, "ada")
     assert ok["url"] == "x:vXXE9ZhXTuI" and ok["x"] == "vXXE9ZhXTuI"
     assert bedroom.clean_song({"x": "bad id", "url": "https://a/b"}, "ada") is None
+    # Pandujaat songs are resolved server-side too, and keep their source tag
+    ok = bedroom.clean_song({"p": "kesariya-mp3-song", "title": "Kesariya", "url": "", "src": "pandujaat", "via": "Apple Music"}, "ada")
+    assert ok["url"] == "p:kesariya-mp3-song" and ok["p"] == "kesariya-mp3-song" and ok["via"] == "Apple Music"
+    assert bedroom.clean_song({"p": "../bad", "title": "T", "url": ""}, "ada") is None
     # audio endpoint
     f = tmp_path / "vXXE9ZhXTuI.mp3"
     f.write_bytes(b"ID3" + bytes(range(256)) * 200)
@@ -212,8 +216,9 @@ def test_extra_keys_rotate(monkeypatch):
 
 def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
     import json, urllib.request
-    from ella_server import extra, music, unified
+    from ella_server import extra, music, pandujaat, unified
     monkeypatch.setattr(unified, "enabled", lambda: False)
+    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     calls = {"extra": 0}
 
     async def fake_extra(q, limit=8):
@@ -235,7 +240,7 @@ def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
 
 
 def test_first_list_has_both_apis_and_more_calls_only_the_credit_one(ella, monkeypatch):
-    from ella_server import extra, music, unified
+    from ella_server import extra, music, pandujaat, unified
     calls = {"u": 0, "x": 0}
 
     async def fake_u(q, limit=12):
@@ -250,6 +255,7 @@ def test_first_list_has_both_apis_and_more_calls_only_the_credit_one(ella, monke
     async def fake_jio(q, n, page):
         return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
     unified._cache.clear()
+    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     monkeypatch.setattr(unified, "search", fake_u)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(extra, "search", fake_x)

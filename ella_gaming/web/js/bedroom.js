@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, moreBtn, sortByQuality, addByQuality } from "./music.js?v=20";
+import { audio, hooks, art, fmt, srcOf, sourceOf, moreBtn, sortByQuality, addByQuality } from "./music.js?v=20";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -217,7 +217,7 @@ export async function openBedroom(ctx, opt) {
         if (s.auto && !sep) { sep = true; rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs")); }
         rows.push(h("div", { class: "m-row" + (i === room.idx ? " on" : "") },
           h("button", { class: "m-row-main", onclick: ctl({ t: "jump", i }) }, art(s.image, "sm", s.title),
-            h("span", { class: "m-meta" }, h("b", {}, (i === room.idx ? "▶ " : "") + s.title), h("small", {}, s.artist + (s.by && !s.auto ? " · by " + s.by : ""))), h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+            h("span", { class: "m-meta" }, h("b", {}, (i === room.idx ? "▶ " : "") + s.title), h("small", {}, s.artist + (s.by && !s.auto ? " · by " + s.by : ""))), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
           h("button", { class: "m-plus", "aria-label": "Remove", onclick: () => { if (!canAdd()) { ctx.toast("Only the host can change the queue."); return; } send({ t: "remove", i }); } }, "✕")));
       });
       panel.replaceChildren(head, h("div", { class: "m-list" }, rows));
@@ -239,7 +239,7 @@ export async function openBedroom(ctx, opt) {
             const songs = sortByQuality(d.songs || []);
             const rowOf = (s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title),
-                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+                h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
             const list = h("div", { class: "m-list" });
             const paintSongs = () => list.replaceChildren(...songs.map(rowOf));

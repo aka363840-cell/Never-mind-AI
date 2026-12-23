@@ -245,8 +245,14 @@ def clean_song(s, by: str, auto: bool = False) -> dict | None:
         if not unified.valid(u):
             return None
         s = {**s, "url": "u:" + u, "hq": "u:" + u, "id": "u:" + u}
+    p = str(s.get("p") or "")
+    if p and not x and not u:                                 # Pandujaat song: resolve its 320 link on our server
+        from . import pandujaat
+        if not pandujaat.valid_slug(p):
+            return None
+        s = {**s, "url": "p:" + p, "hq": "p:" + p, "id": "p:" + p}
     url = str(s.get("url") or "")
-    if not (url.startswith("https://") or x or u) or len(url) > 600:
+    if not (url.startswith("https://") or x or u or p) or len(url) > 600:
         return None
     img, hq = str(s.get("image") or ""), str(s.get("hq") or url)
     try:
@@ -256,8 +262,9 @@ def clean_song(s, by: str, auto: bool = False) -> dict | None:
     return {"id": str(s.get("id") or url)[:60], "title": str(s.get("title") or "Unknown")[:100], "artist": str(s.get("artist") or "")[:100],
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
-            "url": url, "hq": hq if (hq.startswith("https://") or x or u) and len(hq) <= 600 else url, "by": by[:24], **({"x": x} if x else {}),
-            **({"u": u, "via": str(s.get("via") or "")[:20]} if u and not x else {}), **({"auto": True} if auto else {})}
+            "url": url, "hq": hq if (hq.startswith("https://") or x or u or p) and len(hq) <= 600 else url, "by": by[:24],
+            **({"x": x} if x else {}), **({"u": u} if u and not x else {}), **({"p": p} if p and not x and not u else {}),
+            "via": str(s.get("via") or "")[:20], "src": str(s.get("src") or "")[:20], **({"auto": True} if auto else {})}
 
 
 def purge() -> None:

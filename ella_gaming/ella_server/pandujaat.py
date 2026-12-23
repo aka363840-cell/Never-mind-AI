@@ -1,0 +1,143 @@
+"""Pandujaat (PenduJatt) catalogue source for the Listen tab.
+
+Search is public (search.php?q=...); each song page exposes a direct 320 kbps MP3
+on the PenduJatt CDN. The player is redirected there, so audio never passes
+through this server. Songs are tagged "Apple Music" in the UI.
+"""
+from __future__ import annotations
+
+import asyncio
+import html
+import logging
+import os
+import re
+import time
+from urllib.parse import quote, unquote, urlencode, urljoin, urlparse
+
+from .catalogue import http_get
+
+log = logging.getLogger("ella.pandujaat")
+
+BASE = (os.getenv("ELLA_PENDUJATT_URL") or "https://pendujatt.com.se").strip().rstrip("/")
+UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+_cache: dict[str, tuple[float, list[dict]]] = {}
+_links: dict[str, tuple[float, str]] = {}
+_bad: dict[str, float] = {}
+_ANCHOR = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.S | re.I)
+_IMG = re.compile(r"<img\b[^>]*\bsrc=\"([^\"]+)\"", re.I)
+_TITLE = re.compile(r'class="[^"]*\bpj-chart-t\b[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
+_ARTIST = re.compile(r'class="[^"]*\bpj-chart-a\b[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
+_DL = re.compile(r'href="([^"]*?/load/(320|128|96)/[^"]+?\.mp3)"', re.I)
+_STREAM = re.compile(r'data-src="([^"]+?\.mp3)"', re.I)
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,140}$", re.I)
+
+
+def valid_slug(slug: str) -> bool:
+    return bool(_SLUG.fullmatch((slug or "").strip()))
+
+
+def enabled() -> bool:
+    return os.getenv("ELLA_PENDUJATT_ENABLED", "1").strip() != "0"
+
+
+def _text(value: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", value or "")).strip()
+
+
+def _headers() -> dict:
+    return {"Accept": "text/html,application/xhtml+xml", "User-Agent": UA}
+
+
+def _absolute(url: str) -> str:
+    return urljoin(BASE + "/", html.unescape(url or "").strip())
+
+
+def track(href: str, block: str) -> dict | None:
+    path = urlparse(html.unescape(href or "")).path
+    if "/song/" not in path:
+        return None
+    slug = unquote(path.split("/song/", 1)[1]).strip("/")
+    if not valid_slug(slug):
+        return None
+    title = _TITLE.search(block)
+    if not title:
+        return None
+    artist = _ARTIST.search(block)
+    img = _IMG.search(block)
+    return {"id": ("p:" + slug)[:48], "p": slug, "title": _text(title.group(1))[:100],
+            "artist": _text(artist.group(1))[:100] if artist else "", "album": "", "duration": 0,
+            "image": _absolute(img.group(1)) if img else "", "url": "", "hq": "",
+            "src": "pandujaat", "via": "Apple Music"}
+
+
+async def search(query: str = "", limit: int = 20) -> list[dict]:
+    q = (query or "").strip()
+    if not enabled() or len(q) < 2 or _bad.get("search", 0) > time.time():
+        return []
+    key = "p|" + q.lower()
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1][:limit]
+    url = BASE + "/search.php?" + urlencode({"q": q})
+    try:
+        status, _h, body = await asyncio.to_thread(http_get, url, _headers(), 12, 2 * 1024 * 1024)
+        if status != 200:
+            raise RuntimeError(f"HTTP {status}")
+        page = body.decode("utf-8", "replace")
+        rows, seen = [], set()
+        for m in _ANCHOR.finditer(page):
+            attrs = m.group(1)
+            if "pj-chart-row" not in attrs:
+                continue
+            href = re.search(r'href="([^"]+)"', attrs, re.I)
+            row = track(href.group(1), m.group(2)) if href else None
+            if row and row["p"] not in seen:
+                seen.add(row["p"])
+                rows.append(row)
+                if len(rows) >= max(1, min(limit, 30)):
+                    break
+        _cache[key] = (time.time(), rows)
+        if len(_cache) > 300:
+            for k in sorted(_cache, key=lambda k: _cache[k][0])[:100]:
+                _cache.pop(k, None)
+        return rows
+    except Exception as e:  # noqa: BLE001
+        _bad["search"] = time.time() + 60
+        log.warning("pandujaat search failed: %s", e)
+        return []
+
+
+async def audio_link(slug: str) -> str:
+    """Best available direct MP3 (320 first) from a PenduJatt song page."""
+    slug = (slug or "").strip().strip("/")
+    if not valid_slug(slug) or not enabled():
+        raise RuntimeError("unavailable")
+    hit = _links.get(slug)
+    if hit and time.time() - hit[0] < 1500:
+        return hit[1]
+    url = BASE + "/song/" + quote(slug, safe="-._~")
+    try:
+        status, _h, body = await asyncio.to_thread(http_get, url, _headers(), 12, 2 * 1024 * 1024)
+        if status != 200:
+            raise RuntimeError(f"HTTP {status}")
+        page = body.decode("utf-8", "replace")
+        links = []
+        for m in _DL.finditer(page):
+            link = html.unescape(m.group(1))
+            host = (urlparse(link).hostname or "").lower()
+            if host.endswith("pendujatt.com.se"):
+                links.append((int(m.group(2)), link))
+        if not links:
+            m = _STREAM.search(page)
+            if m:
+                link = html.unescape(m.group(1))
+                if (urlparse(link).hostname or "").lower().endswith("pendujatt.com.se"):
+                    links.append((128, link))
+        if not links:
+            raise RuntimeError("no audio link")
+        link = max(links, key=lambda x: x[0])[1]
+        _links[slug] = (time.time(), link)
+        return link
+    except Exception as e:  # noqa: BLE001
+        log.warning("pandujaat audio failed for %s: %s", slug, e)
+        raise RuntimeError("unavailable") from e

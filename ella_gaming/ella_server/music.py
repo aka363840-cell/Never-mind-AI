@@ -41,7 +41,7 @@ CATEGORIES = [
     ("telugu", "Telugu", "🎵", "telugu hits"),
 ]
 CAT = {c[0]: c for c in CATEGORIES}
-HOME_RAILS = ("trending", "bollywood", "romantic", "punjabi", "lofi", "party")
+HOME_RAILS = tuple(c[0] for c in CATEGORIES)
 
 
 def _clean(v, n=120) -> str:

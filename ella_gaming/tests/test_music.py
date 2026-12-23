@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from ella_server import monochrome, music  # noqa: E402
+from ella_server import music, pandujaat  # noqa: E402
 
 OLD = {"id": "a1", "name": "Kesariya (From &quot;Brahmastra&quot;)", "primaryArtists": "Arijit Singh", "duration": "268",
        "album": {"name": "Brahmastra"}, "image": [{"quality": "50x50", "link": "http://c/50.jpg"}, {"quality": "500x500", "link": "http://c/500.jpg"}],
@@ -97,24 +97,24 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
     assert "via" not in music.song(OLD)
 
 
-def test_monochrome_track_is_normalised_and_needs_no_extra_fields():
-    row = monochrome.track({"trackId": "x:abc", "title": "Kesariya", "artistNames": ["Pritam", "Arijit Singh"],
-                            "albumTitle": "Brahmastra", "duration": 268165, "artwork": "https://c/x.jpg", "playable": True})
-    assert row["id"] == "mc-x:abc" and row["m"] == "x:abc" and row["artist"] == "Pritam, Arijit Singh"
-    assert row["duration"] == 268 and row["src"] == "monochrome" and row["via"] == "Apple Music" and row["url"] == ""
-    assert monochrome.track({"trackId": "x:abc", "title": "No", "playable": False}) is None
+def test_pandujaat_track_is_normalised_and_tagged_apple_music():
+    block = ('<img class="pj-chart-thumb" src="/uploads/a.webp" alt="x">'
+             '<span class="pj-chart-info"><span class="pj-chart-t">Kesariya (From Brahmastra)</span>'
+             '<span class="pj-chart-a">Pritam</span></span>')
+    row = pandujaat.track("https://pendujatt.com.se/song/kesariya-mp3-song", block)
+    assert row and row["p"] == "kesariya-mp3-song" and row["title"] == "Kesariya (From Brahmastra)"
+    assert row["artist"] == "Pritam" and row["src"] == "pandujaat" and row["via"] == "Apple Music"
+    assert row["image"] == "https://pendujatt.com.se/uploads/a.webp"
 
 
-def test_monochrome_search_parses_the_public_catalogue(monkeypatch):
-    body = b'{"tracks":[{"trackId":"x:abc","title":"Kesariya","artistNames":["Pritam"],"duration":268165,"playable":true}]}'
-    monkeypatch.setattr(monochrome, "SESSION", "test")
-    monkeypatch.setattr(monochrome, "http_get", lambda *a, **k: (200, {}, body))
-    monochrome._cache.clear()
-    rows = asyncio.run(monochrome.search("kesariya", 5))
-    assert rows and rows[0]["id"] == "mc-x:abc" and rows[0]["duration"] == 268
-    link = asyncio.run(monochrome.audio_link("x:abc"))
-    assert link.startswith("https://apiv2.monochrome.st/default/track/x%3Aabc?s=test")
-    monkeypatch.setattr(monochrome, "SESSION", "")
+def test_pandujaat_picks_320_and_never_returns_a_foreign_host(monkeypatch):
+    page = (b'<a href="https://bajaao.pendujatt.com.se/load/128/1/2/a.mp3">128</a>'
+            b'<a href="https://bajaao.pendujatt.com.se/load/320/1/2/a.mp3">320</a>'
+            b'<a href="https://evil.example/load/320/1/2/a.mp3">bad</a>')
+    monkeypatch.setattr(pandujaat, "http_get", lambda *a, **k: (200, {}, page))
+    pandujaat._links.clear()
+    link = asyncio.run(pandujaat.audio_link("kesariya-mp3-song"))
+    assert link == "https://bajaao.pendujatt.com.se/load/320/1/2/a.mp3"
 
 
 def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
@@ -134,12 +134,12 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(music, "songs_for", fake_songs)
     monkeypatch.setattr(music, "songspk_for", fake_sp)
     monkeypatch.setattr(music, "songspk_enabled", lambda: True)
-    async def fake_mono(q, n):
-        return [{"id": "mc-1", "m": "x:1", "title": "Only Monochrome", "artist": "D", "url": "", "src": "monochrome", "via": "Apple Music"}]
+    async def fake_pandu(q, n):
+        return [{"id": "p:1", "p": "1", "title": "Only Pandujaat", "artist": "D", "url": "", "src": "pandujaat", "via": "Apple Music"}]
 
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(unified, "mix", fake_mix)
-    monkeypatch.setattr(monochrome, "enabled", lambda: True)
-    monkeypatch.setattr(monochrome, "search", fake_mono)
+    monkeypatch.setattr(pandujaat, "enabled", lambda: True)
+    monkeypatch.setattr(pandujaat, "search", fake_pandu)
     out = asyncio.run(app._mixed("x", 1))
-    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only Monochrome", "Apple Music"), ("Only YT", "YT")]
+    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Only YT", "YT")]

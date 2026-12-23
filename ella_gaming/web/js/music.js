@@ -9,13 +9,28 @@ const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
-// extra-catalogue songs (s.x) and unified songs (s.u) are served by our own server; the other sources play from their CDN
+// extra-catalogue songs (s.x), unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
-  : s.m ? "/api/m/audio?id=" + encodeURIComponent(s.m) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
+  : s.p ? "/api/p/audio?id=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.m ? 4 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.p ? 4 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
+// Every row/queue entry shows where it came from, including sources that do not set `via`.
+export const sourceOf = (s) => {
+  const src = String((s && s.src) || "").toLowerCase();
+  if (src === "songspk") return "Songspk";
+  if (src === "pandujaat") return "Apple Music";
+  if (src === "jiosaavn") return "JioSaavn";
+  const via = String((s && s.via) || "").trim();
+  if (via) return via;
+  if (s && s.u) return "Unified";
+  if (s && s.x) return "Extra";
+  const url = String((s && s.url) || "");
+  if (url.includes("saavncdn") || url.includes("jiosaavn")) return "JioSaavn";
+  if (url.includes("mp3.pm")) return "Songspk";
+  return "";
+};
 export function sortByQuality(rows) {
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
@@ -174,7 +189,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm", s.title), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null,
+      art(s.image, "sm", s.title), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -183,7 +198,8 @@ function songRow(s, list, i, single = false) {
   return row;
 }
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md", s.title), h("b", {}, s.title), h("small", {}, s.artist));
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md", s.title), h("b", {}, s.title), h("small", {}, s.artist),
+    sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
@@ -312,7 +328,7 @@ export function initMini(ctx) {
     cover, h("span", { class: "m-meta" }, title, artist), play, btn("Next", "⏭", () => next(false))));
   subs.add(() => {
     const s = cur(); if (!s) return;
-    title.textContent = s.title; artist.textContent = s.artist;
+    title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
     cover.replaceChildren(art(s.image, "xs", s.title));
     play.replaceChildren(Q.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
   });
@@ -348,7 +364,7 @@ function openFull(ctx) {
     bg, h("div", { class: "p-bar" }, h("button", { class: "back", onclick: close }, icon("back"), "Close"), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
   function paint() {
     const s = cur(); if (!s) { close(); return; }
-    title.textContent = s.title; artist.textContent = s.artist;
+    title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
     if (cover.dataset.id !== s.id) {
       cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title));
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
@@ -366,7 +382,7 @@ function openFull(ctx) {
       Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
         if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
-        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
+        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
         Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);
