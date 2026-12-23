@@ -22,7 +22,7 @@ const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
-  if (src === "songspk") return "Songspk";
+  if (src === "songspk") return "MP3.pm";
   if (src === "pandujaat") return "Apple Music";
   if (src === "jiosaavn") return "JioSaavn";
   const via = String((s && s.via) || "").trim();
@@ -31,7 +31,7 @@ export const sourceOf = (s) => {
   if (s && s.x) return "Extra";
   const url = String((s && s.url) || "");
   if (url.includes("saavncdn") || url.includes("jiosaavn")) return "JioSaavn";
-  if (url.includes("mp3.pm")) return "Songspk";
+  if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
 export function sortByQuality(rows) {
