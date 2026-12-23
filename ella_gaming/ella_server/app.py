@@ -246,7 +246,7 @@ async def music_home(request: Request):
     limit_ip(request)
     await authed(request)
     try:
-        return JSONResponse(await music.home(), headers={"Cache-Control": "private, max-age=300"})
+        return JSONResponse(await music.home(), headers={"Cache-Control": "private, no-store"})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
 
@@ -302,10 +302,10 @@ async def pandujaat_audio(request: Request):
     except auth.AuthError:
         raise ApiError(401, "unauthorized", "Invalid token")
     try:
-        link = await pandujaat.audio_link(request.query_params.get("id", ""))
+        path = await pandujaat.audio_file(request.query_params.get("p") or request.query_params.get("id", ""))
     except RuntimeError:
         raise ApiError(502, "unavailable", "This song is not available right now")
-    return RedirectResponse(link, status_code=302, headers={"Cache-Control": "private, max-age=600"})
+    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 def _dedupe_songs(rows: list[dict]) -> list[dict]:

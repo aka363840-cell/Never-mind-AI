@@ -11,7 +11,9 @@ import html
 import logging
 import os
 import re
+import tempfile
 import time
+from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urljoin, urlparse
 
 from .catalogue import http_get
@@ -30,6 +32,9 @@ _ARTIST = re.compile(r'class="[^"]*\bpj-chart-a\b[^"]*"[^>]*>(.*?)</span>', re.S
 _DL = re.compile(r'href="([^"]*?/load/(320|128|96)/[^"]+?\.mp3)"', re.I)
 _STREAM = re.compile(r'data-src="([^"]+?\.mp3)"', re.I)
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,140}$", re.I)
+CACHE = Path(tempfile.gettempdir()) / "ella-pandujaat"
+MAX_FILES = 30
+_locks: dict[str, asyncio.Lock] = {}
 
 
 def valid_slug(slug: str) -> bool:
@@ -141,3 +146,53 @@ async def audio_link(slug: str) -> str:
     except Exception as e:  # noqa: BLE001
         log.warning("pandujaat audio failed for %s: %s", slug, e)
         raise RuntimeError("unavailable") from e
+
+
+def _path(slug: str) -> Path | None:
+    import hashlib
+    h = hashlib.sha1(slug.encode()).hexdigest()[:20]
+    for p in CACHE.glob(h + ".*"):
+        if p.suffix != ".part" and p.stat().st_size > 20_000:
+            return p
+    return None
+
+
+def _trim() -> None:
+    files = sorted((p for p in CACHE.glob("*.*") if p.suffix != ".part"), key=lambda p: p.stat().st_mtime)
+    while len(files) > MAX_FILES:
+        files.pop(0).unlink(missing_ok=True)
+
+
+async def audio_file(slug: str) -> Path:
+    """Cached MP3 (downloaded from PenduJatt's 320/128 link). Serving it ourselves avoids the CDN's attachment header and hotlink checks."""
+    slug = (slug or "").strip().strip("/")
+    if not valid_slug(slug) or not enabled():
+        raise RuntimeError("unavailable")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    p = _path(slug)
+    if p:
+        p.touch()
+        return p
+    async with _locks.setdefault(slug, asyncio.Lock()):
+        p = _path(slug)
+        if p:
+            return p
+        try:
+            link = await audio_link(slug)
+            status, headers, body = await asyncio.to_thread(http_get, link, _headers(), 45, 20 * 1024 * 1024)
+            if status != 200 or len(body) < 20_000:
+                raise RuntimeError(f"HTTP {status} / {len(body)} bytes")
+            if "audio" not in (headers.get("content-type") or "").lower():
+                raise RuntimeError("not audio")
+            import hashlib
+            out = CACHE / (hashlib.sha1(slug.encode()).hexdigest()[:20] + ".mp3")
+            tmp = out.with_suffix(".part")
+            tmp.write_bytes(body)
+            tmp.replace(out)
+            _trim()
+            return out
+        except Exception as e:  # noqa: BLE001
+            log.warning("pandujaat audio file failed for %s: %s", slug, e)
+            raise RuntimeError("unavailable") from e
+        finally:
+            _locks.pop(slug, None)

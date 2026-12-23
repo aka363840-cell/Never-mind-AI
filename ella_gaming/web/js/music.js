@@ -12,10 +12,10 @@ export const hooks = { room: false, section: null, together: null };
 // extra-catalogue songs (s.x), unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
-  : s.p ? "/api/p/audio?id=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
+  : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.p ? 4 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 3 : s && s.x ? 2 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.p ? 1 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 2 : 0);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
