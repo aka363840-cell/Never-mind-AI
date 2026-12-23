@@ -295,7 +295,7 @@ async def unified_audio(request: Request):
 
 
 async def monochrome_audio(request: Request):
-    """Redirect a Monochrome track to its direct audio URL (the session token never reaches the browser)."""
+    """Redirect a Monochrome track to its direct audio URL, adding the short-lived playback session server-side."""
     limit_ip(request, 240, "maudio")
     try:
         auth.read_token(request.query_params.get("t", ""), S(request).session_secret)

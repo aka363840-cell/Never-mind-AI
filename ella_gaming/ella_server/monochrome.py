@@ -1,9 +1,14 @@
 """Monochrome (monochrome.st) catalogue source for the Listen tab.
 
-Its search/catalogue API is public: https://conductor.monochrome.st/catalog/search?q=...
-The /v2/play API is not public: it answers 401 SESSION_REQUIRED until a signed-in
-Monochrome session is supplied. Put that session in ELLA_MONOCHROME_TOKEN (Bearer)
-or ELLA_MONOCHROME_COOKIE (raw Cookie header); without it the source is skipped.
+GitHub (monochrome-music/monochrome) shows two separate APIs:
+- catalog/search is public: https://apiv2.monochrome.st/catalog/search/tracks
+- audio is protected by a Cloudflare Turnstile *playback session*, not an account:
+  POST https://apiv2.monochrome.st/session -> {"session": "...", "expires": ...}
+  stream: https://apiv2.monochrome.st/default/track/<id>?s=<session>
+
+The browser stores that session in localStorage["playback-session"] and renews it
+about 30 minutes before expiry. Copy the session value into ELLA_MONOCHROME_SESSION;
+without it the source is skipped. No Monochrome login/cookie is needed.
 """
 from __future__ import annotations
 
@@ -19,30 +24,24 @@ from .catalogue import http_get
 
 log = logging.getLogger("ella.monochrome")
 
-CATALOG = "https://conductor.monochrome.st/catalog"
-PLAY = "https://conductor.monochrome.st/v2/play"
+CATALOG = "https://apiv2.monochrome.st/catalog"
+TRACKS = "https://apiv2.monochrome.st/default"
 UA = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
-TOKEN = os.getenv("ELLA_MONOCHROME_TOKEN", "").strip()
-COOKIE = os.getenv("ELLA_MONOCHROME_COOKIE", "").strip()
+SESSION = os.getenv("ELLA_MONOCHROME_SESSION", "").strip()
 _cache: dict[str, tuple[float, list[dict]]] = {}
 _links: dict[str, tuple[float, str]] = {}
 
 
 def enabled() -> bool:
-    return os.getenv("ELLA_MONOCHROME_ENABLED", "1").strip() != "0" and bool(TOKEN or COOKIE)
+    return os.getenv("ELLA_MONOCHROME_ENABLED", "1").strip() != "0" and bool(SESSION)
 
 
 def configured() -> bool:
-    return bool(TOKEN or COOKIE)
+    return bool(SESSION)
 
 
 def _headers() -> dict:
-    h = {"Accept": "application/json", "User-Agent": UA}
-    if TOKEN:
-        h["Authorization"] = f"Bearer {TOKEN}"
-    elif COOKIE:
-        h["Cookie"] = COOKIE
-    return h
+    return {"Accept": "application/json", "User-Agent": UA}
 
 
 def _clean(v, n=120) -> str:
@@ -80,7 +79,7 @@ def track(r: dict) -> dict | None:
 
 
 async def search(query: str = "", limit: int = 20) -> list[dict]:
-    """Monochrome's catalogue search. Empty unless a session is configured for playback."""
+    """Monochrome's public catalogue search. Empty unless a playback session is configured."""
     if not enabled() or len((query or "").strip()) < 2:
         return []
     query = query.strip()
@@ -88,7 +87,7 @@ async def search(query: str = "", limit: int = 20) -> list[dict]:
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 600:
         return hit[1][:limit]
-    url = f"{CATALOG}/search?{urlencode({'q': query})}"
+    url = f"{CATALOG}/search/tracks?{urlencode({'q': query, 'limit': max(1, min(limit, 50))})}"
     try:
         status, _h, body = await asyncio.to_thread(http_get, url, _headers(), 12, 2 * 1024 * 1024)
         if status != 200:
@@ -107,24 +106,13 @@ async def search(query: str = "", limit: int = 20) -> list[dict]:
 
 
 async def audio_link(mid: str) -> str:
-    """Resolve a Monochrome track id to its direct HTTPS audio link (requires the configured session)."""
+    """Direct stream URL with the short-lived playback session; no audio bytes pass through this server."""
     mid = (mid or "").strip()
     if not mid or not enabled():
-        raise RuntimeError("monochrome session not configured")
+        raise RuntimeError("monochrome playback session not configured")
     hit = _links.get(mid)
     if hit and time.time() - hit[0] < 1500:
         return hit[1]
-    for q in ("lossless", "high"):
-        try:
-            url = f"{PLAY}/{quote(mid, safe='')}?{urlencode({'q': q})}"
-            status, _h, body = await asyncio.to_thread(http_get, url, _headers(), 20, 512 * 1024)
-            if status != 200:
-                continue
-            data = json.loads(body.decode("utf-8", "replace"))
-            link = str(data.get("url") or "")
-            if link.startswith("https://"):
-                _links[mid] = (time.time(), link)
-                return link
-        except Exception as e:  # noqa: BLE001
-            log.warning("monochrome play %s failed: %s", q, e)
-    raise RuntimeError("monochrome could not resolve audio")
+    link = f"{TRACKS}/track/{quote(mid, safe='')}?{urlencode({'s': SESSION})}"
+    _links[mid] = (time.time(), link)
+    return link

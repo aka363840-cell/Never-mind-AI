@@ -107,12 +107,14 @@ def test_monochrome_track_is_normalised_and_needs_no_extra_fields():
 
 def test_monochrome_search_parses_the_public_catalogue(monkeypatch):
     body = b'{"tracks":[{"trackId":"x:abc","title":"Kesariya","artistNames":["Pritam"],"duration":268165,"playable":true}]}'
-    monkeypatch.setattr(monochrome, "TOKEN", "test")
+    monkeypatch.setattr(monochrome, "SESSION", "test")
     monkeypatch.setattr(monochrome, "http_get", lambda *a, **k: (200, {}, body))
     monochrome._cache.clear()
     rows = asyncio.run(monochrome.search("kesariya", 5))
     assert rows and rows[0]["id"] == "mc-x:abc" and rows[0]["duration"] == 268
-    monkeypatch.setattr(monochrome, "TOKEN", "")
+    link = asyncio.run(monochrome.audio_link("x:abc"))
+    assert link.startswith("https://apiv2.monochrome.st/default/track/x%3Aabc?s=test")
+    monkeypatch.setattr(monochrome, "SESSION", "")
 
 
 def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
