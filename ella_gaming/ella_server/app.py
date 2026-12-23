@@ -317,7 +317,7 @@ def _with_songspk(saavn: list[dict], sp: list[dict], uni: list[dict]) -> list[di
     return out
 
 
-async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
+async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     """JioSaavn, Songspk and the unified API in one list (page 1 only). Slow providers never hold the list up for long."""
     if page != 1:
         return await music.songs_for(q, limit, page)
@@ -338,7 +338,7 @@ async def _mixed(q: str, page: int, limit: int = 20) -> list[dict]:
     saavn_keys = {unified.dkey(x.get("title", ""), x.get("artist", "")) for x in saavn}
     sp = [x for x in _dedupe_songs(sp) if unified.dkey(x["title"], x["artist"]) not in saavn_keys]
     merged = saavn + sp
-    uni = await unified.mix(q, merged) if unified.enabled() else []
+    uni = await unified.mix(q, merged, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
     if err and not merged and not uni:

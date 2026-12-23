@@ -17,6 +17,7 @@
 .m-card:active .m-art{transform:scale(.97)}
 .m-art{position:relative;overflow:hidden;flex:none;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#3a2150,#1d1229);color:rgba(255,255,255,.35);transition:transform .15s;box-shadow:0 12px 26px -16px #000}
 .m-art span{font-size:26px}.m-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.m-art.gen{color:#fff;background-size:cover}.m-art-ini{font:800 42% var(--display);letter-spacing:.03em;text-shadow:0 2px 12px rgba(0,0,0,.35)}
 .m-art.md{width:132px;height:132px;margin-bottom:5px}.m-art.sm{width:52px;height:52px;border-radius:13px}.m-art.xs{width:44px;height:44px;border-radius:12px}
 .m-art.lg{width:116px;height:116px;border-radius:20px}.m-art.xl{width:100%;height:100%;border-radius:inherit}
 .m-list{display:flex;flex-direction:column}

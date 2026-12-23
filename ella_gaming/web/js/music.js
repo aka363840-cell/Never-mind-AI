@@ -9,7 +9,7 @@ const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
-// extra-catalogue songs (s.x) and unified songs (s.u) are served by our own server; JioSaavn and Songspk play from their own url
+// extra-catalogue songs (s.x) and unified songs (s.u) are served by our own server; the other sources play from their CDN
 export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 // "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
@@ -139,14 +139,24 @@ function setSession(s) {
 }
 
 // ------------------------------------------------------------------ small widgets
-function art(src, cls = "") {
+function art(src, cls = "", label = "") {
   const box = h("div", { class: "m-art " + cls }, h("span", {}, "♪"));
+  const fallback = () => {
+    const text = String(label || "").trim();
+    if (!text) return;
+    const initials = text.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    let hue = 0;
+    for (const ch of text) hue = (hue * 31 + ch.codePointAt(0)) % 360;
+    box.classList.add("gen");
+    box.style.background = `linear-gradient(145deg,hsl(${hue} 46% 34%),hsl(${(hue + 46) % 360} 44% 17%))`;
+    box.replaceChildren(h("b", { class: "m-art-ini" }, initials || "♪"));
+  };
   if (src) {
     const img = h("img", { src, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
     img.addEventListener("load", () => box.classList.add("has"));
-    img.addEventListener("error", () => img.remove());
+    img.addEventListener("error", () => { img.remove(); fallback(); });
     box.append(img);
-  }
+  } else fallback();
   return box;
 }
 const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}));
@@ -154,7 +164,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null,
+      art(s.image, "sm", s.title), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), s.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + s.via) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -163,7 +173,7 @@ function songRow(s, list, i, single = false) {
   return row;
 }
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md"), h("b", {}, s.title), h("small", {}, s.artist));
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md", s.title), h("b", {}, s.title), h("small", {}, s.artist));
 }
 function collCard(c, ctx) {
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title), h("small", {}, c.subtitle || (c.kind === "album" ? "Album" : "Playlist")));
@@ -291,7 +301,7 @@ export function initMini(ctx) {
   subs.add(() => {
     const s = cur(); if (!s) return;
     title.textContent = s.title; artist.textContent = s.artist;
-    cover.replaceChildren(art(s.image, "xs"));
+    cover.replaceChildren(art(s.image, "xs", s.title));
     play.replaceChildren(Q.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
   });
   audio.addEventListener("timeupdate", () => { const d = audio.duration || (cur() && cur().duration) || 0; fill.style.width = d ? Math.min(100, (audio.currentTime / d) * 100) + "%" : "0%"; });
@@ -328,7 +338,7 @@ function openFull(ctx) {
     const s = cur(); if (!s) { close(); return; }
     title.textContent = s.title; artist.textContent = s.artist;
     if (cover.dataset.id !== s.id) {
-      cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl"));
+      cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title));
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
@@ -344,7 +354,7 @@ function openFull(ctx) {
       Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
         if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
-        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm"), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
+        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
         Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);

@@ -10,7 +10,7 @@ import logging
 import os
 import re
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from .catalogue import http_get
 
@@ -22,6 +22,7 @@ SONGSPK = os.getenv("ELLA_SONGSPK_URL", "https://s-songspk.mp3.pm/").strip().rst
 _bad: dict[str, float] = {}               # api -> skip it until (a dead / over-quota host, e.g. HTTP 402, is retried every 5 min)
 TTL = 1800
 _cache: dict[str, tuple[float, object]] = {}
+_art: dict[str, tuple[float, str]] = {}
 
 # id -> (title, emoji, search query). The Listen tab shows them as chips and as rails on the home page.
 CATEGORIES = [
@@ -110,7 +111,31 @@ def parse_songspk(page: str, query: str = "") -> list[dict]:
     return out
 
 
-async def songspk_for(query: str = "", limit: int = 20) -> list[dict]:
+async def _itunes_art(title: str, artist: str) -> str:
+    """Album art for a title/artist from the free iTunes search (no key). Empty when there is no close match."""
+    key = f"{title}|{artist}".lower()[:180]
+    hit = _art.get(key)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    url = "https://itunes.apple.com/search?" + urlencode({"term": f"{title} {artist}".strip(), "entity": "song", "limit": 1, "country": "IN"})
+    art = ""
+    try:
+        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "EllaGaming/1.0"}, 5, 512 * 1024)
+        if status == 200:
+            rows = (json.loads(body.decode("utf-8", "replace")).get("results") or [])
+            if rows and isinstance(rows[0], dict):
+                art = str(rows[0].get("artworkUrl100") or "").replace("100x100bb", "600x600bb")
+                if not art.startswith("https://"):
+                    art = ""
+    except Exception:  # noqa: BLE001
+        art = ""
+    if len(_art) > 500:
+        _art.clear()
+    _art[key] = (time.time(), art)
+    return art
+
+
+async def songspk_for(query: str = "", limit: int = 50) -> list[dict]:
     """Songspk's search results (or its newest list when no query). Direct MP3 CDN links only; the page itself never reaches the browser."""
     if not songspk_enabled():
         return []
@@ -144,8 +169,14 @@ async def songspk_for(query: str = "", limit: int = 20) -> list[dict]:
         if x["id"] not in seen:
             seen.add(x["id"])
             clean.append(x)
+    clean = clean[:limit]
+
+    async def cover(x):
+        if not x["image"]:
+            x["image"] = await _itunes_art(x["title"], x["artist"])
+    await asyncio.gather(*(cover(x) for x in clean[:16]))   # keep the public artwork API under its rate limit; the rest gets a generated cover
     _cache[key] = (time.time(), clean)
-    return clean[:limit]
+    return clean
 
 
 def song(r) -> dict | None:
@@ -335,6 +366,17 @@ async def lyrics_for(title: str, artist: str, duration: int = 0) -> dict:
         if c.get("plainLyrics"):
             res = {"synced": False, "lines": [{"t": -1, "x": x.strip()[:200]} for x in c["plainLyrics"].splitlines()][:300]}
             break
+    if not res["lines"]:
+        try:
+            url = f"https://api.lyrics.ovh/v1/{quote(artist, safe='')}/{quote(title, safe='')}"
+            status, _h, body = await asyncio.to_thread(http_get, url, hdr, 10, 1024 * 1024)
+            if status == 200:
+                text = str(json.loads(body.decode("utf-8", "replace")).get("lyrics") or "")
+                lines = [{"t": -1, "x": x.strip()[:200]} for x in text.splitlines() if x.strip()][:300]
+                if lines:
+                    res = {"synced": False, "lines": lines}
+        except Exception as e:  # noqa: BLE001
+            log.warning("lyrics fallback failed: %s", e)
     if res["lines"] or True:
         if len(_lyr) > 300:
             _lyr.clear()
