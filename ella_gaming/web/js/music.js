@@ -197,6 +197,14 @@ function songRow(s, list, i, single = false) {
   new MutationObserver((_, o) => { if (!row.isConnected) { subs.delete(sync); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
   return row;
 }
+function albumRow(c, ctx) {
+  const sub = [c.subtitle || "Album", c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
+  return h("div", { class: "m-row" },
+    h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); openCollection(ctx, c); } },
+      art(c.image, "sm", c.title), h("span", { class: "m-meta" }, h("b", {}, c.title), h("small", {}, sub)),
+      c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null,
+      h("span", { class: "m-dur" }, "›")));
+}
 function songCard(s, list, i) {
   return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md", s.title), h("b", {}, s.title), h("small", {}, s.artist),
     sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
@@ -265,16 +273,20 @@ export function renderListen(ctx) {
     try {
       const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
       if (my !== seq || !alive()) return;
-      const songs = sortByQuality(s.songs || []), cols = [...(a.items || []), ...(p.items || [])].sort((x, y) => (x.kind === "palbum" ? 1 : 0) - (y.kind === "palbum" ? 1 : 0));
+      const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
       const list = h("div", { class: "m-list" });
-      const paintSongs = () => list.replaceChildren(...songs.map((x, i) => songRow(x, songs, i, true)));
+      const paintSongs = () => {
+        const rows = songs.map((x, i) => [x, i]);
+        const top = rows.filter(([x]) => qualityRank(x) <= 2), rest = rows.filter(([x]) => qualityRank(x) > 2);
+        list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albums.map((c) => albumRow(c, ctx)), ...rest.map(([x, i]) => songRow(x, songs, i, true)));
+      };
       paintSongs();
       const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
         (x) => { addByQuality(songs, x); paintSongs(); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
-        songs.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
+        songs.length || albums.length || more ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), list, more) : null,
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
-        !songs.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
+        !songs.length && !albums.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
   }
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 900); });

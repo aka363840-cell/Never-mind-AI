@@ -388,7 +388,8 @@ async def music_search(request: Request):
             # JioSaavn and the unified API are both in the list; the credit catalogue (extra) is called only when the user taps "More songs"
             if request.query_params.get("src") == "extra":
                 return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
-            return JSONResponse({"songs": await _mixed(q, page), "more": extra.enabled() and page == 1})
+            songs, albums = await asyncio.gather(_mixed(q, page), pandujaat.search_albums(q, 20) if pandujaat.enabled() else asyncio.sleep(0, result=[]))
+            return JSONResponse({"songs": songs, "albums": albums, "more": extra.enabled() and page == 1})
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)
             if kind == "album" and pandujaat.enabled():
