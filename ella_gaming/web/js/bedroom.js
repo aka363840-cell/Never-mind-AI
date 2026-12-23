@@ -52,7 +52,9 @@ export function togetherHub(ctx) {
         [h("div", { class: "state" }, h("h3", {}, "No room is live"), h("p", {}, "Create one and share the invite link with your friends."))]));
     } catch (e) { if (!list.children.length) list.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
   }
-  refresh(); timer = setInterval(refresh, 8000);
+  refresh(); timer = setInterval(refresh, 5000);
+  const again = () => { if (el.isConnected) refresh(); else window.removeEventListener("ella:room-left", again); };
+  window.addEventListener("ella:room-left", again);                      // a room was just closed / left: the list updates at once
   return el;
 }
 
@@ -402,6 +404,7 @@ export async function openBedroom(ctx, opt) {
       try { if (ws) ws.close(); } catch {}
       audio.pause(); audio.removeAttribute("src"); audio.load();
       hooks.room = false;
+      setTimeout(() => window.dispatchEvent(new Event("ella:room-left")), 600);
     });
   });
 }

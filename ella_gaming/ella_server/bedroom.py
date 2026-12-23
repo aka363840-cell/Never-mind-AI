@@ -298,6 +298,7 @@ def leave(r: Room, uid: int, conn: Conn) -> None:
     if not r.online():
         r._at(False)                              # nobody is listening: pause where it was
         r.touched = time.time()
+        card_touch(r.code)                        # the group card must say "quiet" again
         return
     if r.host == uid:
         r.host = min(r.online(), key=lambda x: x["joined"])["id"]     # host left: longest-staying member takes over
