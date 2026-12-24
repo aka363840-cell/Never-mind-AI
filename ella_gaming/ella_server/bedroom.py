@@ -70,9 +70,9 @@ CARDS: dict[str, dict] = {}        # room code ("G<digits>") -> {chat, msg, link
 
 def card_text(r: "Room | None") -> str:
     on = r.online() if r else []
-    head = "🎶 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n"
+    head = "💎 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n"
     if not on:
-        return head + "🌙 Quiet right now\n<i>Be the first one in and press play.</i>"
+        return head + "👑 Quiet right now\n<i>Be the first one in and press play.</i>"
     cur = r.current()
     lines = []
     if cur:
@@ -107,7 +107,7 @@ async def _card_push(code: str) -> None:
     from . import premium
     try:
         await premium.tg(token, "editMessageCaption", chat_id=c["chat"], message_id=c["msg"], caption=text, parse_mode="HTML",
-                         reply_markup={"inline_keyboard": [[{"text": "🎶 Join the room", "url": c["link"]}]]} if c.get("link") else {"inline_keyboard": []})
+                         reply_markup={"inline_keyboard": [[{"text": "🎧 Join the room", "url": c["link"], "style": "primary"}]]} if c.get("link") else {"inline_keyboard": []})
         c["text"] = text
     except Exception as ex:  # noqa: BLE001
         if "not modified" in str(ex).lower():

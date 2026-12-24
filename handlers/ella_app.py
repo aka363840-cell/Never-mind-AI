@@ -105,8 +105,8 @@ async def bedroom_cmd(m: Message):
     if not link:
         await m.reply("🎶 Music room needs <code>ELLA_GAMING_LINK</code> to be set by the owner.")
         return
-    caption = "🎶 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n🌙 Quiet right now\n<i>Be the first one in and press play.</i>"
-    markup = kb([[B(text="🎶 Join the room", url=link)]])
+    caption = "💎 <b>Music room</b>\n<i>Same song. Same second.</i>\n\n👑 Quiet right now\n<i>Be the first one in and press play.</i>"
+    markup = kb([[B(text="🎧 Join the room", url=link, style="primary")]])
     try:
         sent = await m.reply_photo(FSInputFile(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "musicroom.jpg")),
                                    caption=caption, reply_markup=markup)
