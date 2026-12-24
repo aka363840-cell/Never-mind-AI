@@ -66,7 +66,18 @@ def _img(v) -> str:
                     q = 0
             if q >= best_q:
                 best, best_q = u, q
-    return best.replace("http://", "https://", 1)
+    return _big(best.replace("http://", "https://", 1))
+
+
+_SIZE = re.compile(r"-(\d+)x(\d+)(\.(?:jpg|jpeg|png|webp))$", re.I)
+
+
+def _big(u: str) -> str:
+    """JioSaavn art URLs end in -150x150.jpg: the same file exists at 500x500 (the real, sharp cover instead of a blurry thumbnail)."""
+    m = _SIZE.search(u or "")
+    if m and "saavncdn" in u and int(m.group(1)) < 500:
+        return u[:m.start()] + f"-500x500{m.group(3)}"
+    return u
 
 
 def _artists(r: dict) -> str:
@@ -193,6 +204,36 @@ async def songspk_for(query: str = "", limit: int = 50) -> list[dict]:
     return clean
 
 
+def _plays(r: dict) -> int:
+    try:
+        return int(float(r.get("playCount") or r.get("play_count") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+# remixes, covers, slowed/lofi edits and fan uploads: kept out of the home page and the category pages (a search still finds them)
+NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|nightcore|sped ?up|jhankar|mix)\b", re.I)
+
+
+def curate(rows: list[dict], query: str = "", limit: int = 14, allow_edits: bool = False) -> list[dict]:
+    """The good ones first: official tracks only, a real cover, no repeats, most played on top (JioSaavn gives the play count)."""
+    q = (query or "").lower()
+    out, seen = [], set()
+    for s in rows:
+        t = s.get("title", "")
+        if not s.get("image"):
+            continue
+        if not allow_edits and NON_OFFICIAL.search(t) and not any(w in q for w in ("remix", "lofi", "lo-fi", "slowed", "cover", "mix")):
+            continue
+        k = re.sub(r"[^a-z0-9]+", "", re.sub(r"[\(\[].*?[\)\]]", "", t.lower())) + "|" + re.sub(r"[^a-z0-9]+", "", (s.get("artist") or "").lower().split(",")[0])
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(s)
+    out.sort(key=lambda s: -(s.get("pc") or 0))          # sort is stable: songs without a count keep their order after the counted ones
+    return out[:limit]
+
+
 def song(r) -> dict | None:
     if not isinstance(r, dict):
         return None
@@ -210,7 +251,7 @@ def song(r) -> dict | None:
     alb = r.get("album")
     return {"id": str(r["id"])[:40], "title": _clean(r.get("name") or r.get("title") or "Unknown", 100), "artist": _artists(r) or "Unknown",
             "album": _clean(alb.get("name") if isinstance(alb, dict) else alb, 80), "duration": dur, "image": _img(r.get("image")),
-            "url": urls[-1], "hq": urls[-1]}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
+            "url": urls[-1], "hq": urls[-1], "pc": _plays(r)}      # the highest quality the API lists (320 kbps) both to stream and as "hq"
 
 
 def collection(r) -> dict | None:
@@ -359,7 +400,8 @@ async def home() -> dict:
     async def rail(cid):
         _id, title, emoji, q = CAT[cid]
         try:
-            songs = await (mixed_for(q, 14) if cid in MIXED_RAILS else songs_for(q, 14))
+            # home = JioSaavn only: official covers and play counts, so the rails show the good, popular songs (other sources stay in search)
+            songs = curate(await songs_for(q, 40), q, 14, allow_edits=(cid == "lofi"))
             return {"id": cid, "title": title, "emoji": emoji, "songs": songs}
         except Exception as e:  # noqa: BLE001
             last.append(str(e)[:120])

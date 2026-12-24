@@ -410,7 +410,7 @@ async def music_category(request: Request):
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)
     try:
-        return JSONResponse({"title": c[1], "emoji": c[2], "songs": await _mixed(c[3], page, 30),
+        return JSONResponse({"title": c[1], "emoji": c[2], "songs": music.curate(await _mixed(c[3], page, 40), c[3], 30, allow_edits=(c[0] == "lofi")),
                              "q": c[3]})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))

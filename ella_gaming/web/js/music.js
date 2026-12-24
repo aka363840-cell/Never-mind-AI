@@ -190,9 +190,11 @@ function albumRow(c, ctx) {
       c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null,
       h("span", { class: "m-dur" }, "›")));
 }
+const fab = () => h("span", { class: "m-fab", "aria-hidden": "true" }, icon("play"));
 function songCard(s, list, i) {
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, art(s.image, "md", s.title), h("b", {}, s.title), h("small", {}, s.artist),
-    sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
+  const cover = art(s.image, "md", s.title); cover.append(fab());
+  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
+    sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
   const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
@@ -299,7 +301,7 @@ export function renderListen(ctx) {
     else tog.replaceChildren();
   }
   view.replaceChildren(
-    h("div", { class: "m-head" }, h("div", {}, h("small", {}, "Ella"), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
+    h("div", { class: "m-head" }, h("div", {}, h("small", {}, (() => { const hr = new Date().getHours(); return hr < 5 ? "Late night vibes" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 22 ? "Good evening" : "Late night vibes"; })()), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
     hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
   setMode(mode);
 
@@ -308,13 +310,20 @@ export function renderListen(ctx) {
     try {
       const d = await api.music("home");
       if (!alive()) return;
+      const lead = d.rails[0] ? d.rails[0].songs.filter((x) => x.image).slice(0, 6) : [];
+      const heroCard = (x, i) => h("button", { class: "m-hc", onclick: () => { tg.haptic("light"); playList(lead, i); } },
+        (() => { const bgEl = h("i", { class: "m-hc-bg" }); bgEl.style.backgroundImage = `url("${String(x.image).replace(/"/g, "%22")}")`; return bgEl; })(),
+        art(x.image, "hc", x.title), h("span", { class: "m-hc-t" }, h("small", {}, "Featured"), h("b", {}, x.title), h("em", {}, x.artist)), fab());
       home.replaceChildren(
         h("div", { class: "m-chips" }, d.categories.map((c) => h("button", { class: "m-chip", onclick: () => openCategory(ctx, c) }, h("span", {}, c.emoji), c.title))),
-        ...d.rails.map((r) => {
-          const songs = sortByQuality(r.songs);
-          return h("section", { class: "section" },
+        lead.length ? h("div", { class: "m-hero-rail" }, lead.map(heroCard)) : null,
+        ...d.rails.map((r, ri) => {
+          const songs = r.songs;                      // already curated on the server: official songs, most played first
+          const sec = h("section", { class: "section rise" }); sec.style.setProperty("--i", String(Math.min(ri, 7)));
+          sec.append(
             h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji} ${r.title}`), r.seeAll === false ? null : h("button", { class: "more", onclick: () => openCategory(ctx, r) }, "See all")),
             h("div", { class: "m-rail" }, songs.map((s, i) => songCard(s, songs, i))));
+          return sec;
         }),
         d.playlists.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "💿 Playlists")), h("div", { class: "m-rail" }, d.playlists.map((c) => collCard(c, ctx)))) : null,
         d.albums.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "🆕 New albums")), h("div", { class: "m-rail" }, d.albums.map((c) => collCard(c, ctx)))) : null);

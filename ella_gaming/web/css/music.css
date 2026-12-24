@@ -115,3 +115,62 @@
 .q-sep{margin:14px 2px 6px;font-size:12.5px;font-weight:700;color:var(--rose);letter-spacing:.01em}
 
 .m-hint{color:var(--muted);font-size:11px;font-weight:600;margin-left:auto}
+
+/* ================= Listen v4: premium layer (Spotify / JioSaavn feel) ================= */
+.m-art img{animation:imgin .55s ease both}
+@keyframes imgin{from{opacity:0;transform:scale(1.06)}}
+.m-card{transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.m-card:active{transform:scale(.96)}
+.m-card .m-art{transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+@media (hover:hover){.m-card:hover .m-art{transform:translateY(-3px);box-shadow:0 24px 40px -16px #000,0 0 40px -14px var(--rose)}}
+.m-fab{position:absolute;right:8px;bottom:8px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#2a0f1b;background:linear-gradient(135deg,var(--rose),var(--peach));box-shadow:0 10px 22px -6px rgba(0,0,0,.6);opacity:0;transform:translateY(8px) scale(.85);transition:opacity .25s,transform .3s cubic-bezier(.2,.8,.2,1);z-index:2}
+.m-fab svg{width:17px;height:17px}
+.m-card:active .m-fab,.m-hc .m-fab{opacity:1;transform:none}
+@media (hover:hover){.m-card:hover .m-fab{opacity:1;transform:none}}
+/* one orchestrated entrance for the home page */
+.rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 70ms + 80ms)}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+.section{content-visibility:auto;contain-intrinsic-size:auto 220px}
+/* featured carousel */
+.m-hero-rail{display:flex;gap:14px;overflow-x:auto;margin:6px -18px 18px;padding:4px 18px 10px;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-padding-left:18px}
+.m-hero-rail::-webkit-scrollbar{display:none}
+.m-hc{position:relative;flex:none;width:min(84vw,340px);height:150px;border-radius:24px;overflow:hidden;display:flex;align-items:center;gap:14px;padding:14px;text-align:left;scroll-snap-align:start;isolation:isolate;box-shadow:0 22px 40px -22px #000,inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .25s cubic-bezier(.2,.8,.2,1);animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.m-hc:active{transform:scale(.97)}
+.m-hc-bg{position:absolute;inset:-30px;z-index:-2;background-size:cover;background-position:center;filter:blur(34px) saturate(1.6) brightness(.62);transform:scale(1.2)}
+.m-hc::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,rgba(10,6,16,.55),rgba(10,6,16,.05))}
+.m-art.hc{width:122px;height:122px;border-radius:18px;flex:none;box-shadow:0 18px 30px -12px #000}
+.m-hc-t{display:grid;gap:3px;min-width:0;align-self:center}
+.m-hc-t small{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--peach);opacity:.95}
+.m-hc-t b{font:600 19px/1.2 var(--display);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.m-hc-t em{font-style:normal;font-size:12.5px;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-hc .m-fab{right:14px;bottom:14px;width:44px;height:44px;opacity:1}
+/* categories: pill chips that glow when pressed */
+.m-chip{transition:transform .2s,background .25s,border-color .25s,box-shadow .25s}
+.m-chip:active{box-shadow:0 0 22px -4px var(--rose)}
+/* mini player: floating glass with a live progress line */
+.mini{backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);animation:miniup .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes miniup{from{transform:translateY(30px);opacity:0}}
+.mini-bar i{transition:width .3s linear;box-shadow:0 0 12px var(--rose)}
+.mini .ib:active{transform:scale(.88)}.mini .ib{transition:transform .15s}
+.mini-art .m-art{border-radius:12px}
+/* full player: slides up, cover breathes while playing, controls press */
+.fp{animation:fpup .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes fpup{from{transform:translateY(8%);opacity:0}}
+.fp-cover{transition:transform .55s cubic-bezier(.2,.8,.2,1),box-shadow .55s}
+.fp-cover.spin{animation:breathe 5s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.025)}}
+.fp-btn{transition:transform .15s,opacity .2s}.fp-btn:active{transform:scale(.86)}
+.fp-btn.big{transition:transform .15s,box-shadow .3s}.fp-btn.big:active{transform:scale(.92)}
+.fp-seek{-webkit-appearance:none;appearance:none;background:transparent}
+.fp-seek::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:rgba(255,255,255,.18)}
+.fp-seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 6px rgba(255,143,177,.18);transition:transform .15s}
+.fp-seek:active::-webkit-slider-thumb{transform:scale(1.35)}
+.fp-seek::-moz-range-track{height:5px;border-radius:5px;background:rgba(255,255,255,.18)}
+.fp-seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
+/* rows */
+.m-row{transition:background .2s,transform .15s}.m-row:active{transform:scale(.985)}
+.m-row .m-art{transition:transform .25s}
+.m-list .m-row{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+.m-list .m-row:nth-child(n+9){animation:none}
+.m-list .m-row:nth-child(1){animation-delay:.02s}.m-list .m-row:nth-child(2){animation-delay:.05s}.m-list .m-row:nth-child(3){animation-delay:.08s}.m-list .m-row:nth-child(4){animation-delay:.11s}.m-list .m-row:nth-child(5){animation-delay:.14s}.m-list .m-row:nth-child(6){animation-delay:.17s}.m-list .m-row:nth-child(7){animation-delay:.2s}.m-list .m-row:nth-child(8){animation-delay:.23s}
+@media (prefers-reduced-motion:reduce){.rise,.m-hc,.m-list .m-row,.fp,.mini,.m-art img,.fp-cover.spin{animation:none!important}}

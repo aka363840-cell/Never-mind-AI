@@ -181,3 +181,17 @@ def test_pandujaat_album_and_track_parsing():
                            '<span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Vibha Saraf</span>')
     assert song["p"] == "dilbaro-vibha-saraf-mp3-song" and song["via"] == "Apple Music"
     assert pandujaat.album("https://pendujatt.com.se/song/x", "") is None
+
+
+def test_home_curation_and_sharp_covers():
+    from ella_server import music
+    big = music._big("https://c.saavncdn.com/123/Song-150x150.jpg")
+    assert big.endswith("-500x500.jpg") and music._big("https://x.com/a-150x150.jpg").endswith("150x150.jpg")
+    rows = [{"title": "Kesariya", "artist": "Arijit", "image": "https://i/1", "pc": 10},
+            {"title": "Kesariya (Remix)", "artist": "DJ X", "image": "https://i/2", "pc": 99},
+            {"title": "Apna Bana Le", "artist": "Arijit", "image": "https://i/3", "pc": 500},
+            {"title": "No Cover", "artist": "A", "image": "", "pc": 900},
+            {"title": "Kesariya", "artist": "Arijit", "image": "https://i/4", "pc": 5}]
+    out = music.curate(rows)
+    assert [x["title"] for x in out] == ["Apna Bana Le", "Kesariya"]
+    assert "Kesariya (Remix)" in [x["title"] for x in music.curate(rows, "kesariya remix")]
