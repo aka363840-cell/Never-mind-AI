@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, moreBtn, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS } from "./music.js?v=36";
+import { audio, hooks, art, fmt, srcOf, sourceOf, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS } from "./music.js?v=37";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -252,9 +252,7 @@ export async function openBedroom(ctx, opt) {
             const drawChips = () => chips.replaceChildren(...Object.entries(SOURCE_LABELS).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
               label + (counts[k] ? " · " + counts[k] : ""))));
             drawChips(); paintSongs();
-            const more = d.more ? moreBtn(d.more, (st) => call("GET", "/api/music/search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
-              (x) => { addByQuality(songs, x); counts.all = songs.length; counts[sourceKey(x)] = (counts[sourceKey(x)] || 0) + 1; drawChips(); paintSongs(); }, () => my !== seq) : null;
-            res.replaceChildren(...(songs.length || more ? [chips, list, ...(more ? [more] : [])] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
+            res.replaceChildren(...(songs.length ? [chips, list] : [h("div", { class: "state" }, h("p", {}, "No results"))]));
           } catch (e) { if (my === seq) res.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
         };
         input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => run(input.value.trim()), 400); });

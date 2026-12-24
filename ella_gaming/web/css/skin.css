@@ -364,8 +364,6 @@ body::before{
 .br-mem{display:grid;justify-items:center;gap:4px;flex:none;max-width:64px}.br-mem small{font-size:10.5px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .br-mem .br-face{width:40px;height:40px;margin:0;font-size:15px}
 .br-tabs{margin:4px 0 8px}.br-tabs .m-chip.on{background:var(--gold);color:#000}
-.m-more{display:block;width:100%;margin:12px 0 4px;padding:13px;border-radius:14px;border:1px solid rgba(246,215,154,.35);background:rgba(246,215,154,.08);color:var(--gold,#f6d79a);font-weight:600;font-size:14px}
-.m-more:disabled{opacity:.6}
 
 /* ---- Listen: Solo / Together switch, room upgrade ---- */
 .lt-seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:2px 0 12px;border-radius:16px;background:var(--surface);border:1px solid var(--line-strong)}

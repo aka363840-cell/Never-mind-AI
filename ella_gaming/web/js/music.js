@@ -9,13 +9,11 @@ const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
-// extra-catalogue songs (s.x), unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
-export const srcOf = (s) => (s.x ? "/api/x/audio/" + s.x + "?t=" + encodeURIComponent(getToken() || "")
-  : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
+// unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
+export const srcOf = (s) => (s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
   : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
-// "More songs": one tap asks the extra catalogue (costs an API credit). Everything else (JioSaavn + the unified API) is already in the list.
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && s.x ? 3 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && (s.u || s.via) ? 1 : 0);
 const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
@@ -28,7 +26,6 @@ export const sourceOf = (s) => {
   const via = String((s && s.via) || "").trim();
   if (via) return via;
   if (s && s.u) return "Various Sources";
-  if (s && s.x) return "Extra";
   const url = String((s && s.url) || "");
   if (url.includes("saavncdn") || url.includes("jiosaavn")) return "JioSaavn";
   if (url.includes("mp3.pm")) return "MP3.pm";
@@ -43,23 +40,6 @@ export function addByQuality(rows, song) {
   const rank = songRank(song);
   let i = rows.findIndex((x) => songRank(x) > rank);
   rows.splice(i < 0 ? rows.length : i, 0, song);
-}
-export function moreBtn(first, loadStage, have, onAdd, stale) {
-  let stage = first === true ? "extra" : first;
-  const b = h("button", { class: "m-more", type: "button", onclick: async () => {
-    b.disabled = true; b.textContent = "Searching…";
-    try {
-      const r = await loadStage(stage);
-      if (stale()) return;
-      const seen = new Set(have().map(dupKey));
-      const add = (r.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
-      add.forEach(onAdd);
-      if (r.more) { stage = r.more === true ? "extra" : r.more; b.disabled = false; b.textContent = "Even more songs"; }
-      else if (add.length) b.remove();
-      else b.textContent = "No more songs found";
-    } catch (e) { b.disabled = false; b.textContent = "Couldn't load - tap to retry"; }
-  } }, "More songs");
-  return b;
 }
 export { audio, art, fmt };
 let AUTO = true;                                         // autoplay is ON unless the listener switched it off (remembered)
@@ -251,9 +231,7 @@ async function openSongs(ctx, title, sub, image, loader) {
         const list = h("div", { class: "m-list" }, songs.map((s, i) => songRow(s, songs, i)));
         body.replaceChildren(
           h("div", { class: "m-hero" }, art(d.image || image || songs[0].image, "lg"), h("div", {}, h("h2", {}, d.title || title), h("p", {}, d.subtitle || sub || songs.length + " songs"))),
-          playBar(() => songs), list,
-          d.more && d.q ? moreBtn(true, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(d.q)), () => songs,
-            (x) => { songs.push(x); list.append(songRow(x, songs, songs.length - 1)); }, () => !body.isConnected) : null);
+          playBar(() => songs), list);
       } catch (e) { body.replaceChildren(errorBox(nameOf(e), run)); }
     };
     run();
@@ -298,12 +276,10 @@ export function renderListen(ctx) {
           label + (counts[k] ? " · " + counts[k] : ""))));
       };
       drawChips(); paintSongs();
-      const more = s.more ? moreBtn(s.more, (st) => api.music("search?type=songs&src=" + st + "&q=" + encodeURIComponent(q)), () => songs,
-        (x) => { addByQuality(songs, x); counts.all = songs.length; counts[srcKey(x)] = (counts[srcKey(x)] || 0) + 1; drawChips(); paintSongs(); }, () => my !== seq || !alive()) : null;
       results.replaceChildren(
-        h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), chips, list, more),
+        h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), chips, list),
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
-        !songs.length && !albums.length && !cols.length && !more ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
+        !songs.length && !albums.length && !cols.length ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
   }
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 900); });

@@ -479,19 +479,15 @@ def test_listen_tab(browser, stack, monkeypatch):
     async def fake_lyrics(t, a, d=0):
         return {"synced": True, "lines": [{"t": 0, "x": "First line"}, {"t": 1, "x": "Second line"}]}
     monkeypatch.setattr(music, "lyrics_for", fake_lyrics)
-    from ella_server import extra, unified
+    from ella_server import unified
 
     async def fake_u(q, limit=12):
         return [{"id": "u:pagalworld:p9", "u": "pagalworld:p9", "title": "Unified Song", "artist": "Artist 9", "url": "u:pagalworld:p9", "hq": "u:pagalworld:p9",
                  "duration": 2, "image": "", "album": "", "via": "PagalWorld", "src": "unified"},
                 {"id": "u:wynk:dup", "u": "wynk:dup", "title": "Song 1", "artist": "Artist 1", "url": "u:wynk:dup", "hq": "u:wynk:dup", "duration": 2, "image": "", "album": "", "via": "Wynk"}]
 
-    async def fake_x(q, limit=8):
-        return [{"id": "x:vXXE9ZhXTuI", "x": "vXXE9ZhXTuI", "title": "Extra Song", "artist": "Artist X", "url": "x:vXXE9ZhXTuI", "hq": "x:vXXE9ZhXTuI", "duration": 2, "image": "", "album": ""}]
     monkeypatch.setattr(unified, "search", fake_u)
     monkeypatch.setattr(unified, "enabled", lambda: True)
-    monkeypatch.setattr(extra, "search", fake_x)
-    monkeypatch.setattr(extra, "enabled", lambda: True)
     ella, _ = stack
     page = new_page(browser, ella)
     page.route(re.compile(r"https://.*saavncdn\.com/.*"), lambda r: r.fulfill(status=200, body=_wav(), content_type="audio/wav"))
@@ -526,7 +522,6 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
     expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")   # the unified API is in the FIRST list, marked with its site
     expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)                                      # its duplicate of a JioSaavn song is dropped
-    expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(0)                                  # the credit catalogue waits for the tap
     page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
@@ -536,9 +531,6 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".q-row", has_text="Unified Song")).to_have_count(1)
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)
     page.locator(".fp .p-bar .back").click()
-    page.locator(".m-more").click()                                     # ONE tap: the credit catalogue
-    expect(page.locator(".m-row", has_text="Extra Song")).to_have_count(1)
-    expect(page.locator(".m-more")).to_have_count(0)
     page.locator(".m-rail .m-card", has_text="Top Mix").first.click()   # collection page
     expect(page.locator(".m-ov .m-hero h2")).to_have_text("Top Mix")
     expect(page.locator(".m-ov .m-row")).to_have_count(2)

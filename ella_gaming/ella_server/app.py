@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, extra, music, pandujaat, premium, unified
+from . import auth, bedroom, categories, music, pandujaat, premium, unified
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -251,28 +251,13 @@ async def music_home(request: Request):
         raise ApiError(503, "music_unavailable", str(e))
 
 
-async def extra_audio(request: Request):
-    """A song of the extra catalogue as a plain audio file (<audio> cannot send headers, so the token is a query parameter)."""
-    limit_ip(request, 240, "xaudio")
-    try:
-        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
-    except auth.AuthError:
-        raise ApiError(401, "unauthorized", "Invalid token")
-    try:
-        path = await extra.audio_file(request.path_params["vid"])
-    except RuntimeError:
-        raise ApiError(502, "unavailable", "This song is not available right now")
-    mt = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".oga": "audio/ogg"}.get(path.suffix, "audio/mpeg")
-    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
-
-
 async def unified_health(request: Request):
     limit_ip(request, 20, "uhealth")
     return JSONResponse(await unified.health(), headers={"Cache-Control": "no-store"})
 
 
 async def unified_audio(request: Request):
-    """A song of the unified API as a plain audio file (same idea as /api/x/audio)."""
+    """A song of the unified API as a plain audio file (token as a query parameter, because <audio> cannot send headers)."""
     limit_ip(request, 240, "uaudio")
     try:
         auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
@@ -393,11 +378,8 @@ async def music_search(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         if kind == "songs":
-            # JioSaavn and the unified API are both in the list; the credit catalogue (extra) is called only when the user taps "More songs"
-            if request.query_params.get("src") == "extra":
-                return JSONResponse({"songs": await extra.search(q, 10) if extra.enabled() else []})
             songs, albums = await asyncio.gather(_mixed(q, page), pandujaat.search_albums(q, 20) if pandujaat.enabled() else asyncio.sleep(0, result=[]))
-            return JSONResponse({"songs": songs, "albums": albums, "more": extra.enabled() and page == 1},
+            return JSONResponse({"songs": songs, "albums": albums},
                                 headers={"Cache-Control": "private, no-store"})
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)
@@ -429,7 +411,7 @@ async def music_category(request: Request):
     page = int_param(request, "page", 1, 1, 20)
     try:
         return JSONResponse({"title": c[1], "emoji": c[2], "songs": await _mixed(c[3], page, 30),
-                             "q": c[3], "more": extra.enabled()})
+                             "q": c[3]})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
 
@@ -713,7 +695,6 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions", session_start, methods=["POST"]),
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
-        Route("/api/x/audio/{vid}", extra_audio, methods=["GET"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
         Route("/api/p/audio", pandujaat_audio, methods=["GET"]),
         Route("/api/unified/health", unified_health, methods=["GET"]),

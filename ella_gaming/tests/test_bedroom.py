@@ -161,96 +161,14 @@ def test_own_room_limit(ella):
     assert call(ella, "POST", "/api/bedroom/rooms", {}, ta)[0] == 409
 
 
-def test_extra_catalogue(ella, monkeypatch, tmp_path):
-    import urllib.request, urllib.error
-    from ella_server import app as appmod, bedroom, extra
-    s = extra._to_song({"id": "vXXE9ZhXTuI", "title": "Tere Naina (Official Video) | Shah Rukh Khan", "channel": "Sony", "duration": 284,
-                        "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg"})
-    assert s["x"] == "vXXE9ZhXTuI" and s["url"] == "x:vXXE9ZhXTuI" and s["title"] == "Tere Naina" and s["artist"] == "Sony"
-    assert extra._to_song({"id": "../bad"}) is None and not extra.enabled()
-    # bedroom accepts the song, but the audio address is always ours
-    ok = bedroom.clean_song({"x": "vXXE9ZhXTuI", "title": "T", "url": "https://evil.example/a.mp3"}, "ada")
-    assert ok["url"] == "x:vXXE9ZhXTuI" and ok["x"] == "vXXE9ZhXTuI"
-    assert bedroom.clean_song({"x": "bad id", "url": "https://a/b"}, "ada") is None
-    # Pandujaat songs are resolved server-side too, and keep their source tag
-    ok = bedroom.clean_song({"p": "kesariya-mp3-song", "title": "Kesariya", "url": "", "src": "pandujaat", "via": "Apple Music"}, "ada")
-    assert ok["url"] == "p:kesariya-mp3-song" and ok["p"] == "kesariya-mp3-song" and ok["via"] == "Apple Music"
-    assert bedroom.clean_song({"p": "../bad", "title": "T", "url": ""}, "ada") is None
-    # audio endpoint
-    f = tmp_path / "vXXE9ZhXTuI.mp3"
-    f.write_bytes(b"ID3" + bytes(range(256)) * 200)
-    ta = login(ella, ADA)
-
-    def get(tok, rng=None):
-        rq = urllib.request.Request(f"{ella.url}/api/x/audio/vXXE9ZhXTuI?t={tok}", headers={"Range": rng} if rng else {})
-        try:
-            with urllib.request.urlopen(rq, timeout=10) as r:
-                return r.status, r.read()
-        except urllib.error.HTTPError as e:
-            return e.code, b""
-
-    async def ok_(vid):
-        return f
-
-    async def bad(vid):
-        raise RuntimeError("x")
-    monkeypatch.setattr(extra, "audio_file", ok_)
-    assert get(ta)[0] == 200 and get(ta, "bytes=5-14") == (206, f.read_bytes()[5:15]) and get("nope")[0] == 401
-    monkeypatch.setattr(extra, "audio_file", bad)
-    assert get(ta)[0] == 502
-
-
-def test_extra_keys_rotate(monkeypatch):
-    from ella_server import extra
-    monkeypatch.setenv("EXTRA_API_KEY", " k1 , k2,k3 ")
-    extra._used.clear(); extra._dead.clear()
-    assert extra.keys() == ["k1", "k2", "k3"] and extra.enabled()
-    seen = [extra._pick() for _ in range(6)]
-    assert sorted(seen) == ["k1", "k1", "k2", "k2", "k3", "k3"]        # load spread evenly
-    extra._dead.update({"k1", "k2"})
-    assert extra._pick() == "k3"
-    extra._dead.add("k3")
-    assert extra._pick() is None
-    extra._used.clear(); extra._dead.clear()
-
-
-def test_more_songs_button_only_calls_extra_on_demand(ella, monkeypatch):
-    import json, urllib.request
-    from ella_server import extra, music, pandujaat, unified
-    monkeypatch.setattr(unified, "enabled", lambda: False)
-    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
-    calls = {"extra": 0}
-
-    async def fake_extra(q, limit=8):
-        calls["extra"] += 1
-        return [{"id": "x:vXXE9ZhXTuI", "x": "vXXE9ZhXTuI", "title": "T", "artist": "A", "url": "x:vXXE9ZhXTuI", "hq": "x:vXXE9ZhXTuI", "duration": 1, "image": "", "album": ""}]
-
-    async def fake_jio(q, n, page):
-        return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
-    monkeypatch.setattr(extra, "search", fake_extra)
-    monkeypatch.setattr(extra, "enabled", lambda: True)
-    monkeypatch.setattr(music, "songs_for", fake_jio)
-    ta = login(ella, ADA)
-    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
-    assert s == 200 and [x["id"] for x in b["songs"]] == ["j1"] and b["more"] is True and calls["extra"] == 0   # a plain search costs no credit
-    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=extra&q=hello", token=ta)
-    assert s == 200 and b["songs"][0]["x"] == "vXXE9ZhXTuI" and calls["extra"] == 1
-    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&page=2&q=hello", token=ta)
-    assert b["more"] is False and calls["extra"] == 1
-
-
-def test_first_list_has_both_apis_and_more_calls_only_the_credit_one(ella, monkeypatch):
-    from ella_server import extra, music, pandujaat, unified
-    calls = {"u": 0, "x": 0}
+def test_first_list_has_both_apis(ella, monkeypatch):
+    from ella_server import music, pandujaat, unified
+    calls = {"u": 0}
 
     async def fake_u(q, limit=12):
         calls["u"] += 1
         return [{"id": "u:pagalworld:kesariya", "u": "pagalworld:kesariya", "title": "K", "artist": "A", "url": "u:pagalworld:kesariya", "hq": "u:pagalworld:kesariya",
                  "duration": 1, "image": "", "album": "", "via": "PagalWorld", "src": "unified"}]
-
-    async def fake_x(q, limit=8):
-        calls["x"] += 1
-        return []
 
     async def fake_jio(q, n, page):
         return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
@@ -258,11 +176,7 @@ def test_first_list_has_both_apis_and_more_calls_only_the_credit_one(ella, monke
     monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     monkeypatch.setattr(unified, "search", fake_u)
     monkeypatch.setattr(unified, "enabled", lambda: True)
-    monkeypatch.setattr(extra, "search", fake_x)
-    monkeypatch.setattr(extra, "enabled", lambda: True)
     monkeypatch.setattr(music, "songs_for", fake_jio)
     ta = login(ella, ADA)
     s, b, _ = call(ella, "GET", "/api/music/search?type=songs&q=hello", token=ta)
-    assert [x["id"] for x in b["songs"]] == ["j1", "u:pagalworld:kesariya"] and b["more"] is True and calls == {"u": 1, "x": 0}   # both APIs, no credit used
-    s, b, _ = call(ella, "GET", "/api/music/search?type=songs&src=extra&q=hello", token=ta)
-    assert calls == {"u": 1, "x": 1}
+    assert [x["id"] for x in b["songs"]] == ["j1", "u:pagalworld:kesariya"] and calls == {"u": 1}   # both APIsit used
