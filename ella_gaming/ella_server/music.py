@@ -234,6 +234,42 @@ def curate(rows: list[dict], query: str = "", limit: int = 14, allow_edits: bool
     return out[:limit]
 
 
+def _norm(x: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", re.sub(r"[\(\[].*?[\)\]]", " ", str(x or "").lower())).strip()
+
+
+def relevance(s: dict, query: str, trust: int | None = None) -> int:
+    """How well a result answers the search: title words first, then artist, official over edits, popular over unknown, trusted source over the rest."""
+    import math
+    q = _norm(query)
+    words = [w for w in q.split() if w]
+    if not words:
+        return 0
+    t, a = _norm(s.get("title")), _norm(s.get("artist"))
+    tw = re.sub(r"[^a-z0-9]+", " ", str(s.get("title") or "").lower()).strip()      # the title with its brackets: "(Remix)" counts as a word
+    full = f"{tw} {a}"
+    hit_t = sum(1 for w in words if w in tw.split() or (len(w) > 3 and w in tw))
+    hit_all = sum(1 for w in words if w in full)
+    score = 0
+    score += 50 if hit_t == len(words) else int(30 * hit_all / len(words))
+    if t == q:
+        score += 30
+    elif t.startswith(q):
+        score += 15
+    if any(w in a for w in words):
+        score += 10
+    low = str(query or "").lower()
+    if NON_OFFICIAL.search(str(s.get("title") or "")) and not any(w in low for w in ("remix", "lofi", "lo-fi", "slowed", "cover", "mix", "dj", "mashup")):
+        score -= 40
+    score += min(15, int(math.log10((s.get("pc") or 0) + 1) * 3))
+    if trust is None:
+        url = str(s.get("url") or "")
+        jio = str(s.get("src") or "").lower() == "jiosaavn" or "saavncdn" in url or "jiosaavn" in url
+        trust = 5 if jio else 3 if s.get("u") else 2 if s.get("p") else 0
+    score += trust
+    return score
+
+
 def song(r) -> dict | None:
     if not isinstance(r, dict):
         return None

@@ -310,10 +310,16 @@ def _official_rank(row: dict) -> int:
     return 1 if _NON_OFFICIAL.search(str(row.get("title", ""))) else 0
 
 
-def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict]) -> list[dict]:
-    """Official songs from every source first, then remixes/covers/lo-fi; source order stays JioSaavn, unified, Pandujaat, Songspk."""
+def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict], q: str = "") -> list[dict]:
+    """Official songs from every source first (then remixes/covers/lo-fi); inside each group the best answer to the search comes first,
+    ties keep the source order JioSaavn, unified, Pandujaat, Songspk."""
     rows = [row for row in saavn + uni + pandu + sp if row]
-    return sorted(rows, key=_official_rank)
+    if q:
+        for part, trust in ((saavn, 5), (uni, 3), (pandu, 2), (sp, 0)):
+            for row in part:
+                if row:
+                    row["rel"] = music.relevance(row, q, trust)
+    return sorted(rows, key=lambda r: (_official_rank(r), -(r.get("rel") or 0)))
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
@@ -347,7 +353,7 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             log.warning("pandujaat search failed: %s", e)
     if err and not saavn and not uni and not pandu and not sp:
         raise err
-    return _quality_order(saavn, uni, pandu, sp)
+    return _quality_order(saavn, uni, pandu, sp, q)
 
 
 async def music_related(request: Request):

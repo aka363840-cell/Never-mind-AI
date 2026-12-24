@@ -34,7 +34,8 @@ export const sourceOf = (s) => {
 export const sourceKey = (s) => s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
 export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
 export function sortByQuality(rows) {
-  return (rows || []).map((s, i) => [s, i]).sort((a, b) => songRank(a[0]) - songRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  // official first, then the best answer to the search (server `rel`), then source quality, then the order we got
+  return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
 export function addByQuality(rows, song) {
   const rank = songRank(song);

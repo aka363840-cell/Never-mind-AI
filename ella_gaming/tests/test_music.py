@@ -195,3 +195,14 @@ def test_home_curation_and_sharp_covers():
     out = music.curate(rows)
     assert [x["title"] for x in out] == ["Apna Bana Le", "Kesariya"]
     assert "Kesariya (Remix)" in [x["title"] for x in music.curate(rows, "kesariya remix")]
+
+
+def test_search_relevance_puts_the_right_official_song_first():
+    from ella_server import music
+    rows = [{"title": "Dilbaro Shehnai mix", "artist": "Asees Kaur", "pc": 50},
+            {"title": "Dilbaro", "artist": "Harshdeep Kaur", "pc": 900000},
+            {"title": "Haa Dilbaroo Asi Doun", "artist": "Shiraza Begum"},
+            {"title": "Random", "artist": "Dilbar Singh", "p": "x"}]
+    sc = [music.relevance(r, "dilbaro") for r in rows]
+    assert sc[1] > sc[0] and sc[1] > sc[2] and sc[1] > sc[3]
+    assert music.relevance({"title": "Kesariya (Remix)", "artist": "X"}, "kesariya remix") > music.relevance({"title": "Kesariya (Remix)", "artist": "X"}, "kesariya")
