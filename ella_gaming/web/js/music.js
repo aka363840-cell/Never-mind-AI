@@ -1,7 +1,7 @@
 // Listen tab: catalogue (categories, rails, playlists, albums, search), one shared audio player, mini player, full player, queue.
 // Songs stream straight from the CDN through ONE <audio> element that lives for the whole session, so music keeps playing while
 // you browse games. Everything is built with text nodes / attributes only (no innerHTML).
-import { h, icon } from "./dom.js";
+import { h, icon } from "./dom.js?v=2";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
 
@@ -257,6 +257,22 @@ export function renderListen(ctx) {
   const results = h("div", {});
   const home = h("div", {}, skeleton(6));
   let timer = null, seq = 0;
+  const revealObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+    if (!alive()) { revealObserver.disconnect(); return; }
+    entries.forEach(({ target, isIntersecting }) => {
+      if (!target.isConnected) { revealObserver.unobserve(target); return; }
+      if (isIntersecting) { target.classList.add("in-view"); revealObserver.unobserve(target); }
+    });
+  }, { threshold: 0.12, rootMargin: "0px 0px -24px 0px" }) : null;
+  const watchReveal = (root) => {
+    const targets = root.querySelectorAll(".m-intro,.m-chips,.m-hero-rail,.section,.m-card,.m-hc,.m-list .m-row,.m-hero");
+    targets.forEach((el, i) => {
+      el.classList.add("scroll-reveal");
+      el.style.setProperty("--reveal-delay", `${(i % 7) * 42}ms`);
+      if (revealObserver) revealObserver.observe(el);
+      else el.classList.add("in-view");
+    });
+  };
   const input = h("input", { type: "search", placeholder: "Search songs, artists, albums", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   const search = h("label", { class: "m-search" }, icon("search"), input);
   async function doSearch(q) {
@@ -290,15 +306,16 @@ export function renderListen(ctx) {
         h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), chips, list),
         cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
         !songs.length && !albums.length && !cols.length ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
+      watchReveal(results);
     } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
   }
-  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 900); });
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 350); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); input.blur(); doSearch(input.value.trim()); } });
 
   // Solo = search + browse, Together = rooms (create / join / live). The last choice is remembered.
   const lsGet = () => { try { return localStorage.getItem("ella.lmode"); } catch { return null; } };
   let mode = hooks.together && lsGet() === "together" ? "together" : "solo";
-  const solo = h("div", {}, search, results, home), tog = h("div", {});
+  const solo = h("div", { class: "listen-solo" }, search, results, home), tog = h("div", {});
   const segBtn = (k, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, label);
   const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🎶 Music room");
   function setMode(k) {
@@ -322,13 +339,18 @@ export function renderListen(ctx) {
       const lead = d.rails[0] ? d.rails[0].songs.filter((x) => x.image).slice(0, 6) : [];
       const heroCard = (x, i) => h("button", { class: "m-hc", onclick: () => { tg.haptic("light"); playList(lead, i); } },
         (() => { const bgEl = h("i", { class: "m-hc-bg" }); bgEl.style.backgroundImage = `url("${String(x.image).replace(/"/g, "%22")}")`; return bgEl; })(),
-        art(x.image, "hc", x.title), h("span", { class: "m-hc-t" }, h("small", {}, "Featured"), h("b", {}, x.title), h("em", {}, x.artist)), fab());
+        art(x.image, "hc", x.title), h("span", { class: "m-hc-t" }, h("small", {}, "In the spotlight"), h("b", {}, x.title), h("em", {}, x.artist)), fab());
       home.replaceChildren(
-        h("div", { class: "m-chips" }, d.categories.map((c) => h("button", { class: "m-chip", onclick: () => openCategory(ctx, c) }, h("span", {}, c.emoji), c.title))),
+        h("div", { class: "m-intro" },
+          h("div", { class: "m-intro-copy" }, h("small", {}, "CURATED FOR YOUR MOOD"), h("h2", {}, "Find your next favorite."), h("p", {}, "Fresh sounds for wherever the moment takes you.")),
+          h("span", { class: "m-intro-wave", "aria-hidden": "true" }, [...Array(9)].map(() => h("i", {}))),
+        ),
+        h("div", { class: "m-browse-label" }, h("span", {}, "Browse by mood"), h("span", {}, "A little bit of everything")),
+        h("div", { class: "m-chips" }, d.categories.map((c) => h("button", { class: "m-chip", type: "button", onclick: () => openCategory(ctx, c) }, h("span", {}, c.emoji), c.title))),
         lead.length ? h("div", { class: "m-hero-rail" }, lead.map(heroCard)) : null,
-        ...d.rails.map((r, ri) => {
+        ...d.rails.map((r) => {
           const songs = r.songs;                      // already curated on the server: official songs, most played first
-          const sec = h("section", { class: "section rise" }); sec.style.setProperty("--i", String(Math.min(ri, 7)));
+          const sec = h("section", { class: "section" });
           sec.append(
             h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji} ${r.title}`), r.seeAll === false ? null : h("button", { class: "more", onclick: () => openCategory(ctx, r) }, "See all")),
             h("div", { class: "m-rail" }, songs.map((s, i) => songCard(s, songs, i))));
@@ -336,6 +358,7 @@ export function renderListen(ctx) {
         }),
         d.playlists.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "💿 Playlists")), h("div", { class: "m-rail" }, d.playlists.map((c) => collCard(c, ctx)))) : null,
         d.albums.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "🆕 New albums")), h("div", { class: "m-rail" }, d.albums.map((c) => collCard(c, ctx)))) : null);
+      watchReveal(home);
     } catch (e) { if (alive()) home.replaceChildren(errorBox(nameOf(e), load)); }
   }
   load();
@@ -353,12 +376,12 @@ export function initMini(ctx) {
   const play = btn("Play / pause", icon("play"), toggle);
   const title = h("b", {}), artist = h("small", {}), cover = h("span", { class: "mini-art" });
   miniEl.append(h("div", { class: "mini-bar" }, fill), h("div", { class: "mini-main", role: "button", tabindex: "0", onclick: () => openFull(ctx) },
-    cover, h("span", { class: "m-meta" }, title, artist), play, btn("Next", "⏭", () => next(false))));
+    cover, h("span", { class: "m-meta" }, title, artist), play, btn("Next", icon("next"), () => next(false))));
   subs.add(() => {
     const s = cur(); if (!s) return;
     title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
     cover.replaceChildren(art(s.image, "xs", s.title, s.imageFallback));
-    play.replaceChildren(Q.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
+    play.replaceChildren(Q.playing ? icon("pause") : icon("play"));
   });
   audio.addEventListener("timeupdate", () => { const d = audio.duration || (cur() && cur().duration) || 0; fill.style.width = d ? Math.min(100, (audio.currentTime / d) * 100) + "%" : "0%"; });
 }
@@ -381,8 +404,8 @@ function openFull(ctx) {
   const t0 = h("span", {}, "0:00"), t1 = h("span", {}, "0:00");
   const mk = (label, fn, cls = "") => h("button", { class: "fp-btn " + cls, "aria-label": label, onclick: fn });
   const bShuf = mk("Shuffle", setShuffle), bPrev = mk("Previous", prev), bPlay = mk("Play / pause", toggle, "big"), bNext = mk("Next", () => next(false)), bRep = mk("Repeat", setRepeat);
-  bShuf.textContent = "⤮"; bPrev.textContent = "⏮"; bNext.textContent = "⏭";
-  const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: () => { showQueue = !showQueue; paint(); } }, "☰");
+  bShuf.replaceChildren(icon("shuffle")); bPrev.replaceChildren(icon("previous")); bNext.replaceChildren(icon("next"));
+  const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: () => { showQueue = !showQueue; paint(); } }, icon("queue"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
   const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
@@ -398,9 +421,13 @@ function openFull(ctx) {
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
-    bPlay.replaceChildren(Q.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
+    bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));
     bShuf.classList.toggle("on", Q.shuffle);
-    bRep.textContent = Q.repeat === "one" ? "↻¹" : "↻"; bRep.classList.toggle("on", Q.repeat !== "off");
+    bShuf.setAttribute("aria-pressed", String(Q.shuffle));
+    bRep.replaceChildren(icon("repeat"), ...(Q.repeat === "one" ? [h("sup", {}, "1")] : []));
+    bRep.setAttribute("aria-label", Q.repeat === "off" ? "Repeat off" : Q.repeat === "one" ? "Repeat one" : "Repeat all");
+    bRep.classList.toggle("on", Q.repeat !== "off");
+    queueBtn.setAttribute("aria-expanded", String(showQueue));
     main.hidden = showQueue; queueEl.hidden = !showQueue;
     cover.hidden = showLyr; bLyr.setAttribute("aria-pressed", String(showLyr)); bLyr.classList.toggle("on", showLyr);
     lyrEl.hidden = !showLyr; main.classList.toggle("with-lyrics", showLyr);
