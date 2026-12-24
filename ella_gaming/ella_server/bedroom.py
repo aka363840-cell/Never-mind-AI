@@ -262,6 +262,7 @@ def clean_song(s, by: str, auto: bool = False) -> dict | None:
     return {"id": str(s.get("id") or url)[:60], "title": str(s.get("title") or "Unknown")[:100], "artist": str(s.get("artist") or "")[:100],
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
+            "imageFallback": str(s.get("imageFallback") or "") if str(s.get("imageFallback") or "").startswith("https://") else "",
             "url": url, "hq": hq if (hq.startswith("https://") or u or p or y) and len(hq) <= 600 else url, "by": by[:24],
             **({"u": u} if u else {}), **({"y": y} if y and not u else {}), **({"p": p} if p and not u and not y else {}),
             "via": str(s.get("via") or "")[:20], "src": str(s.get("src") or "")[:20], **({"auto": True} if auto else {})}

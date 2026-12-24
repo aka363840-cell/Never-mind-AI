@@ -110,11 +110,10 @@ def _song(e: dict) -> dict | None:
         dur = 0
     if e.get("is_live") or dur and (dur < 45 or dur > 1200):          # shorts and hour-long mixes are not songs
         return None
-    thumbs = [t for t in (e.get("thumbnails") or []) if isinstance(t, dict) and str(t.get("url", "")).startswith("https://")]
-    thumbs.sort(key=lambda t: (t.get("width") or 0) * (t.get("height") or 0))
-    img = thumbs[-1]["url"] if thumbs else f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+    img = f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg"
+    fallback = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
     return {"id": "y:" + vid, "y": vid, "title": re.sub(r"\s+", " ", str(e.get("title") or "Unknown")).strip()[:100], "artist": _artist(e)[:100], "album": "",
-            "duration": dur, "image": img, "url": "y:" + vid, "hq": "y:" + vid, "via": "YT Music", "src": "ytmusic"}
+            "duration": dur, "image": img, "imageFallback": fallback, "url": "y:" + vid, "hq": "y:" + vid, "via": "YT Music", "src": "ytmusic"}
 
 
 _ytm: list = []

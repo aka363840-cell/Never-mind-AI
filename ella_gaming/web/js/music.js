@@ -14,7 +14,7 @@ export const srcOf = (s) => (s.y ? "/api/y/audio?v=" + encodeURIComponent(s.y) +
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
   : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.y ? 3 : s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.y ? 1 : s && s.p ? 3 : s && s.src === "songspk" ? 4 : s && (s.u || s.via) ? 2 : 0);
 const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
@@ -33,12 +33,12 @@ export const sourceOf = (s) => {
   return "";
 };
 export const sourceKey = (s) => s && s.y ? "yt" : s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
-export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", yt: "YT Music", sp: "MP3.pm" };
+export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", yt: "YT Music", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
 let YT = false;                                  // true once the server shows a YT Music rail (= cookies are set): the YT Music button is shown
 export const ytOn = () => YT;
 export function sortByQuality(rows) {
-  // official first, then the best answer to the search (server `rel`), then source quality, then the order we got
-  return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  // official first, then source order JioSaavn, YT Music, unified, Pandujaat, MP3.pm; relevance only breaks ties inside a source
+  return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || qualityRank(a[0]) - qualityRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || a[1] - b[1]).map((x) => x[0]);
 }
 export function addByQuality(rows, song) {
   const rank = songRank(song);
@@ -153,7 +153,7 @@ function setSession(s) {
 }
 
 // ------------------------------------------------------------------ small widgets
-function art(src, cls = "", label = "") {
+function art(src, cls = "", label = "", fallbackSrc = "") {
   const box = h("div", { class: "m-art " + cls }, h("span", {}, "♪"));
   const fallback = () => {
     const text = String(label || "").trim();
@@ -167,8 +167,12 @@ function art(src, cls = "", label = "") {
   };
   if (src) {
     const img = h("img", { src, alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+    let triedFallback = false;
     img.addEventListener("load", () => box.classList.add("has"));
-    img.addEventListener("error", () => { img.remove(); fallback(); });
+    img.addEventListener("error", () => {
+      if (fallbackSrc && !triedFallback) { triedFallback = true; img.src = fallbackSrc; return; }
+      img.remove(); fallback();
+    });
     box.append(img);
   } else fallback();
   return box;
@@ -178,7 +182,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm", s.title), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
+      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -196,7 +200,7 @@ function albumRow(c, ctx) {
 }
 const fab = () => h("span", { class: "m-fab", "aria-hidden": "true" }, icon("play"));
 function songCard(s, list, i) {
-  const cover = art(s.image, "md", s.title); cover.append(fab());
+  const cover = art(s.image, "md", s.title, s.imageFallback); cover.append(fab());
   return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
     sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
@@ -270,8 +274,8 @@ export function renderListen(ctx) {
       const paintSongs = () => {
         const shown = songs.filter((x) => src === "all" || srcKey(x) === src);
         const rows = shown.map((x) => [x, songs.indexOf(x)]);
-        const top = rows.filter(([x]) => !officialRank(x) && qualityRank(x) <= 2);
-        const rest = rows.filter(([x]) => officialRank(x) || qualityRank(x) > 2);
+        const top = rows.filter(([x]) => !officialRank(x) && qualityRank(x) <= 3);
+        const rest = rows.filter(([x]) => officialRank(x) || qualityRank(x) > 3);
         const albumRows = src === "all" || src === "p" ? albums.map((c) => albumRow(c, ctx)) : [];
         list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albumRows, ...rest.map(([x, i]) => songRow(x, songs, i, true)));
       };
@@ -353,7 +357,7 @@ export function initMini(ctx) {
   subs.add(() => {
     const s = cur(); if (!s) return;
     title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
-    cover.replaceChildren(art(s.image, "xs", s.title));
+    cover.replaceChildren(art(s.image, "xs", s.title, s.imageFallback));
     play.replaceChildren(Q.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
   });
   audio.addEventListener("timeupdate", () => { const d = audio.duration || (cur() && cur().duration) || 0; fill.style.width = d ? Math.min(100, (audio.currentTime / d) * 100) + "%" : "0%"; });
@@ -390,7 +394,7 @@ function openFull(ctx) {
     const s = cur(); if (!s) { close(); return; }
     title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
     if (cover.dataset.id !== s.id) {
-      cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title));
+      cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title, s.imageFallback));
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
@@ -406,7 +410,7 @@ function openFull(ctx) {
       Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
         if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
-        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
+        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title, q.imageFallback), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
         Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);

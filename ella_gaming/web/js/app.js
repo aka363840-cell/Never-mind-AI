@@ -2,8 +2,8 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=41";
-import { togetherHub, openBedroom, bedroomParam } from "./bedroom.js?v=23";
+import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=42";
+import { togetherHub, openBedroom, bedroomParam } from "./bedroom.js?v=24";
 musicHooks.together = togetherHub;
 import { playIntro } from "./intro.js?v=2";
 

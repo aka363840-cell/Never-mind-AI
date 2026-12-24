@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS, ytOn } from "./music.js?v=41";
+import { audio, hooks, art, fmt, srcOf, sourceOf, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS, ytOn } from "./music.js?v=42";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -70,7 +70,7 @@ function roomCard(ctx, r, join) {
   const names = r.members.map((m) => m.name).slice(0, 4).join(", ") + (r.online > 4 ? ` +${r.online - 4}` : "");
   return h("div", { class: "br-card" },
     h("div", { class: "br-top" }, h("b", {}, (r.group ? "👥 " : "") + r.title), h("span", { class: "br-live" }, h("i", {}), `${r.online} listening`)),
-    h("div", { class: "br-now" }, r.song ? [art(r.song.image, "xs", r.song.title), h("span", { class: "m-meta" }, h("b", {}, r.song.title), h("small", {}, r.song.artist)), r.playing ? h("span", { class: "br-eq", "aria-label": "Playing" }, h("i"), h("i"), h("i"), h("i")) : h("small", {}, "⏸")] : h("small", {}, "Queue is empty")),
+    h("div", { class: "br-now" }, r.song ? [art(r.song.image, "xs", r.song.title, r.song.imageFallback), h("span", { class: "m-meta" }, h("b", {}, r.song.title), h("small", {}, r.song.artist)), r.playing ? h("span", { class: "br-eq", "aria-label": "Playing" }, h("i"), h("i"), h("i"), h("i")) : h("small", {}, "⏸")] : h("small", {}, "Queue is empty")),
     h("div", { class: "br-who" }, faces(r.members), h("small", {}, names + (r.host_name ? " · host " + r.host_name : ""))),
     h("button", { class: "m-play br-join", onclick: () => { tg.haptic("light"); join(r.code); } }, "Join"));
 }
@@ -218,7 +218,7 @@ export async function openBedroom(ctx, opt) {
       room.queue.forEach((s, i) => {
         if (s.auto && !sep) { sep = true; rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs")); }
         rows.push(h("div", { class: "m-row" + (i === room.idx ? " on" : "") },
-          h("button", { class: "m-row-main", onclick: ctl({ t: "jump", i }) }, art(s.image, "sm", s.title),
+          h("button", { class: "m-row-main", onclick: ctl({ t: "jump", i }) }, art(s.image, "sm", s.title, s.imageFallback),
             h("span", { class: "m-meta" }, h("b", {}, (i === room.idx ? "▶ " : "") + s.title), h("small", {}, s.artist + (s.by && !s.auto ? " · by " + s.by : ""))), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
           h("button", { class: "m-plus", "aria-label": "Remove", onclick: () => { if (!canAdd()) { ctx.toast("Only the host can change the queue."); return; } send({ t: "remove", i }); } }, "✕")));
       });
@@ -244,7 +244,7 @@ export async function openBedroom(ctx, opt) {
             const counts = { all: songs.length, jio: 0, uni: 0, p: 0, yt: 0, sp: 0 };
             for (const x of songs) counts[sourceKey(x)] = (counts[sourceKey(x)] || 0) + 1;
             const rowOf = (s) => h("div", { class: "m-row" },
-              h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title),
+              h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title, s.imageFallback),
                 h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
             const list = h("div", { class: "m-list" });

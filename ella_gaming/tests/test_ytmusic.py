@@ -19,7 +19,8 @@ def test_cookies_env_and_enabled(monkeypatch):
 def test_song_shape_and_filters():
     s = ytmusic._song({"id": "dQw4w9WgXcQ", "title": " Kesariya ", "artists": ["Arijit Singh"], "duration": 268,
                        "thumbnails": [{"url": "https://i/a.jpg", "width": 60, "height": 60}, {"url": "https://i/b.jpg", "width": 544, "height": 544}]})
-    assert s["y"] == "dQw4w9WgXcQ" and s["id"] == "y:dQw4w9WgXcQ" and s["artist"] == "Arijit Singh" and s["image"] == "https://i/b.jpg" and s["via"] == "YT Music"
+    assert s["y"] == "dQw4w9WgXcQ" and s["id"] == "y:dQw4w9WgXcQ" and s["artist"] == "Arijit Singh" and s["image"] == "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg" and s["via"] == "YT Music"
+    assert s["imageFallback"] == "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
     assert ytmusic._song({"id": "bad id", "title": "x"}) is None
     assert ytmusic._song({"id": "dQw4w9WgXcQ", "title": "x", "duration": 20}) is None           # a short
     assert ytmusic._song({"id": "dQw4w9WgXcQ", "title": "x", "channel": "Sony - Topic", "duration": 200})["artist"] == "Sony"
