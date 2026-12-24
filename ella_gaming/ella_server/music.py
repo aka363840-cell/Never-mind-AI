@@ -448,6 +448,11 @@ async def home() -> dict:
         _safe(collections_for("top hindi playlist", "playlist", 12)),
         _safe(collections_for("new hindi albums", "album", 12)))
     rails = [r for r in rails if r["songs"]]
+    from . import ytmusic
+    if ytmusic.enabled():                          # YT Music gets its own rail on the home page (second, right after the first rail)
+        yt = curate(await ytmusic.search("new hindi songs", 20), "new hindi songs", 14)
+        if yt:
+            rails.insert(min(1, len(rails)), {"id": "ytmusic", "title": "YT Music", "emoji": "▶️", "songs": yt, "seeAll": False})
     if not rails:
         raise RuntimeError(last[0] if last else "music source returned no songs")
     return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}

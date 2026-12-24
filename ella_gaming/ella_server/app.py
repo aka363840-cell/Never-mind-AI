@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, music, pandujaat, premium, unified
+from . import auth, bedroom, categories, music, pandujaat, premium, unified, ytmusic
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -279,6 +279,26 @@ async def unified_audio(request: Request):
     return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
 
 
+async def ytmusic_audio(request: Request):
+    """A YouTube Music song as a plain audio file (token as a query parameter, because <audio> cannot send headers)."""
+    limit_ip(request, 240, "yaudio")
+    try:
+        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
+    except auth.AuthError:
+        raise ApiError(401, "unauthorized", "Invalid token")
+    try:
+        path = await ytmusic.audio_file(request.query_params.get("v", ""))
+    except RuntimeError:
+        raise ApiError(502, "unavailable", "This song is not available right now")
+    mt = {".m4a": "audio/mp4", ".mp4": "audio/mp4", ".webm": "audio/webm", ".opus": "audio/ogg", ".mp3": "audio/mpeg"}.get(path.suffix, "audio/mp4")
+    return FileResponse(path, media_type=mt, headers={"Cache-Control": "private, max-age=3600"})
+
+
+async def ytmusic_health(request: Request):
+    limit_ip(request, 20, "yhealth")
+    return JSONResponse(await ytmusic.health(), headers={"Cache-Control": "no-store"})
+
+
 async def pandujaat_audio(request: Request):
     """Redirect a Pandujaat track to its direct 320 kbps MP3 on the provider CDN."""
     limit_ip(request, 240, "paudio")
@@ -310,12 +330,13 @@ def _official_rank(row: dict) -> int:
     return 1 if _NON_OFFICIAL.search(str(row.get("title", ""))) else 0
 
 
-def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict], q: str = "") -> list[dict]:
+def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict], q: str = "", yt: list[dict] | None = None) -> list[dict]:
     """Official songs from every source first (then remixes/covers/lo-fi); inside each group the best answer to the search comes first,
     ties keep the source order JioSaavn, unified, Pandujaat, Songspk."""
-    rows = [row for row in saavn + uni + pandu + sp if row]
+    yt = yt or []
+    rows = [row for row in saavn + uni + pandu + sp + yt if row]
     if q:
-        for part, trust in ((saavn, 5), (uni, 3), (pandu, 2), (sp, 0)):
+        for part, trust in ((saavn, 5), (uni, 3), (pandu, 2), (yt, 1), (sp, 0)):
             for row in part:
                 if row:
                     row["rel"] = music.relevance(row, q, trust)
@@ -330,6 +351,7 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
     pandu_task = asyncio.ensure_future(pandujaat.search_deep(q, limit)) if pandujaat.enabled() else None
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
+    yt_task = asyncio.ensure_future(ytmusic.search(q, 10)) if ytmusic.enabled() else None
     err = None
     try:
         saavn = await saavn_task
@@ -351,9 +373,15 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             pandu = await pandu_task
         except Exception as e:  # noqa: BLE001
             log.warning("pandujaat search failed: %s", e)
-    if err and not saavn and not uni and not pandu and not sp:
+    yt = []
+    if yt_task:
+        try:
+            yt = await yt_task
+        except Exception as e:  # noqa: BLE001
+            log.warning("yt music search failed: %s", e)
+    if err and not saavn and not uni and not pandu and not sp and not yt:
         raise err
-    return _quality_order(saavn, uni, pandu, sp, q)
+    return _quality_order(saavn, uni, pandu, sp, q, yt)
 
 
 async def music_related(request: Request):
@@ -703,6 +731,8 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
         Route("/api/p/audio", pandujaat_audio, methods=["GET"]),
+        Route("/api/y/audio", ytmusic_audio, methods=["GET"]),
+        Route("/api/ytmusic/health", ytmusic_health, methods=["GET"]),
         Route("/api/unified/health", unified_health, methods=["GET"]),
         Route("/api/music/home", music_home, methods=["GET"]),
         Route("/api/music/search", music_search, methods=["GET"]),

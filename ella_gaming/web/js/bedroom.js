@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS } from "./music.js?v=40";
+import { audio, hooks, art, fmt, srcOf, sourceOf, sortByQuality, addByQuality, sourceKey, SOURCE_LABELS, ytOn } from "./music.js?v=41";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -241,7 +241,7 @@ export async function openBedroom(ctx, opt) {
             const songs = sortByQuality(d.songs || []);
             let src = "all";
             const chips = h("div", { class: "m-chips" });
-            const counts = { all: songs.length, jio: 0, uni: 0, p: 0, sp: 0 };
+            const counts = { all: songs.length, jio: 0, uni: 0, p: 0, yt: 0, sp: 0 };
             for (const x of songs) counts[sourceKey(x)] = (counts[sourceKey(x)] || 0) + 1;
             const rowOf = (s) => h("div", { class: "m-row" },
               h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title),
@@ -249,7 +249,7 @@ export async function openBedroom(ctx, opt) {
               h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
             const list = h("div", { class: "m-list" });
             const paintSongs = () => list.replaceChildren(...songs.filter((x) => src === "all" || sourceKey(x) === src).map(rowOf));
-            const drawChips = () => chips.replaceChildren(...Object.entries(SOURCE_LABELS).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
+            const drawChips = () => chips.replaceChildren(...Object.entries(SOURCE_LABELS).filter(([k]) => k !== "yt" || counts.yt || ytOn()).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
               label + (counts[k] ? " · " + counts[k] : ""))));
             drawChips(); paintSongs();
             res.replaceChildren(...(songs.length ? [chips, list] : [h("div", { class: "state" }, h("p", {}, "No results"))]));

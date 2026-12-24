@@ -1107,6 +1107,22 @@ async def probe_extra() -> list[tuple[str, str]]:
             out.append(("unified music API", ("✅ " if good else "❌ ") + (", ".join(good) or "no source returned songs") + (f" · down/empty: {', '.join(bad)}" if bad else "")))
     except Exception as e:  # noqa: BLE001
         out.append(("unified music API", f"❌ {type(e).__name__}: {str(e)[:60]}"))
+    # ---- YT Music source of the mini app (cookies in the mini app's YT_COOKIES variable)
+    try:
+        if mini.startswith("http"):
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as s2:
+                async with s2.get(mini + "/api/ytmusic/health") as r:
+                    yd = await r.json(content_type=None)
+            if not yd.get("enabled"):
+                out.append(("YT Music (mini app)", "➖ off: set YT_COOKIES on the mini-app service"))
+            elif yd.get("ok"):
+                out.append(("YT Music (mini app)", f"✅ cookies work ({yd.get('count', 0)} songs)"))
+            elif yd.get("expired"):
+                out.append(("YT Music (mini app)", "❌ cookies expired: paste fresh cookies into YT_COOKIES and redeploy the mini app"))
+            else:
+                out.append(("YT Music (mini app)", f"❌ {str(yd.get('error') or 'no songs')[:80]}"))
+    except Exception as e:  # noqa: BLE001
+        out.append(("YT Music (mini app)", f"❌ {type(e).__name__}: {str(e)[:60]}"))
     # ---- /getsong (JioSaavn)
     try:
         from services import getsong as G

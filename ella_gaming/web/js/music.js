@@ -10,10 +10,11 @@ audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
 // unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
-export const srcOf = (s) => (s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
+export const srcOf = (s) => (s.y ? "/api/y/audio?v=" + encodeURIComponent(s.y) + "&t=" + encodeURIComponent(getToken() || "")
+  : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
   : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && (s.u || s.via) ? 1 : 0);
+export const qualityRank = (s) => (s && s.y ? 3 : s && s.p ? 2 : s && (s.src === "songspk" || String(s.via || "").toLowerCase() === "yt") ? 4 : s && (s.u || s.via) ? 1 : 0);
 const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
@@ -31,8 +32,10 @@ export const sourceOf = (s) => {
   if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
-export const sourceKey = (s) => s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
-export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
+export const sourceKey = (s) => s && s.y ? "yt" : s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
+export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", uni: "Various Sources", p: "Apple Music", yt: "YT Music", sp: "MP3.pm" };
+let YT = false;                                  // true once the server shows a YT Music rail (= cookies are set): the YT Music button is shown
+export const ytOn = () => YT;
 export function sortByQuality(rows) {
   // official first, then the best answer to the search (server `rel`), then source quality, then the order we got
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || qualityRank(a[0]) - qualityRank(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -272,10 +275,10 @@ export function renderListen(ctx) {
         const albumRows = src === "all" || src === "p" ? albums.map((c) => albumRow(c, ctx)) : [];
         list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albumRows, ...rest.map(([x, i]) => songRow(x, songs, i, true)));
       };
-      const counts = { all: songs.length, jio: 0, uni: 0, p: 0, sp: 0 };
+      const counts = { all: songs.length, jio: 0, uni: 0, p: 0, yt: 0, sp: 0 };
       for (const x of songs) counts[srcKey(x)] = (counts[srcKey(x)] || 0) + 1;
       const drawChips = () => {
-        chips.replaceChildren(...Object.entries(SOURCE_LABELS).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
+        chips.replaceChildren(...Object.entries(SOURCE_LABELS).filter(([k]) => k !== "yt" || counts.yt || YT).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
           label + (counts[k] ? " · " + counts[k] : ""))));
       };
       drawChips(); paintSongs();
@@ -311,6 +314,7 @@ export function renderListen(ctx) {
     try {
       const d = await api.music("home");
       if (!alive()) return;
+      YT = d.rails.some((r) => r.id === "ytmusic");
       const lead = d.rails[0] ? d.rails[0].songs.filter((x) => x.image).slice(0, 6) : [];
       const heroCard = (x, i) => h("button", { class: "m-hc", onclick: () => { tg.haptic("light"); playList(lead, i); } },
         (() => { const bgEl = h("i", { class: "m-hc-bg" }); bgEl.style.backgroundImage = `url("${String(x.image).replace(/"/g, "%22")}")`; return bgEl; })(),
