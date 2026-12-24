@@ -384,6 +384,76 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     return _quality_order(saavn, uni, pandu, sp, q, yt)
 
 
+SEARCH_PAGE = 5
+
+
+def _row_key(row: dict) -> str:
+    return unified.dkey(row.get("title", ""), row.get("artist", ""))
+
+
+def _dedupe_rows(rows: list[dict]) -> list[dict]:
+    out, seen = [], set()
+    for row in rows:
+        if not row:
+            continue
+        key = _row_key(row)
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        out.append(row)
+    return out
+
+
+async def _various_page(q: str, page: int, limit: int = SEARCH_PAGE) -> tuple[list[dict], bool]:
+    """iTunes + PagalWorld first, then MP3.pm + Apple Music, then the remaining unified providers."""
+    tasks = [unified.search_wait(q) if unified.enabled() else asyncio.sleep(0, result=[]),
+             pandujaat.search_deep(q, 15) if pandujaat.enabled() else asyncio.sleep(0, result=[]),
+             music.songspk_for(q, 15) if music.songspk_enabled() else asyncio.sleep(0, result=[])]
+    uni, pandu, sp = await asyncio.gather(*tasks, return_exceptions=True)
+    uni = uni if isinstance(uni, list) else []
+    pandu = pandu if isinstance(pandu, list) else []
+    sp = sp if isinstance(sp, list) else []
+    itunes, pagal, other = [], [], []
+    for row in uni:
+        via = str(row.get("via") or "")
+        if via == "JioSaavn":
+            continue
+        row["rel"] = music.relevance(row, q, 3)
+        if via == "iTunes":
+            itunes.append(row)
+        elif via == "PagalWorld":
+            pagal.append(row)
+        else:
+            other.append(row)
+    for part in (itunes, pagal):
+        part.sort(key=lambda r: (_official_rank(r), -(r.get("rel") or 0)))
+    top = []
+    for i in range(max(len(itunes), len(pagal))):
+        if i < len(itunes):
+            top.append(itunes[i])
+        if i < len(pagal):
+            top.append(pagal[i])
+    lower = [x for x in pandu + sp if x]
+    rows = _dedupe_rows(top[:10] + lower + other)
+    start = (page - 1) * limit
+    end = start + limit
+    return rows[start:end], end < len(rows)
+
+
+async def _source_page(q: str, src: str, page: int, limit: int = SEARCH_PAGE) -> tuple[list[dict], bool]:
+    if src in ("jio", "saavn"):
+        rows = await music.deep_songs(q, limit, page)
+        return rows[:limit], len(rows) >= limit
+    if src == "yt":
+        rows = await ytmusic.search_page(q, page, limit)
+        return rows, len(rows) >= limit
+    if src in ("various", "uni"):
+        return await _various_page(q, page, limit)
+    rows = await _mixed(q, page, limit)
+    return rows[:limit], len(rows) >= limit
+
+
 async def music_related(request: Request):
     """Autoplay: songs like the playing one (same artist; JioSaavn, Songspk + the unified API, never the credit catalogue)."""
     limit_ip(request)
@@ -409,9 +479,14 @@ async def music_search(request: Request):
     if len(q) < 2:
         raise ApiError(400, "bad_param", "Type at least 2 letters")
     kind = request.query_params.get("type", "songs")
-    page = int_param(request, "page", 1, 1, 20)
+    page = int_param(request, "page", 1, 1, 40)
+    src = request.query_params.get("src", "").strip().lower()
     try:
         if kind == "songs":
+            if src in ("jio", "saavn", "yt", "various", "uni"):
+                songs, more = await _source_page(q, src, page)
+                return JSONResponse({"songs": songs, "more": more, "albums": []},
+                                    headers={"Cache-Control": "private, no-store"})
             songs, albums = await asyncio.gather(_mixed(q, page), pandujaat.search_albums(q, 20) if pandujaat.enabled() else asyncio.sleep(0, result=[]))
             return JSONResponse({"songs": songs, "albums": albums},
                                 headers={"Cache-Control": "private, no-store"})

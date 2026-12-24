@@ -26,6 +26,14 @@ def test_song_shape_and_filters():
     assert ytmusic._song({"id": "dQw4w9WgXcQ", "title": "x", "channel": "Sony - Topic", "duration": 200})["artist"] == "Sony"
 
 
+def test_search_page_returns_five_at_a_time(monkeypatch):
+    async def fake(q, limit=12):
+        return [{"id": f"y:{i}", "title": f"Song {i}"} for i in range(12)]
+    monkeypatch.setattr(ytmusic, "search", fake)
+    rows = asyncio.run(ytmusic.search_page("x", 2, 5))
+    assert [x["title"] for x in rows] == ["Song 5", "Song 6", "Song 7", "Song 8", "Song 9"]
+
+
 def test_search_expired_cookies_are_reported_not_raised(monkeypatch):
     monkeypatch.setenv("YT_COOKIES", "c"); monkeypatch.delenv("YTMUSIC_OFF", raising=False)
     ytmusic._cache.clear()

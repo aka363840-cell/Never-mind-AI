@@ -32,8 +32,8 @@ export const sourceOf = (s) => {
   if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
-export const sourceKey = (s) => s && s.y ? "yt" : s && s.p ? "p" : s && s.src === "songspk" ? "sp" : s && (s.u || s.via) ? "uni" : "jio";
-export const SOURCE_LABELS = { all: "All", jio: "JioSaavn", yt: "YT Music", uni: "Various Sources", p: "Apple Music", sp: "MP3.pm" };
+export const sourceKey = (s) => s && s.y ? "yt" : s && (s.p || s.src === "songspk" || s.u || s.via) ? "uni" : "jio";
+export const SOURCE_LABELS = { jio: "Saavn", yt: "YouTube", uni: "Various Sources" };
 let YT = false;                                  // true once the server shows a YT Music rail (= cookies are set): the YT Music button is shown
 export const ytOn = () => YT;
 export function sortByQuality(rows) {
@@ -182,7 +182,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row" },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
+      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
   const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
@@ -273,41 +273,69 @@ export function renderListen(ctx) {
       else el.classList.add("in-view");
     });
   };
-  const input = h("input", { type: "search", placeholder: "Search songs, artists, albums", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+  const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   const search = h("label", { class: "m-search" }, icon("search"), input);
-  async function doSearch(q) {
+  const TABS = [
+    { key: "jio", label: "Saavn" },
+    { key: "yt", label: "YouTube" },
+    { key: "various", label: "Various Sources" },
+  ];
+  const sourceLabel = (k) => (TABS.find((t) => t.key === k) || TABS[0]).label;
+  let state = null;
+  async function doSearch(q, first = "jio") {
     const my = ++seq;
-    if (q.length < 2) { results.replaceChildren(); home.hidden = false; return; }
-    home.hidden = true; results.replaceChildren(skeleton(6));
-    try {
-      const [s, p, a] = await Promise.all([api.music("search?type=songs&q=" + encodeURIComponent(q)), api.music("search?type=playlist&q=" + encodeURIComponent(q)).catch(() => ({ items: [] })), api.music("search?type=album&q=" + encodeURIComponent(q)).catch(() => ({ items: [] }))]);
-      if (my !== seq || !alive()) return;
-      const songs = sortByQuality(s.songs || []), albums = s.albums || [], cols = [...(a.items || []), ...(p.items || [])].filter((c) => c.kind !== "palbum");
-      const srcKey = sourceKey;
-      let src = "all";
-      const list = h("div", { class: "m-list" });
-      const chips = h("div", { class: "m-chips" });
-      const paintSongs = () => {
-        const shown = songs.filter((x) => src === "all" || srcKey(x) === src);
-        const rows = shown.map((x) => [x, songs.indexOf(x)]);
-        const top = rows.filter(([x]) => !officialRank(x) && qualityRank(x) <= 3);
-        const rest = rows.filter(([x]) => officialRank(x) || qualityRank(x) > 3);
-        const albumRows = src === "all" || src === "p" ? albums.map((c) => albumRow(c, ctx)) : [];
-        list.replaceChildren(...top.map(([x, i]) => songRow(x, songs, i, true)), ...albumRows, ...rest.map(([x, i]) => songRow(x, songs, i, true)));
-      };
-      const counts = { all: songs.length, jio: 0, uni: 0, p: 0, yt: 0, sp: 0 };
-      for (const x of songs) counts[srcKey(x)] = (counts[srcKey(x)] || 0) + 1;
-      const drawChips = () => {
-        chips.replaceChildren(...Object.entries(SOURCE_LABELS).filter(([k]) => k !== "yt" || counts.yt || YT).map(([k, label]) => h("button", { class: "m-chip" + (src === k ? " on" : ""), type: "button", onclick: () => { src = k; drawChips(); paintSongs(); } },
-          label + (counts[k] ? " · " + counts[k] : ""))));
-      };
-      drawChips(); paintSongs();
-      results.replaceChildren(
-        h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Songs")), chips, list),
-        cols.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums & playlists"), h("small", { class: "m-hint" }, "Tap for the full track list")), h("div", { class: "m-rail" }, cols.map((c) => collCard(c, ctx)))) : null,
-        !songs.length && !albums.length && !cols.length ? h("div", { class: "state" }, h("h3", {}, "No results"), h("p", {}, "Check the spelling or try the artist's name.")) : null);
+    if (q.length < 2) { state = null; results.replaceChildren(); home.hidden = false; return; }
+    home.hidden = true;
+    const local = { q, active: TABS.some((t) => t.key === first) ? first : "jio", data: {} };
+    for (const t of TABS) local.data[t.key] = { songs: [], page: 0, more: true, loading: false };
+    state = local;
+    const head = h("div", { class: "sec-head" }, h("h2", {}, "Songs"));
+    const chips = h("div", { class: "m-chips m-src-tabs", role: "tablist", "aria-label": "Music source" });
+    const list = h("div", { class: "m-list" });
+    const foot = h("div", { class: "m-more-wrap" });
+    results.replaceChildren(h("section", { class: "section" }, head, chips, list, foot));
+    const paint = () => {
+      if (state !== local || my !== seq) return;
+      head.replaceChildren(h("h2", {}, "Songs"), h("small", { class: "m-hint" }, sourceLabel(local.active)));
+      chips.replaceChildren(...TABS.map((t) => h("button", {
+        class: "m-chip" + (local.active === t.key ? " on" : ""), type: "button", role: "tab",
+        "aria-selected": String(local.active === t.key),
+        onclick: () => setTab(t.key),
+      }, t.label)));
+      const d = local.data[local.active];
+      if (d.loading && !d.songs.length) list.replaceChildren(skeleton(5));
+      else if (!d.songs.length) list.replaceChildren(h("div", { class: "state" }, h("h3", {}, "No songs in " + sourceLabel(local.active)), h("p", {}, "Try another source or check the spelling.")));
+      else list.replaceChildren(...d.songs.map((s, i) => songRow(s, d.songs, i, true)));
+      if (d.more && !d.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: () => load(local.active) }, "More songs"));
+      else if (d.loading && d.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
+      else foot.replaceChildren();
       watchReveal(results);
-    } catch (e) { if (my === seq) results.replaceChildren(errorBox(nameOf(e), () => doSearch(q))); }
+    };
+    const load = async (key) => {
+      const d = local.data[key];
+      if (!d || d.loading || (d.page && !d.more)) return;
+      d.loading = true;
+      paint();
+      const page = d.page + 1;
+      try {
+        const r = await api.music(`search?type=songs&src=${key}&page=${page}&q=${encodeURIComponent(q)}`);
+        if (state !== local || my !== seq) return;
+        const have = new Set(d.songs.map((x) => x.id || dupKey(x)));
+        const add = (r.songs || []).filter((x) => { const k = x.id || dupKey(x); if (have.has(k)) return false; have.add(k); return true; });
+        d.songs.push(...add);
+        d.page = page;
+        d.more = !!r.more && add.length > 0;
+      } catch (e) { if (state === local && my === seq) { d.more = false; d.error = nameOf(e); } }
+      finally { d.loading = false; if (state === local && my === seq) paint(); }
+    };
+    const setTab = (key) => {
+      if (!local.data[key]) return;
+      local.active = key;
+      paint();
+      if (!local.data[key].songs.length && local.data[key].more) load(key);
+    };
+    paint();
+    if (local.data[local.active].more) load(local.active);
   }
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 350); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); input.blur(); doSearch(input.value.trim()); } });
@@ -330,34 +358,29 @@ export function renderListen(ctx) {
     hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
   setMode(mode);
 
+  const startSearch = (q, src) => { input.value = q; doSearch(q, src); input.blur(); };
   async function load() {
     home.replaceChildren(skeleton(6));
     try {
       const d = await api.music("home");
       if (!alive()) return;
-      YT = d.rails.some((r) => r.id === "ytmusic");
-      const lead = d.rails[0] ? d.rails[0].songs.filter((x) => x.image).slice(0, 6) : [];
-      const heroCard = (x, i) => h("button", { class: "m-hc", onclick: () => { tg.haptic("light"); playList(lead, i); } },
-        (() => { const bgEl = h("i", { class: "m-hc-bg" }); bgEl.style.backgroundImage = `url("${String(x.image).replace(/"/g, "%22")}")`; return bgEl; })(),
-        art(x.image, "hc", x.title), h("span", { class: "m-hc-t" }, h("small", {}, "In the spotlight"), h("b", {}, x.title), h("em", {}, x.artist)), fab());
+      YT = (d.rails || []).some((r) => r.id === "ytmusic");
+      const rails = (d.rails || []).filter((r) => (r.songs || []).length);
+      if (!rails.length) { home.replaceChildren(h("div", { class: "state" }, h("h3", {}, "No music right now"), h("p", {}, "Try again in a little while."))); return; }
       home.replaceChildren(
         h("div", { class: "m-intro" },
           h("div", { class: "m-intro-copy" }, h("small", {}, "CURATED FOR YOUR MOOD"), h("h2", {}, "Find your next favorite."), h("p", {}, "Fresh sounds for wherever the moment takes you.")),
-          h("span", { class: "m-intro-wave", "aria-hidden": "true" }, [...Array(9)].map(() => h("i", {}))),
-        ),
-        h("div", { class: "m-browse-label" }, h("span", {}, "Browse by mood"), h("span", {}, "A little bit of everything")),
-        h("div", { class: "m-chips" }, d.categories.map((c) => h("button", { class: "m-chip", type: "button", onclick: () => openCategory(ctx, c) }, h("span", {}, c.emoji), c.title))),
-        lead.length ? h("div", { class: "m-hero-rail" }, lead.map(heroCard)) : null,
-        ...d.rails.map((r) => {
-          const songs = r.songs;                      // already curated on the server: official songs, most played first
+          h("span", { class: "m-intro-wave", "aria-hidden": "true" }, [...Array(9)].map(() => h("i", {})))),
+        ...rails.map((r, ri) => {
+          const songs = r.songs;
           const sec = h("section", { class: "section" });
+          sec.style.setProperty("--i", String(Math.min(ri, 4)));
           sec.append(
-            h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji} ${r.title}`), r.seeAll === false ? null : h("button", { class: "more", onclick: () => openCategory(ctx, r) }, "See all")),
+            h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji || "♪"} ${r.title}`),
+              r.seeAll === false ? null : h("button", { class: "more", onclick: () => startSearch(r.query || "new hindi songs", r.source || "various") }, "More")),
             h("div", { class: "m-rail" }, songs.map((s, i) => songCard(s, songs, i))));
           return sec;
-        }),
-        d.playlists.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "💿 Playlists")), h("div", { class: "m-rail" }, d.playlists.map((c) => collCard(c, ctx)))) : null,
-        d.albums.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "🆕 New albums")), h("div", { class: "m-rail" }, d.albums.map((c) => collCard(c, ctx)))) : null);
+        }));
       watchReveal(home);
     } catch (e) { if (alive()) home.replaceChildren(errorBox(nameOf(e), load)); }
   }
@@ -399,7 +422,7 @@ function openFull(ctx) {
   let closed = false, drag = false, showQueue = false, showLyr = false, lyr = null, lyrFor = "", lyrIdx = -2;
   const bg = h("div", { class: "fp-bg" });
   const cover = h("div", { class: "fp-cover" });
-  const title = h("h2", {}), artist = h("p", {});
+  const title = h("h2", {}), artist = h("p", {}), srcPill = h("small", { class: "fp-src" });
   const seek = h("input", { type: "range", min: "0", max: "1000", value: "0", class: "fp-seek", "aria-label": "Seek" });
   const t0 = h("span", {}, "0:00"), t1 = h("span", {}, "0:00");
   const mk = (label, fn, cls = "") => h("button", { class: "fp-btn " + cls, "aria-label": label, onclick: fn });
@@ -409,13 +432,14 @@ function openFull(ctx) {
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
   const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
-  const main = h("div", { class: "fp-main" }, cover, h("div", { class: "fp-info" }, title, artist), lyrEl,
+  const main = h("div", { class: "fp-main" }, cover, h("div", { class: "fp-info" }, title, artist, srcPill), lyrEl,
     h("div", { class: "fp-seekrow" }, t0, seek, t1), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep), bLyr);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
     bg, h("div", { class: "p-bar" }, h("button", { class: "back", onclick: close }, icon("back"), "Close"), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
   function paint() {
     const s = cur(); if (!s) { close(); return; }
-    title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
+    title.textContent = s.title; artist.textContent = s.artist;
+    srcPill.textContent = sourceOf(s) || "Ella Music"; srcPill.hidden = !sourceOf(s);
     if (cover.dataset.id !== s.id) {
       cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title, s.imageFallback));
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";

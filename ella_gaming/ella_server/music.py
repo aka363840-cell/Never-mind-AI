@@ -430,33 +430,55 @@ async def mixed_for(query: str, limit: int = 14) -> list[dict]:
     return rows
 
 
-async def home() -> dict:
-    last: list[str] = []
-
-    async def rail(cid):
-        _id, title, emoji, q = CAT[cid]
+async def _home_mixed(q: str) -> list[dict]:
+    """A small home mix: Saavn + iTunes + PagalWorld only (no MP3/Apple Music/other sources)."""
+    from . import unified
+    saavn_task = asyncio.ensure_future(songs_for(q, 30))
+    uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None
+    try:
+        saavn = curate(await saavn_task, q, 4)
+    except Exception:  # noqa: BLE001
+        saavn = []
+    uni = []
+    if uni_task:
         try:
-            # home = JioSaavn only: official covers and play counts, so the rails show the good, popular songs (other sources stay in search)
-            songs = curate(await songs_for(q, 40), q, 14, allow_edits=(cid == "lofi"))
-            return {"id": cid, "title": title, "emoji": emoji, "songs": songs}
-        except Exception as e:  # noqa: BLE001
-            last.append(str(e)[:120])
-            log.warning("music rail %s failed: %s", cid, e)
-            return {"id": cid, "title": title, "emoji": emoji, "songs": []}
-    rails, playlists, albums = await asyncio.gather(
-        asyncio.gather(*[rail(c) for c in HOME_RAILS]),
-        _safe(collections_for("top hindi playlist", "playlist", 12)),
-        _safe(collections_for("new hindi albums", "album", 12)))
-    rails = [r for r in rails if r["songs"]]
-    from . import ytmusic
-    if ytmusic.enabled():                          # YT Music gets its own rail on the home page (second, right after the first rail)
-        yt = curate(await ytmusic.search("new hindi songs", 20), "new hindi songs", 14)
-        if yt:
-            rails.insert(min(1, len(rails)), {"id": "ytmusic", "title": "YT Music", "emoji": "▶️", "songs": yt, "seeAll": False})
-    if not rails:
-        raise RuntimeError(last[0] if last else "music source returned no songs")
-    return {"categories": [{"id": c[0], "title": c[1], "emoji": c[2]} for c in CATEGORIES], "rails": rails, "playlists": playlists, "albums": albums}
+            uni = await uni_task
+        except Exception:  # noqa: BLE001
+            uni = []
+    itunes = curate([x for x in uni if str(x.get("via") or "") == "iTunes"], q, 3)
+    pagal = curate([x for x in uni if str(x.get("via") or "") == "PagalWorld"], q, 3)
+    out, seen = [], set()
+    for i in range(4):
+        for part in (saavn, itunes, pagal):
+            if i >= len(part):
+                continue
+            row = part[i]
+            key = re.sub(r"[^a-z0-9]+", "", (row.get("title") or "").lower().split("(")[0]) + "|" + re.sub(r"[^a-z0-9]+", "", (row.get("artist") or "").lower().split(",")[0])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(row)
+    return out[:10]
 
+
+async def home() -> dict:
+    from . import ytmusic
+    yt_task = asyncio.ensure_future(ytmusic.search("new hindi songs", 20)) if ytmusic.enabled() else None
+    mixed = await _home_mixed("new hindi songs")
+    yt = []
+    if yt_task:
+        try:
+            yt = curate(await yt_task, "new hindi songs", 10)
+        except Exception:  # noqa: BLE001
+            yt = []
+    rails = []
+    if yt:
+        rails.append({"id": "ytmusic", "title": "YT Music", "emoji": "▶️", "songs": yt, "seeAll": True, "query": "new hindi songs", "source": "yt"})
+    if mixed:
+        rails.append({"id": "mixed", "title": "Saavn · iTunes · PagalWorld", "emoji": "✨", "songs": mixed, "seeAll": True, "query": "new hindi songs", "source": "various"})
+    if not rails:
+        raise RuntimeError("music source returned no songs")
+    return {"categories": [], "rails": rails, "playlists": [], "albums": []}
 
 async def _safe(coro):
     try:

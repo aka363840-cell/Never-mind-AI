@@ -29,25 +29,30 @@ def test_collection_and_results():
 
 
 def test_home_with_stub(monkeypatch):
+    from ella_server import unified, ytmusic
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
     monkeypatch.setattr(pandujaat, "enabled", lambda: False)
+    monkeypatch.setattr(unified, "enabled", lambda: False)
+    monkeypatch.setattr(ytmusic, "enabled", lambda: False)
 
-    async def fake(path, **p):
-        if path == "/search/songs":
-            return {"data": {"results": [OLD, OLD, NEW]}}
-        return {"data": {"results": [{"id": "p1", "title": "T", "image": []}]}}
-    monkeypatch.setattr(music, "fetch", fake)
+    async def songs(q, limit=20, page=1):
+        return [music.song(OLD), music.song(OLD), music.song(NEW)]
+    monkeypatch.setattr(music, "songs_for", songs)
     d = asyncio.run(music.home())
-    assert len(d["rails"]) == len(music.HOME_RAILS) and len(d["rails"][0]["songs"]) == 2        # duplicate removed
-    assert d["playlists"] and d["albums"] and d["categories"][0]["id"] == "trending"
+    assert len(d["rails"]) == 1 and len(d["rails"][0]["songs"]) == 2        # one mixed rail, duplicate removed
+    assert d["playlists"] == [] and d["albums"] == [] and d["categories"] == []
 
 
 def test_home_dead_upstream(monkeypatch):
+    from ella_server import unified, ytmusic
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
     monkeypatch.setattr(pandujaat, "enabled", lambda: False)
-    async def dead(path, **p):
+    monkeypatch.setattr(unified, "enabled", lambda: False)
+    monkeypatch.setattr(ytmusic, "enabled", lambda: False)
+
+    async def dead(*a, **k):
         raise RuntimeError("down")
-    monkeypatch.setattr(music, "fetch", dead)
+    monkeypatch.setattr(music, "songs_for", dead)
     try:
         asyncio.run(music.home())
         raise AssertionError("must raise")

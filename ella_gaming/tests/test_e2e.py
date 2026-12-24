@@ -487,6 +487,9 @@ def test_listen_tab(browser, stack, monkeypatch):
                 {"id": "u:wynk:dup", "u": "wynk:dup", "title": "Song 1", "artist": "Artist 1", "url": "u:wynk:dup", "hq": "u:wynk:dup", "duration": 2, "image": "", "album": "", "via": "Wynk"}]
 
     monkeypatch.setattr(unified, "search", fake_u)
+    async def fake_wait(q, wait=14.0):
+        return await fake_u(q)
+    monkeypatch.setattr(unified, "search_wait", fake_wait)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     ella, _ = stack
     page = new_page(browser, ella)
@@ -496,7 +499,6 @@ def test_listen_tab(browser, stack, monkeypatch):
     tab(page, "listen")
     expect(page.locator(".m-head h1")).to_have_text("Listen")
     expect(page.locator(".m-rail .m-card").first).to_be_visible(timeout=8000)
-    expect(page.locator(".m-chip")).not_to_have_count(0)
     _shot(page, "listen_home")
     page.locator(".m-rail .m-card").first.click()                       # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
@@ -518,10 +520,12 @@ def test_listen_tab(browser, stack, monkeypatch):
     assert page.locator(".q-row").count() > 3
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
-    page.locator(".m-search input").fill("kes")                         # search -> songs + albums & playlists
+    page.locator(".m-search input").fill("kes")                         # search -> three source tabs
     expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
-    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")   # the unified API is in the FIRST list, marked with its site
-    expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)                                      # its duplicate of a JioSaavn song is dropped
+    expect(page.locator(".m-src-tabs .m-chip")).to_have_count(3)
+    expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)
+    page.locator(".m-chip", has_text="Various Sources").click()
+    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")
     page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
@@ -531,13 +535,6 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".q-row", has_text="Unified Song")).to_have_count(1)
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)
     page.locator(".fp .p-bar .back").click()
-    page.locator(".m-rail .m-card", has_text="Top Mix").first.click()   # collection page
-    expect(page.locator(".m-ov .m-hero h2")).to_have_text("Top Mix")
-    expect(page.locator(".m-ov .m-row")).to_have_count(2)
-    _shot(page, "listen_collection")
-    page.locator(".m-ov .m-play").click()
-    expect(page.locator(".mini .m-meta b")).to_have_text("Song 7")
-    page.locator(".m-ov .p-bar .back").click()
     tab(page, "games")
     expect(page.locator(".mini")).to_be_visible()                       # music keeps playing while browsing
     assert page.ella_errors == [], page.ella_errors

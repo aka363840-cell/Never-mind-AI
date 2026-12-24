@@ -156,6 +156,14 @@ async def search(q: str, limit: int = 12) -> list[dict]:
     return [dict(x) for x in rows]
 
 
+async def search_page(q: str, page: int = 1, limit: int = 5) -> list[dict]:
+    """Five songs per page from one cached YouTube Music search; the pool is fetched once."""
+    page = max(1, int(page))
+    rows = await search(q, 30)
+    start = (page - 1) * max(1, limit)
+    return rows[start:start + max(1, limit)]
+
+
 def _path(vid: str) -> Path | None:
     for p in CACHE.glob(vid + ".*"):
         if p.suffix not in (".part", ".ytdl") and p.stat().st_size > 20_000:

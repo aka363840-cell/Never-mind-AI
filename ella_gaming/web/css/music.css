@@ -360,3 +360,42 @@
   .m-intro-wave i{animation:none}
   .fp-btn svg,.mini .ib svg,.m-fab svg,.m-chip span{transition:none}
 }
+
+/* ================= v5: compact 3-source search, no sideways drift, richer player ================= */
+html,body{width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip}
+.view{width:100%;max-width:min(760px,100%);min-width:0;overflow-x:clip}
+#overlay-root{max-width:100%;overflow-x:clip}
+.m-head{flex-wrap:wrap;gap:10px;min-width:0}
+.m-head>div{min-width:0}
+.m-head::before{left:0;right:0}
+.m-note{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.section,.m-list,.m-more-wrap{min-width:0;max-width:100%}
+.m-search{width:100%;min-width:0}
+/* the three source tabs fit in one row - no horizontal scrolling */
+.m-src-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 14px;padding:4px;border-radius:16px;background:rgba(255,232,243,.055);border:1px solid rgba(255,226,240,.12);overflow:visible}
+.m-src-tabs .m-chip{width:100%;min-width:0;height:40px;padding:0 5px;justify-content:center;border:0;border-radius:12px;background:transparent;font-size:12.5px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-src-tabs .m-chip.on{background:linear-gradient(135deg,var(--rose),var(--peach));color:#2a0f1b;box-shadow:0 8px 22px -12px var(--rose)}
+.m-src-tabs .m-chip:active{transform:scale(.97)}
+@media (max-width:370px){.m-src-tabs .m-chip{font-size:11px;height:38px;padding:0 2px}}
+/* results: breathing room and a clear more action */
+.m-list{gap:3px}
+.m-list .m-row{border:1px solid transparent;border-radius:17px;padding:0 3px;background:linear-gradient(100deg,rgba(255,232,243,.028),transparent 65%)}
+.m-list .m-row:active{background:rgba(255,232,243,.075);border-color:rgba(255,226,240,.1)}
+.m-list .m-row.on{border-color:rgba(255,143,177,.22)}
+.m-list .m-row-main{padding:9px 5px}
+.m-more-wrap{display:flex;justify-content:center;padding:15px 0 4px}
+.m-more{height:44px;min-width:190px;padding:0 24px;border-radius:15px;font-size:13.5px;font-weight:800;color:var(--peach);background:rgba(255,207,160,.075);border:1px solid rgba(255,207,160,.25);transition:transform .15s,background .2s,box-shadow .2s}
+.m-more:active{transform:scale(.97);background:rgba(255,207,160,.13);box-shadow:0 0 22px -6px rgba(255,207,160,.4)}
+.m-more:disabled{opacity:.55}
+/* full player: source pill, softer info, richer queue */
+.fp-info p{margin:5px 0 0;color:rgba(255,255,255,.62);font-size:13.5px}
+.fp-src{display:inline-flex;margin-top:9px;padding:4px 10px;border-radius:99px;font-size:10.5px;font-weight:800;letter-spacing:.03em;color:#2a0f1b;background:linear-gradient(135deg,var(--peach),var(--rose));box-shadow:0 6px 18px -10px var(--rose)}
+.fp-info{display:flex;flex-direction:column;align-items:center}
+.fp-main.with-lyrics .fp-info{align-items:flex-start}
+.fp-queue{padding-top:10px}
+.fp-queue .q-row{border:1px solid transparent;background:linear-gradient(100deg,rgba(255,232,243,.035),transparent 70%);margin:2px 0}
+.fp-queue .q-row.on{border-color:rgba(255,143,177,.24);background:rgba(255,143,177,.1)}
+.fp-queue .q-head{position:sticky;top:0;z-index:2;padding:8px 0 10px;background:linear-gradient(180deg,rgba(20,12,29,.96),rgba(20,12,29,.72),transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.fp-line.now{text-shadow:0 0 34px rgba(255,143,177,.65)}
+.fp-btn.big{box-shadow:0 20px 40px -14px var(--rose),0 0 0 8px rgba(255,143,177,.07)}
+@media (prefers-reduced-motion:reduce){.m-more,.m-src-tabs .m-chip{transition:none}}
