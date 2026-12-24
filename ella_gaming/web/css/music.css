@@ -399,3 +399,23 @@ html,body{width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip}
 .fp-line.now{text-shadow:0 0 34px rgba(255,143,177,.65)}
 .fp-btn.big{box-shadow:0 20px 40px -14px var(--rose),0 0 0 8px rgba(255,143,177,.07)}
 @media (prefers-reduced-motion:reduce){.m-more,.m-src-tabs .m-chip{transition:none}}
+
+/* ================= Music room: square cover, longer seek, larger now-playing text ================= */
+.br-stage{width:100%}
+.br-disc{width:min(74vw,320px);border-radius:30px}
+.br-disc .br-cover{width:100%;border-radius:28px;overflow:hidden}
+.br-disc .br-cover>*,
+.br-disc .br-cover .m-art{width:100%!important;height:100%!important;aspect-ratio:1/1;border-radius:28px!important;object-fit:cover;overflow:hidden}
+.br-disc .br-cover .m-art{border-radius:28px!important}
+.br-disc .br-cover img{width:100%;height:100%;object-fit:cover}
+.br-ring{border-radius:30px!important}
+.br-disc::before,.br-disc::after{border-radius:30px!important}
+/* the timestamp row was only ~420px wide on wide screens: make it useful */
+.br-stage .fp-time{display:flex;align-items:center;width:100%;max-width:min(680px,92vw);gap:12px;font-size:13px}
+.br-stage .fp-seek{flex:1;min-width:0;height:6px}
+/* now playing + queue text: easier to read on a phone */
+.br-song b{font-size:26px;line-height:1.15}
+.br-song small{font-size:14.5px;line-height:1.45}
+.br-sheet .m-row .m-meta b{font-size:16px}
+.br-sheet .m-row .m-meta small{font-size:13.5px;line-height:1.35}
+.br-sheet .q-head small{font-size:14px}
