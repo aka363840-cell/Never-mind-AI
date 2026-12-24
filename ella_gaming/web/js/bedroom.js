@@ -76,7 +76,7 @@ function roomCard(ctx, r, join) {
 }
 
 // ------------------------------------------------------------------ the room
-const EMOJI = ["❤️", "🔥", "😂", "😮", "👏", "🎶", "😍", "🥹"];
+const EMOJI = ["💎", "👑", "❤️", "🔥", "😂", "😮", "🎶", "😍"];
 export async function openBedroom(ctx, opt) {
   let code = opt.code, link = opt.link || "";
   if (!getToken()) { try { await login(); } catch {} }
@@ -85,7 +85,7 @@ export async function openBedroom(ctx, opt) {
   } else if (!link) {
     try { link = (await call("GET", "/api/bedroom/rooms/" + code)).link || ""; } catch (e) { ctx.toast(e instanceof ApiError && e.status === 404 ? "This music room is closed." : errText(e)); return; }
   }
-  overlay(ctx, "🎶 Music room", (body, close, setOnClose) => {
+  overlay(ctx, "💎 Music room", (body, close, setOnClose) => {
     let ws = null, room = null, off = 0, bestRtt = 1e9, stopped = false, retry = 0, hbt = null, driftT = null, lastSrc = "", lastIdx = -2, me = null, tab = "queue";
     let qSig = "", mSig = "", unread = 0, feed = [], lyr = null, lyrFor = "", lyrIdx = -2, tickT = null, rafT = 0;
     hooks.room = true;
@@ -187,14 +187,14 @@ export async function openBedroom(ctx, opt) {
     // ---- tabs
     const TABS = [["queue", "Queue"], ["add", "＋ Add"], ["lyrics", "Lyrics"], ["chat", "Chat"]];
     function renderTabs() {
-      tabs.replaceChildren(...TABS.map(([k, l]) => h("button", { class: "m-chip" + (tab === k ? " on" : ""), onclick: () => { tab = k; if (k === "chat") unread = 0; renderTabs(); renderPanel(); } },
+      tabs.replaceChildren(...TABS.map(([k, l]) => h("button", { class: `m-chip br-tab-${k}` + (tab === k ? " on" : ""), onclick: () => { tab = k; if (k === "chat") unread = 0; renderTabs(); renderPanel(); } },
         l, k === "chat" && unread ? h("i", { class: "br-badge" }, String(Math.min(unread, 99))) : null)));
     }
     function renderActions() {
       const ib = (ico, label, fn, cls = "") => h("button", { class: "br-ib " + cls, "aria-label": label, title: label, onclick: fn }, ico);
-      actions.replaceChildren(ib("📨", "Invite friends", invite),
-        isHost() ? ib("⚙", "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }) : null,
-        isHost() ? ib("⛔", "Close room", endRoom, "end") : ib("🚪", "Leave room", () => close()));
+      actions.replaceChildren(ib("📨", "Invite friends", invite, "invite"),
+        isHost() ? ib("⚙️", "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }, "rules") : null,
+        isHost() ? ib("⛔", "Close room", endRoom, "end") : ib("🚪", "Leave room", () => close(), "leave"));
     }
     function renderRules() {
       if (rules.hidden || !room) return;
@@ -353,7 +353,7 @@ export async function openBedroom(ctx, opt) {
 
     let lastCover = "";
     function render() {
-      title.textContent = room.title; sub.textContent = `${room.members.length} listening${room.group ? " · group room" : ""}`;
+      title.textContent = "💎 " + room.title; sub.textContent = `${room.members.length} listening${room.group ? " · group room" : ""}`;
       headFaces.replaceChildren(faces(room.members)); disc.classList.toggle("spin", !!room.playing);
       const s = cur();
       sTitle.textContent = s ? s.title : "Nothing playing yet"; sArtist.textContent = s ? s.artist + (s.auto ? " · autoplay" : s.by ? " · added by " + s.by : "") : "Add a song to start";

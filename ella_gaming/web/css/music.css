@@ -419,3 +419,32 @@ html,body{width:100%;max-width:100%;overflow-x:hidden;overflow-x:clip}
 .br-sheet .m-row .m-meta b{font-size:16px}
 .br-sheet .m-row .m-meta small{font-size:13.5px;line-height:1.35}
 .br-sheet .q-head small{font-size:14px}
+
+/* ================= Music room: premium emoji + coloured controls ================= */
+.br-tt h2{font-weight:800;letter-spacing:-.02em;background:linear-gradient(100deg,#fff5fb,#ffd5a6 55%,#d8c6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.br-ib.invite{color:#bdeaff;border-color:rgba(108,210,255,.46);background:linear-gradient(135deg,rgba(75,195,255,.3),rgba(80,105,255,.16));box-shadow:0 8px 22px -12px rgba(80,185,255,.8)}
+.br-ib.rules{color:#e0d1ff;border-color:rgba(190,160,255,.45);background:linear-gradient(135deg,rgba(170,125,255,.3),rgba(120,90,255,.16));box-shadow:0 8px 22px -12px rgba(160,120,255,.8)}
+.br-ib.end{color:#ffc1c1;border-color:rgba(255,105,120,.5);background:linear-gradient(135deg,rgba(255,90,110,.3),rgba(190,40,80,.18));box-shadow:0 8px 22px -12px rgba(255,80,110,.8)}
+.br-ib.leave{color:#ffd6ae;border-color:rgba(255,180,100,.42);background:linear-gradient(135deg,rgba(255,160,90,.22),rgba(190,100,40,.14))}
+.br-tabs .m-chip{border:1px solid transparent;font-weight:800;transition:transform .16s,background .2s,box-shadow .2s}
+.br-tabs .br-tab-queue{color:#ffe1a6;background:rgba(242,185,80,.11);border-color:rgba(242,185,80,.2)}
+.br-tabs .br-tab-add{color:#a6ffd8;background:rgba(70,221,134,.1);border-color:rgba(70,221,134,.2)}
+.br-tabs .br-tab-lyrics{color:#dccfff;background:rgba(160,125,255,.12);border-color:rgba(160,125,255,.22)}
+.br-tabs .br-tab-chat{color:#ffc4dc;background:rgba(255,115,170,.11);border-color:rgba(255,115,170,.22)}
+.br-tabs .br-tab-queue.on{color:#23170a;background:linear-gradient(135deg,#ffe3a3,#f2b950);box-shadow:0 6px 18px -8px rgba(242,185,80,.8)}
+.br-tabs .br-tab-add.on{color:#062015;background:linear-gradient(135deg,#8dffd0,#35d98c);box-shadow:0 6px 18px -8px rgba(70,221,134,.8)}
+.br-tabs .br-tab-lyrics.on{color:#150b2c;background:linear-gradient(135deg,#d9c9ff,#a986ff);box-shadow:0 6px 18px -8px rgba(160,125,255,.8)}
+.br-tabs .br-tab-chat.on{color:#2a0d1c;background:linear-gradient(135deg,#ffc2dc,#ff7aa8);box-shadow:0 6px 18px -8px rgba(255,115,170,.8)}
+.br-tabs .m-chip:active{transform:scale(.96)}
+.br-reacts button{background:rgba(255,232,243,.07);border-color:rgba(255,226,240,.16);box-shadow:0 5px 16px -10px #000,inset 0 0 0 1px rgba(255,255,255,.04)}
+.br-reacts button:first-child{background:linear-gradient(145deg,rgba(120,230,255,.25),rgba(150,120,255,.18));border-color:rgba(140,220,255,.38);box-shadow:0 0 20px -8px rgba(120,220,255,.8)}
+.br-reacts button:nth-child(2){background:linear-gradient(145deg,rgba(255,220,120,.23),rgba(255,150,80,.16));border-color:rgba(255,210,110,.38);box-shadow:0 0 20px -8px rgba(255,200,100,.8)}
+.br-reacts button:active{transform:scale(1.32) rotate(-7deg)}
+.br-ctl .fp-btn:not(.big){border-color:rgba(255,255,255,.14)}
+.br-ctl .fp-btn.sm:first-child{color:#ffd98a;background:rgba(242,185,80,.12);border-color:rgba(242,185,80,.25)}
+.br-ctl .fp-btn.sm:last-child{color:#d9c7ff;background:rgba(160,125,255,.12);border-color:rgba(160,125,255,.25)}
+.br-ctl .fp-btn.big{background:linear-gradient(135deg,#ffd6a3,#ff8fb1 58%,#c6b5ff);color:#2a0f1b;box-shadow:0 16px 38px -14px rgba(255,143,177,.9),0 0 0 8px rgba(255,143,177,.06)}
+
+/* pin the room header while the queue/chat scrolls */
+.m-ov-body>.br-top{position:sticky;top:0;z-index:12;margin:0 0 8px;background:linear-gradient(180deg,rgba(36,22,48,.96),rgba(28,17,40,.9));border-color:rgba(255,190,215,.18);box-shadow:0 10px 28px -18px #000;backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2)}
+.m-ov-body>.br-top .br-tt h2{text-shadow:0 1px 12px rgba(255,143,177,.18)}
