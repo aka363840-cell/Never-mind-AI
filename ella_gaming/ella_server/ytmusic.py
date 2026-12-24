@@ -3,7 +3,7 @@
 Needs one Railway variable on the MINI APP service:  YT_COOKIES  = the content of a cookies.txt (Netscape format) of a logged-in YouTube
 account (or YT_COOKIES_B64 = the same, base64). Without it the source stays off. When YouTube stops accepting the cookies (they expire) the
 source answers with nothing, the /livetest row "YT Music" turns red and says "cookies expired": paste fresh cookies into the variable and redeploy.
-Search: yt-dlp "ytmsearch" (YouTube Music). Audio: yt-dlp downloads the audio once to a small cache and OUR server plays it (the googlevideo
+Search: ytmusicapi (YouTube Music). Audio: yt-dlp downloads the audio once to a small cache and OUR server plays it (the googlevideo
 links are tied to the server's IP, so the player cannot use them directly). Songs carry y=<videoId>, via "YT Music", src "ytmusic".
 """
 from __future__ import annotations
@@ -117,11 +117,22 @@ def _song(e: dict) -> dict | None:
             "duration": dur, "image": img, "url": "y:" + vid, "hq": "y:" + vid, "via": "YT Music", "src": "ytmusic"}
 
 
+_ytm: list = []
+
+
 def _search_sync(q: str, n: int) -> list[dict]:
-    from yt_dlp import YoutubeDL
-    with YoutubeDL(_opts(extract_flat=True, skip_download=True)) as ydl:
-        info = ydl.extract_info(f"ytmsearch{n}:{q}", download=False)
-    return [s for s in (_song(e) for e in (info or {}).get("entries") or [] if isinstance(e, dict)) if s]
+    """YouTube Music's own song search (ytmusicapi: artist + duration included). yt-dlp has no "ytmsearch" prefix, so it cannot do this."""
+    if not _ytm:
+        from ytmusicapi import YTMusic
+        _ytm.append(YTMusic())
+    out = []
+    for r in _ytm[0].search(q, filter="songs", limit=n):
+        vid = r.get("videoId")
+        if not valid(vid):
+            continue
+        out.append(_song({"id": vid, "title": r.get("title"), "artists": [a.get("name") for a in (r.get("artists") or []) if a.get("name")],
+                          "duration": r.get("duration_seconds") or 0, "thumbnails": r.get("thumbnails") or []}))
+    return [x for x in out if x]
 
 
 async def search(q: str, limit: int = 12) -> list[dict]:
