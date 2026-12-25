@@ -594,6 +594,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".m-ov .back").click()
     page.locator(".ln-b", has_text="Search").click()
     page.locator(".m-search input").fill("")                            # empty search -> the colourful categories
+    page.locator(".m-search input").blur()                              # keyboard closed: the section pill is back
+    expect(page.locator(".kb-open")).to_have_count(0)
     expect(page.locator(".m-cats .m-cat").first).to_be_visible()
     page.locator(".ln-b", has_text="Library").click()
     expect(page.locator(".lb-pcard", has_text="Road trip")).to_have_count(1, timeout=5000)

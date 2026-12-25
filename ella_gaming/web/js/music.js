@@ -4,7 +4,7 @@
 import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
-import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=3";
+import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=4";
 
 // Lightweight 60fps Music motion helpers (CSP-safe: uses CSS custom properties only)
 const RIPPLE_SEL = ".mu-page .m-play, .mu-page .m-shuf, .mu-page .mu-spot, .mu-page .mu-tile, .mu-page .hm-room, .mu-page .m-cat, .mu-page .m-chip, .mu-page .lb-new, .mu-page .lb-row, .mu-page .ln-b, .mu-page .lt-b, .mu-page .m-more, .m-ov .m-play, .m-ov .m-shuf, .m-ov .m-chip, .m-ov .m-more, .fp .fp-btn, .fp .fp-tab, .fp .fp-roombar, .mini .ib, .lb-act, .lb-ok";
@@ -339,6 +339,7 @@ function overlay(ctx, titleText, build) {
     el.classList.add("is-closing");
     setTimeout(() => { el.remove(); showMini(); }, 210);
   }
+  body.addEventListener("scroll", () => el.classList.toggle("scrolled", body.scrollTop > 110), { passive: true });
   document.querySelector("#overlay-root").append(el); ctx.pushLayer(close); showMini();
   build(body, close);
   return { el, body, close };
@@ -364,10 +365,11 @@ async function openSongs(ctx, title, sub, image, loader) {
     };
     run();
   });
+  ov.el.classList.add("collapse-title");
 }
 const openCollection = (ctx, c) => openSongs(ctx, c.title, c.subtitle, c.image, () => api.music(`${c.kind}/${encodeURIComponent(c.id)}`));
 function openCategory(ctx, c) {
-  overlay(ctx, `${c.emoji} ${c.title}`, (body) => {
+  const ov = overlay(ctx, `${c.emoji} ${c.title}`, (body) => {
     const run = async () => {
       body.replaceChildren(skeleton(8));
       try {
@@ -480,9 +482,14 @@ export function renderListen(ctx) {
     SECS.forEach(([key], i) => { subBtns[i].classList.toggle("on", key === k); subBtns[i].setAttribute("aria-selected", String(key === k)); });
     subNav.style.setProperty("--i", String(SECS.findIndex(([key]) => key === k)));
     for (const [key, el] of Object.entries(panes)) { el.hidden = key !== k; if (key === k) { el.classList.remove("pane-in"); void el.offsetWidth; el.classList.add("pane-in"); } }
-    if (k === "library") libPane.replaceChildren(renderLibrary(ctx)); else libPane.replaceChildren();
+    if (k === "library") libPane.replaceChildren(h("h1", { class: "ln-h1" }, "Library"), renderLibrary(ctx)); else libPane.replaceChildren();
+    barTitle.textContent = k === "search" ? "Search" : k === "library" ? "Library" : "Home"; subNav.classList.remove("compact"); window.scrollTo(0, 0); bar.classList.remove("on");
   }
-  const solo = h("div", { class: "listen-solo" }, subNav, home, searchPane, libPane), tog = h("div", {});
+  const barTitle = h("b", {}), bar = h("div", { class: "ln-bar", "aria-hidden": "true" }, barTitle);
+  searchPane.prepend(h("h1", { class: "ln-h1" }, "Search")); libPane.dataset.h1 = "Library";
+  document.querySelectorAll(".ln,.ln-bar").forEach((x) => x.remove());          // one Listen screen at a time
+  document.body.append(subNav, bar);
+  const solo = h("div", { class: "listen-solo" }, home, searchPane, libPane), tog = h("div", {});
   const segBtn = (k, emo, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, h("span", { class: "lt-emo", "aria-hidden": "true" }, emo), h("span", {}, label));
   const bSolo = segBtn("solo", "🎧", "Solo"), bTog = segBtn("together", "🎶", "Music room");
   let seg = null;
@@ -490,7 +497,7 @@ export function renderListen(ctx) {
     mode = k; try { localStorage.setItem("ella.lmode", k); } catch {}
     if (seg) seg.style.setProperty("--mi", mode === "together" ? "1" : "0");
     for (const [b, m] of [[bSolo, "solo"], [bTog, "together"]]) { b.classList.toggle("on", mode === m); b.setAttribute("aria-selected", String(mode === m)); }
-    solo.hidden = mode !== "solo"; tog.hidden = mode !== "together";
+    solo.hidden = mode !== "solo"; tog.hidden = mode !== "together"; subNav.hidden = mode !== "solo"; document.body.classList.toggle("has-lnav", mode === "solo");
     if (mode === "together") tog.replaceChildren(hooks.together(ctx));
     else tog.replaceChildren();
   }
@@ -504,6 +511,20 @@ export function renderListen(ctx) {
     h("header", { class: "mu-head" },
       h("div", { class: "mu-head-copy" }, h("small", {}, h("span", { class: "mu-greet-ico", "aria-hidden": "true" }, helloEmo), hello), h("h1", {}, "Listen")),
       livePill), seg, solo, tog));
+  // the section bar folds into a compact pill while you scroll down and opens again when you scroll up; it hides under the keyboard
+  let lastY = window.scrollY;
+  const onScroll = () => {
+    const y = window.scrollY, d = y - lastY;
+    if (Math.abs(d) > 6) { subNav.classList.toggle("compact", d > 0 && y > 80); lastY = y; }
+    bar.classList.toggle("on", y > 90 && !subNav.hidden);
+  };
+  const cleanup = () => { window.removeEventListener("scroll", onScroll); document.removeEventListener("pointerdown", outside, true); clearInterval(poll); subNav.remove(); bar.remove(); document.body.classList.remove("has-lnav", "kb-open"); };
+  const poll = setInterval(() => { if (!solo.isConnected && !tog.isConnected) cleanup(); }, 400);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  const outside = (e) => { if (document.activeElement === input && !e.target.closest(".m-search")) input.blur(); };   // a tap elsewhere closes the keyboard and brings the pill back
+  document.addEventListener("pointerdown", outside, true);
+  input.addEventListener("focus", () => document.body.classList.add("kb-open"));
+  input.addEventListener("blur", () => document.body.classList.remove("kb-open"));
   setMode(mode); setSec("home");
 
   const startSearch = (q, src) => { setSec("search"); input.value = q; doSearch(q, src); input.blur(); };
@@ -552,9 +573,29 @@ export function renderListen(ctx) {
 const MOODS = [["trending", "Trending", "🔥", 14], ["romantic", "Romantic", "💞", 336], ["bollywood", "Bollywood", "🎬", 278], ["lofi", "Lo-fi", "🌙", 228],
   ["punjabi", "Punjabi", "🕺", 38], ["party", "Party", "🎉", 305], ["sad", "Sad", "💔", 205], ["workout", "Workout", "💪", 152],
   ["devotional", "Devotional", "🪔", 28], ["retro", "Retro", "📻", 185], ["english", "English", "🎧", 250], ["tamil", "Tamil", "🎶", 120], ["telugu", "Telugu", "🎵", 355]];
+// Search tiles show a cover of their category: fetched once per category, slowly, and kept for a week.
+const ART_KEY = "ella.catart";
+let artQueue = Promise.resolve();
+function tileArt(tile, id) {
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(ART_KEY) || "{}"); } catch {}
+  const put = (src) => { if (!src || !tile.isConnected && false) return; tile.append(h("img", { class: "m-cat-art", src, alt: "", loading: "lazy", decoding: "async" })); };
+  const hit = cache[id];
+  if (hit && hit.t > Date.now() - 6048e5) { put(hit.i); return; }
+  artQueue = artQueue.then(() => new Promise((r) => setTimeout(r, 350))).then(async () => {
+    try {
+      const d = await api.music("category/" + encodeURIComponent(id));
+      const i = ((d.songs || []).find((x) => x.image) || {}).image;
+      if (!i) return;
+      put(i); cache[id] = { i, t: Date.now() };
+      try { localStorage.setItem(ART_KEY, JSON.stringify(cache)); } catch {}
+    } catch {}
+  });
+}
 function moodTile(ctx, [id, title, emoji, hue], i = 0) {
   const tile = h("button", { class: "mu-mood m-cat", dataset: { mood: id }, onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
   tile.style.setProperty("--hue", hue);                       // the CSP blocks style="" attributes
+  tileArt(tile, id);
   setStagger(tile, i, 12);
   return tile;
 }

@@ -1,5 +1,5 @@
 /* Listen sections (Home / Search / Library), categories, library pages and bottom sheets. No inline styles (CSP): colours come from CSS variables. */
-.ln{position:sticky;top:6px;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;padding:4px;border-radius:99px;background:rgba(20,12,26,.72);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);isolation:isolate}
+.ln{position:sticky;top:6px;z-index:5;display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;padding:4px;border-radius:99px;background:rgba(20,12,26,.94);border:1px solid rgba(255,255,255,.08);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);isolation:isolate}
 .ln-pill{position:absolute;z-index:-1;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border-radius:99px;background:var(--text);transform:translateX(calc(var(--i,0)*100%));transition:transform .38s cubic-bezier(.3,1.25,.4,1)}
 .ln-b{display:flex;align-items:center;justify-content:center;gap:7px;height:40px;border-radius:99px;font-size:13px;font-weight:700;color:var(--muted);transition:color .25s}
 .ln-b svg{width:17px;height:17px}
@@ -106,3 +106,35 @@
 .lb-area{display:block;width:100%;height:auto;padding:12px 14px;margin:8px 0;resize:none;line-height:1.5}
 .lb-ok.wide{width:100%;height:48px}
 .lb-ok:disabled{opacity:.6}
+
+/* Listen sections: floating pill that folds up while scrolling, big titles that fold into a bar */
+.ln{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(var(--nav-h,64px) + var(--safe-b,0px) + 18px);width:min(320px,calc(100% - 36px));z-index:19;top:auto;
+  transition:width .38s cubic-bezier(.3,1.15,.4,1),transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s;box-shadow:0 18px 40px -14px #000}
+.ln[hidden]{display:none}
+.ln.compact{width:158px}
+.ln.compact .ln-b span{display:none}
+.kb-open .ln,.kb-open .mini{transform:translateY(160%);opacity:0;pointer-events:none}
+.has-lnav .mini{bottom:calc(var(--nav-h,64px) + var(--safe-b,0px) + 84px)}
+.has-lnav .view{padding-bottom:calc(var(--nav-h,64px) + var(--safe-b,0px) + 120px)}
+.has-lnav.has-mini .view{padding-bottom:calc(var(--nav-h,64px) + var(--safe-b,0px) + 190px)}
+.ln-h1{margin:2px 0 14px;font:800 30px/1.1 var(--display);letter-spacing:-.03em}
+.ln-bar{position:fixed;top:0;left:0;right:0;z-index:18;padding:calc(var(--safe-t,0px) + 10px) 18px 12px;background:rgba(10,6,16,.8);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.06);opacity:0;transform:translateY(-100%);transition:opacity .25s,transform .3s cubic-bezier(.2,.8,.2,1);pointer-events:none;text-align:center}
+.ln-bar.on{opacity:1;transform:none}
+.ln-bar b{font-size:15px}
+.m-cats .mu-mood.m-cat{overflow:hidden}
+.m-cat-art{position:absolute;right:-6px;bottom:-8px;width:62px;height:62px;border-radius:10px;object-fit:cover;transform:rotate(14deg);box-shadow:0 8px 18px rgba(0,0,0,.4);animation:fade .4s}
+.m-cats .mu-mood.m-cat:has(.m-cat-art) span{display:none}
+
+/* collapsing titles on the pages that open over the app */
+.m-ov.collapse-title .p-title{opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}
+.m-ov.collapse-title.scrolled .p-title{opacity:1;transform:none}
+.m-ov.scrolled .p-bar{background:rgba(10,6,16,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lb-hero{margin:-14px -18px 16px;padding:26px 20px 18px;display:flex;flex-direction:column;gap:3px;background:linear-gradient(180deg,var(--tone-a),var(--tone-b) 70%,transparent)}
+.lb-hero.pink{--tone-a:#ff4f86;--tone-b:rgba(120,30,70,.55)}
+.lb-hero.red{--tone-a:#c2394c;--tone-b:rgba(90,20,40,.55)}
+.lb-hero.violet{--tone-a:#8b5cf6;--tone-b:rgba(60,30,110,.55)}
+.lb-hero small{font-size:12px;font-weight:700;opacity:.85}
+.lb-hero h1{margin:0;font:800 32px/1.08 var(--display);letter-spacing:-.03em}
+.lb-hero p{margin:0 0 10px;opacity:.85;font-size:13.5px}
+.lb-hero .m-actions{margin:0}
+.ln{background:rgba(20,12,26,.94)}

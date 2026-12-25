@@ -151,27 +151,31 @@ function newPlaylist() {
   });
 }
 
-function songsPage(title, getSongs, { empty, removable, onRemove } = {}) {
+function songsPage(title, getSongs, { empty, removable, onRemove, tone = "violet", kind = "Playlist" } = {}) {
   let repaint = () => {};
+  const cur = { title };
   const ov = D.overlay(title, (body) => {
     const paint = () => {
       const songs = getSongs();
-      if (!songs.length) { body.replaceChildren(h("div", { class: "state" }, h("h3", {}, "Nothing here yet"), h("p", {}, empty || ""))); return; }
+      if (!songs.length) { body.replaceChildren(h("div", { class: "lb-hero " + tone }, h("small", {}, kind), h("h1", {}, cur.title), h("p", {}, "No songs yet")), h("div", { class: "state" }, h("h3", {}, "Nothing here yet"), h("p", {}, empty || ""))); return; }
       const list = h("div", { class: "m-list" }, songs.map((s, i) => {
         const r = D.songRow(s, songs, i);
         if (removable) r.append(h("button", { class: "m-plus", type: "button", "aria-label": "Remove", onclick: async () => { await onRemove(s); paint(); } }, icon("close")));
         return r;
       }));
-      body.replaceChildren(D.playBar(() => getSongs()), list);
+      body.replaceChildren(h("div", { class: "lb-hero " + tone }, h("small", {}, kind), h("h1", {}, cur.title),
+        h("p", {}, songs.length + (songs.length === 1 ? " song" : " songs")), D.playBar(() => getSongs())), list);
     };
     paint(); repaint = paint;
     const off = onLibrary(() => { if (!body.isConnected) { off(); return; } paint(); });
   });
   ov.repaint = () => repaint();
+  ov.setTitle = (t) => { cur.title = t; ov.el.querySelector(".p-title").textContent = t; repaint(); };
+  ov.el.classList.add("collapse-title");
   return ov;
 }
-const openLiked = () => songsPage("Liked Songs", () => L.likes, { empty: "Tap the heart on a song to keep it here." });
-const openRecent = () => songsPage("Recently Played", () => L.recent, { empty: "Songs you play show up here." });
+const openLiked = () => songsPage("Liked Songs", () => L.likes, { empty: "Tap the heart on a song to keep it here.", tone: "pink", kind: "Your collection" });
+const openRecent = () => songsPage("Recently Played", () => L.recent, { empty: "Songs you play show up here.", tone: "red", kind: "Your history" });
 
 async function openPlaylist(id, name) {
   let songs = [], title = name;
@@ -182,11 +186,11 @@ async function openPlaylist(id, name) {
   const bar = ov.el.querySelector(".p-bar");
   const more = h("button", { class: "ib", type: "button", "aria-label": "Playlist options", onclick: () => manage() }, "⋯");
   bar.append(more);
-  try { const d = await api.lib("GET", `/playlists/${id}`); songs = d.songs || []; title = d.name; ov.el.querySelector(".p-title").textContent = title; ov.repaint(); } catch (e) { say(nameOf(e)); }
+  try { const d = await api.lib("GET", `/playlists/${id}`); songs = d.songs || []; title = d.name; ov.setTitle(title); } catch (e) { say(nameOf(e)); }
   function manage() {
     sheet(h("h3", { class: "lb-title" }, title), (el, close) => {
       const nb = nameBox("Rename playlist", title, "Save", async (n) => {
-        try { await api.lib("PATCH", `/playlists/${id}`, { name: n }); title = n; ov.el.querySelector(".p-title").textContent = n; close(); loadLibrary(true).catch(() => {}); }
+        try { await api.lib("PATCH", `/playlists/${id}`, { name: n }); title = n; ov.setTitle(n); close(); loadLibrary(true).catch(() => {}); }
         catch (e) { say(nameOf(e)); }
       });
       el.append(nb.row, action("close", "Delete playlist", async () => {
