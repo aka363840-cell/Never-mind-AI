@@ -474,8 +474,13 @@ async def music_category(request: Request):
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)
     try:
-        return JSONResponse({"title": c[1], "emoji": c[2], "songs": music.curate(await _mixed(c[3], page, 40), c[3], 30, allow_edits=(c[0] == "lofi")),
-                             "q": c[3]})
+        out = {"title": c[1], "emoji": c[2], "songs": music.curate(await _mixed(c[3], page, 40), c[3], 30, allow_edits=(c[0] == "lofi")), "q": c[3]}
+        if page == 1:                                   # playlists of this category (a failure here never breaks the songs)
+            try:
+                out["playlists"] = (await music.collections_for(c[3], "playlist", 10))[:10]
+            except Exception:  # noqa: BLE001
+                out["playlists"] = []
+        return JSONResponse(out)
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
 

@@ -4,7 +4,7 @@
 import { h, icon } from "./dom.js?v=4";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
-import { setDeps, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
+import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
 
 const audio = new Audio();
 audio.preload = "auto";
@@ -283,7 +283,27 @@ async function openSongs(ctx, title, sub, image, loader) {
   });
 }
 const openCollection = (ctx, c) => openSongs(ctx, c.title, c.subtitle, c.image, () => api.music(`${c.kind}/${encodeURIComponent(c.id)}`));
-const openCategory = (ctx, c) => openSongs(ctx, `${c.emoji} ${c.title}`, "", "", () => api.music(`category/${encodeURIComponent(c.id)}`));
+function openCategory(ctx, c) {
+  overlay(ctx, `${c.emoji} ${c.title}`, (body) => {
+    const run = async () => {
+      body.replaceChildren(skeleton(8));
+      try {
+        const d = await api.music(`category/${encodeURIComponent(c.id)}`);
+        const songs = d.songs || [], pls = d.playlists || [];
+        if (!songs.length && !pls.length) { body.replaceChildren(h("div", { class: "state" }, h("h3", {}, "Nothing here yet"), h("p", {}, "Try another one."))); return; }
+        const feat = pls[0];
+        const hero = feat ? h("button", { class: "cat-feat", type: "button", onclick: () => { tg.haptic("light"); openCollection(ctx, feat); } },
+          art(feat.image || (songs[0] && songs[0].image), "xl", feat.title), h("span", { class: "cat-feat-shade" }),
+          h("span", { class: "cat-feat-copy" }, h("small", {}, "Featured playlist"), h("b", {}, feat.title), h("em", {}, feat.tracks ? feat.tracks + " songs" : (feat.subtitle || "Playlist")))) : null;
+        body.replaceChildren(...[hero,
+          songs.length ? playBar(() => songs) : null,
+          pls.length > 1 ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Playlists")), h("div", { class: "m-rail" }, pls.slice(1).map((x) => collCard(x, ctx)))) : null,
+          songs.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Best new songs")), h("div", { class: "m-list" }, songs.map((s, i) => songRow(s, songs, i)))) : null].filter(Boolean));
+      } catch (e) { body.replaceChildren(errorBox(nameOf(e), run)); }
+    };
+    run();
+  });
+}
 
 setDeps({ art, songRow, songCard, overlay: (t, b) => overlay(CTX, t, b), playBar, addToQueue, playNext,
   toast: (m) => CTX && CTX.toast(m), pushLayer: (f) => CTX.pushLayer(f), popLayer: (f) => CTX.popLayer(f) });
@@ -425,8 +445,10 @@ export function renderListen(ctx) {
         h("div", { class: "m-rail" }, songs.map((s, i) => { const card = songCard(s, songs, i); markRow(card); return card; })));
       const recent = recentSongs();
       markRow(spot);
-      home.replaceChildren(...[spot, quick,
+      const extras = homeExtras(ctx, rail, setMode);
+      home.replaceChildren(...[extras.rooms, spot, quick,
         recent.length ? rail("Recently played", recent, null) : null,
+        extras.made, extras.albums, extras.top,
         ...rails.map((r, ri) => {
           const songs = ri === 0 ? r.songs.slice(7) : r.songs;
           if (!songs.length) return null;
@@ -444,6 +466,50 @@ function moodTile(ctx, [id, title, emoji, hue]) {
   const tile = h("button", { class: "mu-mood m-cat", onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
   tile.style.setProperty("--hue", hue);                       // the CSP blocks style="" attributes
   return tile;
+}
+// Home sections that fill themselves in after the first paint (rooms, Made for you, Albums, Top songs with genre chips).
+function homeExtras(ctx, rail, setMode) {
+  const rooms = hooks.together ? h("div", { class: "hm-rooms" }) : null;
+  if (rooms) {
+    const live = h("small", {}, "Looking…");
+    rooms.replaceChildren(
+      h("button", { class: "hm-room mine", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } }, h("small", {}, "Your room"), h("b", {}, "Start a Music room"), h("em", {}, "Same song, same second, with friends.")),
+      h("button", { class: "hm-room pub", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } }, h("small", {}, "Explore"), h("b", {}, "Public rooms"), live));
+    api.rooms().then((r) => { const n = (r.rooms || []).length; live.textContent = n ? n + (n === 1 ? " room live" : " rooms live") : "Be the first to go live"; }).catch(() => { live.textContent = "Live rooms"; });
+  }
+  const made = h("div", {}), albums = h("div", {}), top = h("div", {});
+  // Made for you: songs like the latest song you liked or played
+  loadLibrary().catch(() => {}).then(async () => {
+    const L = library();
+    const seed = (L.recent[0] || L.likes[0] || recentSongs()[0]);
+    if (!seed) return;
+    const d = await api.music(`related?title=${encodeURIComponent(seed.title)}&artist=${encodeURIComponent(seed.artist || "")}`);
+    const songs = (d.songs || []).slice(0, 14);
+    if (songs.length) made.replaceChildren(rail("Made for you", songs, h("small", { class: "m-hint" }, "Because you played " + seed.title)));
+  }).catch(() => {});
+  api.music("search?type=album&q=" + encodeURIComponent("new hindi albums")).then((d) => {
+    const items = (d.items || []).slice(0, 12);
+    if (!items.length) return;
+    albums.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums for you")),
+      h("div", { class: "m-rail" }, items.map((c) => { const card = collCard(c, ctx); card.classList.add("is-new"); return card; }))));
+  }).catch(() => {});
+  const CHIPS = [["trending", "All"], ["punjabi", "Punjabi"], ["bollywood", "Hindi"], ["english", "English"], ["sad", "Sad"], ["party", "Party"]];
+  const cache = {}, chips = h("div", { class: "m-chips m-genre-tabs" }), list = h("div", { class: "m-list" });
+  let active = "trending";
+  const show = async (id) => {
+    active = id;
+    chips.replaceChildren(...CHIPS.map(([k, l]) => h("button", { class: "m-chip" + (k === id ? " on" : ""), type: "button", onclick: () => show(k) }, l)));
+    if (!cache[id]) {
+      list.replaceChildren(skeleton(5));
+      try { cache[id] = ((await api.music("category/" + id)).songs || []).slice(0, 10); } catch { cache[id] = []; }
+    }
+    if (active !== id) return;
+    const songs = cache[id];
+    list.replaceChildren(...(songs.length ? songs.map((s, i) => songRow(s, songs, i)) : [h("div", { class: "state" }, h("p", {}, "Nothing right now."))]));
+  };
+  top.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Top songs this week")), chips, list));
+  show("trending");
+  return { rooms, made, albums, top };
 }
 const RAIL_NAMES = { ytmusic: "From YouTube Music", mixed: "Fresh for you" };
 const homeSkeleton = () => h("div", { class: "mu-skel" }, h("i", { class: "hero" }), h("div", {}, ...[...Array(6)].map(() => h("i", {}))));

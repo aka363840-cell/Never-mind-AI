@@ -500,6 +500,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".mu-head h1")).to_have_text("Listen")
     expect(page.locator(".mu-spot")).to_be_visible(timeout=8000)
     _shot(page, "listen_home")
+    expect(page.locator(".hm-room")).to_have_count(2)                   # Your room / Public rooms cards
+    expect(page.locator(".m-chips .m-chip", has_text="Punjabi").first).to_be_visible(timeout=8000)    # Top songs chips
     page.locator(".mu-spot").click()                                    # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
     expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
@@ -526,12 +528,12 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".ln-b", has_text="Search").click()
     page.locator(".m-search input").fill("kes")                         # search -> three source tabs
-    expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
+    expect(page.locator(".m-list .m-row:visible").first).to_be_visible(timeout=5000)
     expect(page.locator(".m-src-tabs .m-chip")).to_have_count(3)
-    expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)
+    expect(page.locator(".m-row:visible", has_text="Song 1")).to_have_count(1)
     page.locator(".m-chip", has_text="Various Sources").click()
-    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("PagalWorld")
-    page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
+    expect(page.locator(".m-row:visible", has_text="Unified Song").locator(".m-via")).to_have_text("PagalWorld")
+    page.locator(".m-row-main:visible", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
     page.locator(".fp .p-bar .ib[aria-label=Queue]").click()

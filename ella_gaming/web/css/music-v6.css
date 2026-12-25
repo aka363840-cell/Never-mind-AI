@@ -63,8 +63,8 @@ body:has(.mu-page)::before{display:none}
 .m-list .m-row .m-art.sm{border-radius:9px;box-shadow:none}
 .m-plus{background:none;border:0;color:var(--muted)}
 .m-src-tabs{background:none;border:0;padding:0;gap:8px}
-.m-src-tabs .m-chip{border-radius:99px;background:var(--mu-card);box-shadow:none}
-.m-src-tabs .m-chip.on{background:var(--text);color:#150c14;box-shadow:none}
+.m-src-tabs .m-chip,.m-genre-tabs .m-chip{border-radius:99px;background:var(--mu-card);box-shadow:none}
+.m-src-tabs .m-chip.on,.m-genre-tabs .m-chip.on{background:var(--text);color:#150c14;box-shadow:none}
 .m-actions .m-play,.m-actions .m-shuf{border-radius:99px}
 .m-hero{background:none;border:0;padding:0}
 

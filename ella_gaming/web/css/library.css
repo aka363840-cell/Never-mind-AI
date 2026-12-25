@@ -75,3 +75,22 @@
 .q-act{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
 .q-act svg{width:16px;height:16px}
 .q-act:active{background:rgba(255,255,255,.1)}
+
+/* home: room cards, albums badge, category page */
+.hm-rooms{display:grid;grid-template-columns:1.35fr 1fr;gap:10px;margin:0 0 16px}
+.hm-room{position:relative;overflow:hidden;min-height:132px;border-radius:20px;padding:14px;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;transition:transform .15s}
+.hm-room:active{transform:scale(.97)}
+.hm-room.mine{background:linear-gradient(150deg,#ff6f9a,#a23b72 55%,#38204f)}
+.hm-room.pub{background:linear-gradient(150deg,#ffb347,#f0645b 60%,#7a2b55)}
+.hm-room small{font-size:11.5px;font-weight:700;opacity:.85}
+.hm-room b{font-size:19px;line-height:1.15;letter-spacing:-.02em}
+.hm-room em{font-style:normal;font-size:12px;opacity:.85}
+.m-card.is-new{position:relative}
+.m-card.is-new::after{content:"NEW";position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:7px;background:var(--rose,#ff8fb1);color:#2a0f1b;font:800 9.5px/14px var(--body);letter-spacing:.04em}
+.cat-feat{position:relative;display:block;width:100%;aspect-ratio:16/10;border-radius:20px;overflow:hidden;text-align:left;margin:0 0 14px}
+.cat-feat .m-art{position:absolute;inset:0;width:100%;height:100%;border-radius:0}
+.cat-feat-shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,rgba(0,0,0,.78))}
+.cat-feat-copy{position:absolute;left:14px;right:14px;bottom:12px;display:flex;flex-direction:column;gap:1px}
+.cat-feat-copy small{font-size:11px;font-weight:700;opacity:.8}
+.cat-feat-copy b{font-size:21px;letter-spacing:-.02em}
+.cat-feat-copy em{font-style:normal;font-size:12.5px;opacity:.8}
