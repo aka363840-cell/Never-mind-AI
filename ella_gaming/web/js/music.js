@@ -1,7 +1,7 @@
 // Listen tab: catalogue (categories, rails, playlists, albums, search), one shared audio player, mini player, full player, queue.
 // Songs stream straight from the CDN through ONE <audio> element that lives for the whole session, so music keeps playing while
 // you browse games. Everything is built with text nodes / attributes only (no innerHTML).
-import { h, icon } from "./dom.js?v=2";
+import { h, icon } from "./dom.js?v=3";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
 
@@ -77,6 +77,7 @@ function load(autoplay) {
   if (!s) return;
   audio.src = srcOf(s);
   if (autoplay) audio.play().catch(() => { Q.playing = false; emit(); });
+  remember(s);
   setSession(s); showMini(); emit(); fillAuto();
 }
 // Autoplay: when fewer than 2 songs are left, songs like the current one (same artist, JioSaavn + unified API) are added to the queue and shown there.
@@ -134,7 +135,19 @@ function setRepeat() { Q.repeat = Q.repeat === "off" ? "all" : Q.repeat === "all
 
 audio.addEventListener("play", () => { Q.playing = true; emit(); });
 audio.addEventListener("pause", () => { Q.playing = false; emit(); });
-audio.addEventListener("playing", () => { Q.errors = 0; });
+audio.addEventListener("playing", () => { Q.errors = 0; setBusy(false); warmNext(); });
+for (const ev of ["loadstart", "waiting"]) audio.addEventListener(ev, () => setBusy(!!audio.getAttribute("src")));
+for (const ev of ["canplay", "pause", "error", "emptied"]) audio.addEventListener(ev, () => setBusy(false));
+function setBusy(on) { document.body.classList.toggle("mu-busy", on); }         // every play button shows a spinner while a song is loading
+// A YouTube song is fetched by our server on its first play (several seconds). Ask for the next one early so it starts at once.
+let warmed = "";
+function warmNext() {
+  if (hooks.room) return;
+  const n = Q.songs[Q.order[Q.pos + 1]];
+  if (!n || !n.y || warmed === n.y) return;
+  warmed = n.y;
+  fetch(srcOf(n), { headers: { Range: "bytes=0-1" } }).catch(() => {});
+}
 audio.addEventListener("ended", () => { if (hooks.room) return; if (Q.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); } else next(true); });
 audio.addEventListener("error", () => {
   if (hooks.room || !cur()) return;
@@ -180,16 +193,24 @@ function art(src, cls = "", label = "", fallbackSrc = "") {
 const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}));
 
 function songRow(s, list, i, single = false) {
-  const row = h("div", { class: "m-row" },
+  const row = h("div", { class: "m-row", dataset: { song: String(s.id) } },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null,
+      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
-    h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => addToQueue(s) }, "+"));
-  const sync = () => { const c = cur(); const on = !!c && c.id === s.id; row.classList.toggle("on", on); row.classList.toggle("paused", on && !Q.playing); const e = row.querySelector(".eq"); if (on && !e) row.querySelector(".m-row-main").insertBefore(bars(), row.querySelector(".m-dur")); if (!on && e) e.remove(); };
-  sync(); subs.add(sync);
-  new MutationObserver((_, o) => { if (!row.isConnected) { subs.delete(sync); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+    h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => { tg.haptic("light"); addToQueue(s); } }, "+"));
+  markRow(row);
   return row;
 }
+// the playing song is marked on every row / card / tile that shows it
+function markRow(el) {
+  const c = cur(), on = !!c && String(c.id) === el.dataset.song;
+  el.classList.toggle("on", on); el.classList.toggle("paused", on && !Q.playing);
+  if (!el.classList.contains("m-row")) return;
+  const e = el.querySelector(".eq");
+  if (on && !e) { const main = el.querySelector(".m-row-main"); main.insertBefore(bars(), main.querySelector(".m-dur")); }
+  if (!on && e) e.remove();
+}
+subs.add(() => document.querySelectorAll("[data-song]").forEach(markRow));
 function albumRow(c, ctx) {
   const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || "Album", c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
   return h("div", { class: "m-row" },
@@ -201,7 +222,7 @@ function albumRow(c, ctx) {
 const fab = () => h("span", { class: "m-fab", "aria-hidden": "true" }, icon("play"));
 function songCard(s, list, i) {
   const cover = art(s.image, "md", s.title, s.imageFallback); cover.append(fab());
-  return h("button", { class: "m-card", onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
+  return h("button", { class: "m-card", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
     sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
@@ -255,24 +276,8 @@ export function renderListen(ctx) {
   CTX = ctx;
   const view = ctx.view, alive = ctx.alive;
   const results = h("div", {});
-  const home = h("div", {}, skeleton(6));
+  const home = h("div", { class: "mu-home" }, homeSkeleton());
   let timer = null, seq = 0;
-  const revealObserver = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
-    if (!alive()) { revealObserver.disconnect(); return; }
-    entries.forEach(({ target, isIntersecting }) => {
-      if (!target.isConnected) { revealObserver.unobserve(target); return; }
-      if (isIntersecting) { target.classList.add("in-view"); revealObserver.unobserve(target); }
-    });
-  }, { threshold: 0.12, rootMargin: "0px 0px -24px 0px" }) : null;
-  const watchReveal = (root) => {
-    const targets = root.querySelectorAll(".m-intro,.m-chips,.m-hero-rail,.section,.m-card,.m-hc,.m-list .m-row,.m-hero");
-    targets.forEach((el, i) => {
-      el.classList.add("scroll-reveal");
-      el.style.setProperty("--reveal-delay", `${(i % 7) * 42}ms`);
-      if (revealObserver) revealObserver.observe(el);
-      else el.classList.add("in-view");
-    });
-  };
   const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   const search = h("label", { class: "m-search" }, icon("search"), input);
   const TABS = [
@@ -309,7 +314,6 @@ export function renderListen(ctx) {
       if (d.more && !d.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: () => load(local.active) }, "More songs"));
       else if (d.loading && d.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
       else foot.replaceChildren();
-      watchReveal(results);
     };
     const load = async (key) => {
       const d = local.data[key];
@@ -353,38 +357,72 @@ export function renderListen(ctx) {
     if (mode === "together") tog.replaceChildren(hooks.together(ctx));
     else tog.replaceChildren();
   }
-  view.replaceChildren(
-    h("div", { class: "m-head" }, h("div", {}, h("small", {}, (() => { const hr = new Date().getHours(); return hr < 5 ? "Late night vibes" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 22 ? "Good evening" : "Late night vibes"; })()), h("h1", {}, "Listen")), h("div", { class: "m-note" }, "Free music, streamed")),
-    hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null, solo, tog);
+  const hr = new Date().getHours();
+  const hello = hr < 5 ? "Late night vibes" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 22 ? "Good evening" : "Late night vibes";
+  const seg = hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null;
+  view.replaceChildren(h("div", { class: "mu-page" },
+    h("header", { class: "mu-head" }, h("small", {}, hello), h("h1", {}, "Listen")), seg, solo, tog));
   setMode(mode);
 
   const startSearch = (q, src) => { input.value = q; doSearch(q, src); input.blur(); };
   async function load() {
-    home.replaceChildren(skeleton(6));
+    home.replaceChildren(homeSkeleton());
     try {
       const d = await api.music("home");
       if (!alive()) return;
       YT = (d.rails || []).some((r) => r.id === "ytmusic");
       const rails = (d.rails || []).filter((r) => (r.songs || []).length);
       if (!rails.length) { home.replaceChildren(h("div", { class: "state" }, h("h3", {}, "No music right now"), h("p", {}, "Try again in a little while."))); return; }
-      home.replaceChildren(
-        h("div", { class: "m-intro" },
-          h("div", { class: "m-intro-copy" }, h("small", {}, "CURATED FOR YOUR MOOD"), h("h2", {}, "Find your next favorite."), h("p", {}, "Fresh sounds for wherever the moment takes you.")),
-          h("span", { class: "m-intro-wave", "aria-hidden": "true" }, [...Array(9)].map(() => h("i", {})))),
+      const lead = rails[0].songs;
+      const top = lead[0];
+      const spot = h("button", { class: "mu-spot", dataset: { song: String(top.id) }, onclick: () => { tg.haptic("light"); playList(lead, 0); } },
+        art(top.image, "xl", top.title, top.imageFallback),
+        h("span", { class: "mu-spot-shade" }),
+        h("span", { class: "mu-spot-copy" }, h("small", {}, "Today's pick"), h("b", {}, top.title), h("em", {}, top.artist)),
+        h("span", { class: "mu-spot-play", "aria-hidden": "true" }, icon("play")));
+      const picks = lead.slice(1, 7);
+      const quick = picks.length ? h("section", { class: "section" },
+        h("div", { class: "sec-head" }, h("h2", {}, "Quick picks"), h("button", { class: "more", onclick: () => playList(lead, 0, true) }, "Shuffle all")),
+        h("div", { class: "mu-quick" }, picks.map((s, i) => {
+          const tile = h("button", { class: "mu-tile", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(lead, i + 1); } },
+            art(s.image, "xs", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)));
+          markRow(tile); return tile;
+        }))) : null;
+      const rail = (title, songs, more) => h("section", { class: "section" },
+        h("div", { class: "sec-head" }, h("h2", {}, title), more),
+        h("div", { class: "m-rail" }, songs.map((s, i) => { const card = songCard(s, songs, i); markRow(card); return card; })));
+      const recent = recentSongs();
+      markRow(spot);
+      home.replaceChildren(...[spot, quick,
+        recent.length ? rail("Recently played", recent, null) : null,
+        h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Pick a mood")),
+          h("div", { class: "mu-moods" }, MOODS.map((m) => moodTile(ctx, m)))),
         ...rails.map((r, ri) => {
-          const songs = r.songs;
-          const sec = h("section", { class: "section" });
-          sec.style.setProperty("--i", String(Math.min(ri, 4)));
-          sec.append(
-            h("div", { class: "sec-head" }, h("h2", {}, `${r.emoji || "♪"} ${r.title}`),
-              r.seeAll === false ? null : h("button", { class: "more", onclick: () => startSearch(r.query || "new hindi songs", r.source || "various") }, "More")),
-            h("div", { class: "m-rail" }, songs.map((s, i) => songCard(s, songs, i))));
-          return sec;
-        }));
-      watchReveal(home);
+          const songs = ri === 0 ? r.songs.slice(7) : r.songs;
+          if (!songs.length) return null;
+          return rail(RAIL_NAMES[r.id] || r.title, songs, r.seeAll === false ? null : h("button", { class: "more", onclick: () => startSearch(r.query || "new hindi songs", r.source || "various") }, "See all"));
+        })].filter(Boolean));
     } catch (e) { if (alive()) home.replaceChildren(errorBox(nameOf(e), load)); }
   }
   load();
+}
+// category ids of the server (ella_server/music.py CATEGORIES) with a colour each
+const MOODS = [["trending", "Trending", "🔥", 14], ["romantic", "Romantic", "💞", 336], ["bollywood", "Bollywood", "🎬", 278], ["lofi", "Lo-fi", "🌙", 228],
+  ["punjabi", "Punjabi", "🕺", 38], ["party", "Party", "🎉", 305], ["sad", "Sad", "💔", 205], ["workout", "Workout", "💪", 152],
+  ["devotional", "Devotional", "🪔", 28], ["retro", "Retro", "📻", 185], ["english", "English", "🎧", 250], ["tamil", "Tamil", "🎶", 120], ["telugu", "Telugu", "🎵", 355]];
+function moodTile(ctx, [id, title, emoji, hue]) {
+  const tile = h("button", { class: "mu-mood", onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
+  tile.style.setProperty("--hue", hue);                       // the CSP blocks style="" attributes
+  return tile;
+}
+const RAIL_NAMES = { ytmusic: "From YouTube Music", mixed: "Fresh for you" };
+const homeSkeleton = () => h("div", { class: "mu-skel" }, h("i", { class: "hero" }), h("div", {}, ...[...Array(6)].map(() => h("i", {}))));
+function recentSongs() {
+  try { return (JSON.parse(localStorage.getItem("ella.recent")) || []).filter((s) => s && s.id && s.title).slice(0, 12); } catch { return []; }
+}
+function remember(s) {
+  const { auto, ...song } = s;
+  try { localStorage.setItem("ella.recent", JSON.stringify([song, ...recentSongs().filter((x) => x.id !== s.id)].slice(0, 12))); } catch {}
 }
 
 // ------------------------------------------------------------------ mini player
@@ -400,6 +438,7 @@ export function initMini(ctx) {
   const title = h("b", {}), artist = h("small", {}), cover = h("span", { class: "mini-art" });
   miniEl.append(h("div", { class: "mini-bar" }, fill), h("div", { class: "mini-main", role: "button", tabindex: "0", onclick: () => openFull(ctx) },
     cover, h("span", { class: "m-meta" }, title, artist), play, btn("Next", icon("next"), () => next(false))));
+  swipe(miniEl, { left: () => next(false), right: prev });
   subs.add(() => {
     const s = cur(); if (!s) return;
     title.textContent = s.title; artist.textContent = s.artist + (sourceOf(s) ? " · " + sourceOf(s) : "");
@@ -416,6 +455,20 @@ function showMini() {
   if (!miniEl.hidden) emit();
 }
 
+// a short finger swipe on `el`; the click that would follow is swallowed
+function swipe(el, { left, right, down }) {
+  let x = 0, y = 0, live = false, moved = false;
+  el.addEventListener("pointerdown", (e) => { live = !e.target.closest("input"); moved = false; x = e.clientX; y = e.clientY; });
+  el.addEventListener("pointercancel", () => { live = false; });
+  el.addEventListener("pointerup", (e) => {
+    if (!live) return; live = false;
+    const dx = e.clientX - x, dy = e.clientY - y;
+    const f = Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 ? (dx < 0 ? left : right) : dy > 90 && dy > Math.abs(dx) * 1.5 ? down : null;
+    if (f) { moved = true; tg.haptic("light"); f(); }
+  });
+  el.addEventListener("click", (e) => { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+}
+
 // ------------------------------------------------------------------ full player
 function openFull(ctx) {
   if (fullOpen || !cur()) return;
@@ -428,14 +481,20 @@ function openFull(ctx) {
   const mk = (label, fn, cls = "") => h("button", { class: "fp-btn " + cls, "aria-label": label, onclick: fn });
   const bShuf = mk("Shuffle", setShuffle), bPrev = mk("Previous", prev), bPlay = mk("Play / pause", toggle, "big"), bNext = mk("Next", () => next(false)), bRep = mk("Repeat", setRepeat);
   bShuf.replaceChildren(icon("shuffle")); bPrev.replaceChildren(icon("previous")); bNext.replaceChildren(icon("next"));
-  const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: () => { showQueue = !showQueue; paint(); } }, icon("queue"));
+  const toggleQueue = () => { showQueue = !showQueue; paint(); };
+  const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: toggleQueue }, icon("queue"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
   const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
-  const main = h("div", { class: "fp-main" }, cover, h("div", { class: "fp-info" }, title, artist, srcPill), lyrEl,
-    h("div", { class: "fp-seekrow" }, t0, seek, t1), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep), bLyr);
+  const bAuto = h("button", { class: "fp-pill", onclick: setAuto }, "Autoplay");
+  const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, srcPill),
+    h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
+    h("div", { class: "fp-extra" }, bLyr, bAuto, h("button", { class: "fp-pill", onclick: toggleQueue }, "Up next")));
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", onclick: close }, icon("back"), "Close"), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
+  swipe(cover, { left: () => next(false), right: prev, down: close });
+  swipe(el.querySelector(".p-bar"), { down: close });
+  const progress = () => seek.style.setProperty("--p", (seek.value / 10) + "%");
   function paint() {
     const s = cur(); if (!s) { close(); return; }
     title.textContent = s.title; artist.textContent = s.artist;
@@ -445,6 +504,7 @@ function openFull(ctx) {
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
+    bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto));
     bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));
     bShuf.classList.toggle("on", Q.shuffle);
     bShuf.setAttribute("aria-pressed", String(Q.shuffle));
@@ -495,9 +555,10 @@ function openFull(ctx) {
     const d = audio.duration || (cur() && cur().duration) || 0;
     t0.textContent = fmt(audio.currentTime); t1.textContent = fmt(d);
     if (!drag && d) seek.value = String(Math.round((audio.currentTime / d) * 1000));
+    progress();
   };
   seek.addEventListener("pointerdown", () => { drag = true; });
-  seek.addEventListener("input", () => { const d = audio.duration || (cur() && cur().duration) || 0; t0.textContent = fmt((seek.value / 1000) * d); });
+  seek.addEventListener("input", () => { const d = audio.duration || (cur() && cur().duration) || 0; t0.textContent = fmt((seek.value / 1000) * d); progress(); });
   seek.addEventListener("change", () => { const d = audio.duration || (cur() && cur().duration) || 0; if (d) audio.currentTime = (seek.value / 1000) * d; drag = false; });
   audio.addEventListener("timeupdate", tick); audio.addEventListener("loadedmetadata", tick);
   subs.add(paint);
