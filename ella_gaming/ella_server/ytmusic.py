@@ -195,7 +195,7 @@ def _trim() -> None:
 
 def _download_sync(vid: str) -> None:
     from yt_dlp import YoutubeDL
-    with YoutubeDL(_opts(format="bestaudio[ext=m4a]/bestaudio/best", outtmpl=str(CACHE / "%(id)s.%(ext)s"), noprogress=True)) as ydl:
+    with YoutubeDL(_opts(format="bestaudio/best", format_sort=["abr"], outtmpl=str(CACHE / "%(id)s.%(ext)s"), noprogress=True)) as ydl:
         ydl.download([f"https://music.youtube.com/watch?v={vid}"])
 
 
