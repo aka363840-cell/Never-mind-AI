@@ -36,6 +36,19 @@ CREATE INDEX IF NOT EXISTS ix_pr_user ON premium_results(tg_id, at);
 CREATE TABLE IF NOT EXISTS game_checks(
   slug TEXT PRIMARY KEY, verdict TEXT NOT NULL, reasons TEXT NOT NULL DEFAULT '[]', warnings TEXT NOT NULL DEFAULT '[]',
   http_status INTEGER, checked_at INTEGER NOT NULL, signature TEXT NOT NULL DEFAULT '', browser_checked INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS music_likes(
+  tg_id INTEGER NOT NULL, sid TEXT NOT NULL, song TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(tg_id, sid));
+CREATE INDEX IF NOT EXISTS ix_likes_user ON music_likes(tg_id, at DESC);
+CREATE TABLE IF NOT EXISTS music_history(
+  tg_id INTEGER NOT NULL, sid TEXT NOT NULL, song TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(tg_id, sid));
+CREATE INDEX IF NOT EXISTS ix_hist_user ON music_history(tg_id, at DESC);
+CREATE TABLE IF NOT EXISTS music_playlists(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER NOT NULL, name TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_pl_user ON music_playlists(tg_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS music_playlist_songs(
+  playlist_id INTEGER NOT NULL REFERENCES music_playlists(id) ON DELETE CASCADE, sid TEXT NOT NULL, song TEXT NOT NULL, pos INTEGER NOT NULL,
+  PRIMARY KEY(playlist_id, sid));
+CREATE INDEX IF NOT EXISTS ix_pls_pos ON music_playlist_songs(playlist_id, pos);
 """
 
 MAX_FAVORITES = 500

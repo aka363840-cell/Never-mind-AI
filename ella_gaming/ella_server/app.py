@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, music, pandujaat, premium, unified, ytmusic
+from . import auth, bedroom, categories, library, music, pandujaat, premium, unified, ytmusic
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -814,6 +814,7 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/music/lyrics", music_lyrics, methods=["GET"]),
         Route("/api/music/related", music_related, methods=["GET"]),
         Route("/api/music/category/{cid}", music_category, methods=["GET"]),
+        *library.build_routes(sys.modules[__name__]),
         Route("/api/music/{kind}/{cid}", music_collection, methods=["GET"]),
         Route("/api/admin/report", admin_report, methods=["GET"]),
         Route("/api/admin/rescan", admin_rescan, methods=["POST"]),
