@@ -562,16 +562,11 @@ function moodTile(ctx, [id, title, emoji, hue], i = 0) {
 function homeExtras(ctx, rail, setMode) {
   const rooms = hooks.together ? h("div", { class: "hm-rooms" }) : null;
   if (rooms) {
-    const live = h("small", {}, "Looking…");
     const eq = h("span", { class: "hm-eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}), h("i", {}));
     rooms.replaceChildren(
-      h("button", { class: "hm-room mine", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } },
+      h("button", { class: "hm-room mine hm-room-start", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } },
         h("span", { class: "hm-room-top" }, h("span", { class: "hm-room-ico", "aria-hidden": "true" }, "🎧"), eq),
-        h("small", {}, "Your room"), h("b", {}, "Start a Music room"), h("em", {}, "Same song, same second, with friends.")),
-      h("button", { class: "hm-room pub", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } },
-        h("span", { class: "hm-room-top" }, h("span", { class: "hm-room-ico", "aria-hidden": "true" }, "🌐"), h("span", { class: "hm-live-dot", "aria-hidden": "true" })),
-        h("small", {}, "Explore"), h("b", {}, "Public rooms"), live));
-    api.rooms().then((r) => { const n = (r.rooms || []).length; live.textContent = n ? n + (n === 1 ? " room live" : " rooms live") : "Be the first to go live"; }).catch(() => { live.textContent = "Live rooms"; });
+        h("small", {}, "Listen together"), h("b", {}, "Start a Music room"), h("em", {}, "Same song, same second, with friends.")));
   }
   const made = h("div", {}), albums = h("div", {}), top = h("div", {});
   // Made for you: songs like the latest song you liked or played

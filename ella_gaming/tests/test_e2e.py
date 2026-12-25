@@ -500,12 +500,16 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".mu-head h1")).to_have_text("Listen")
     expect(page.locator(".mu-spot")).to_be_visible(timeout=8000)
     _shot(page, "listen_home")
-    expect(page.locator(".hm-room")).to_have_count(2)                   # Your room / Public rooms cards
+    expect(page.locator(".hm-room")).to_have_count(1)
+    expect(page.locator(".hm-room-start")).to_contain_text("Start a Music room")
+    assert page.locator(".hm-room-start").evaluate("(e) => Math.abs(e.getBoundingClientRect().width - e.parentElement.getBoundingClientRect().width) < 1")
+    assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationIterationCount") == "infinite"
     expect(page.locator(".m-chips .m-chip", has_text="Punjabi").first).to_be_visible(timeout=8000)    # Top songs chips
     page.locator(".mu-spot").click()                                    # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
     expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
     expect(page.locator(".mini .ib svg path[d^='M8 5h3']")).to_have_count(1, timeout=5000)      # audio really started
+    assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     page.locator(".mini-main").click()                                  # full player
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 1")
     _shot(page, "listen_player")
