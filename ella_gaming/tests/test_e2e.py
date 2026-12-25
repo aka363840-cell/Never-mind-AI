@@ -503,6 +503,9 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".hm-room")).to_have_count(1)
     expect(page.locator(".hm-room-start")).to_contain_text("Start a Music room")
     assert page.locator(".hm-room-start").evaluate("(e) => Math.abs(e.getBoundingClientRect().width - e.parentElement.getBoundingClientRect().width) < 1")
+    assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
+    assert page.locator(".hm-room-start .hm-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
+    assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationIterationCount") == "infinite"
     expect(page.locator(".m-chips .m-chip", has_text="Punjabi").first).to_be_visible(timeout=8000)    # Top songs chips
     page.locator(".mu-spot").click()                                    # plays, mini player appears
@@ -536,14 +539,26 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".fp-roombar")).to_be_visible()
     expect(page.locator(".fp-by")).to_have_text(re.compile("Added by you|Autoplay"))
     page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
-    page.set_viewport_size({"width": 390, "height": 520})
-    assert page.evaluate("""() => {
-      const main = document.querySelector('.fp-main');
-      main.scrollTop = 90;
-      const play = document.querySelector('.fp-btn.big').getBoundingClientRect();
-      const room = document.querySelector('.fp-roombar').getBoundingClientRect();
-      return main.scrollTop > 0 && (play.bottom <= room.top || room.bottom <= play.top);
-    }"""), "the player must scroll while keeping pause separate from the room button"
+    page.evaluate("""() => {
+      document.documentElement.style.setProperty("--safe-t", "16px");
+      document.documentElement.style.setProperty("--safe-b", "16px");
+    }""")
+    for size in ({"width": 360, "height": 803}, {"width": 390, "height": 520}, {"width": 844, "height": 390}):
+        page.set_viewport_size(size)
+        assert page.evaluate("""() => {
+          const main = document.querySelector('.fp-main');
+          const bounds = main.getBoundingClientRect();
+          const seek = document.querySelector('.fp-seekrow').getBoundingClientRect();
+          const play = document.querySelector('.fp-btn.big').getBoundingClientRect();
+          const room = document.querySelector('.fp-roombar').getBoundingClientRect();
+          const tabs = document.querySelector('.fp-tabs').getBoundingClientRect();
+          return main.scrollHeight <= main.clientHeight && seek.top >= bounds.top &&
+            seek.bottom <= bounds.bottom && play.bottom <= room.top && tabs.bottom <= innerHeight;
+        }"""), f"player contents must fit without scrolling at {size}"
+    page.evaluate("""() => {
+      document.documentElement.style.removeProperty("--safe-t");
+      document.documentElement.style.removeProperty("--safe-b");
+    }""")
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".ln-b", has_text="Search").click()

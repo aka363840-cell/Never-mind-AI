@@ -293,12 +293,10 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   background: var(--mm-grad);
   transform-origin: bottom;
   transform: scaleY(0.4);
-}
-body.mu-playing .mu-live-eq i {
   animation: mmEqDance 0.85s ease-in-out infinite;
 }
-body.mu-playing .mu-live-eq i:nth-child(2) { animation-delay: 0.18s; }
-body.mu-playing .mu-live-eq i:nth-child(3) { animation-delay: 0.34s; }
+.mu-live-eq i:nth-child(2) { animation-delay: 0.18s; }
+.mu-live-eq i:nth-child(3) { animation-delay: 0.34s; }
 
 /* ---------- Solo / Music Room Switch with Sliding Pill ---------- */
 .mu-page .lt-seg {
@@ -1640,17 +1638,20 @@ body.mu-playing .fp .fp-btn.big::before {
     -webkit-backdrop-filter: none;
   }
 
-  .mu-page .hm-room-start::before {
-    animation-iteration-count: infinite !important;
-    will-change: transform;
-  }
+}
 
-  body.mu-playing .mu-page .mu-live-eq i {
-    animation-iteration-count: infinite !important;
+@media (max-height: 900px) {
+  .fp .fp-main {
+    gap: 10px;
+    padding-bottom: calc(var(--safe-b) + 6px);
+  }
+  .fp .fp-cover,
+  .fp .fp-cover.spin {
+    width: min(100%, 27vh, 250px);
   }
 }
 
-@media (max-height: 500px) {
+@media (max-height: 700px) {
   .fp .fp-main {
     gap: 6px;
     padding: 2px 22px calc(var(--safe-b) + 4px);
@@ -1680,4 +1681,31 @@ body.mu-playing .fp .fp-btn.big::before {
   .fp .fp-tabs { padding: 3px 18px calc(var(--safe-b) + 6px); }
   .fp .fp-tab { gap: 2px; padding: 5px 0 4px; }
   .fp .fp-tab svg { width: 18px; height: 18px; }
+}
+
+@media (max-height: 420px) {
+  .fp .fp-main { gap: 2px; padding: 0 18px 2px; }
+  .fp .fp-cover,
+  .fp .fp-cover.spin { width: min(100%, 16vh, 68px); }
+  .fp .fp-info h2,
+  .fp .fp-main.with-lyrics .fp-info h2 { font-size: 16px; }
+  .fp .fp-info p { font-size: 11px; }
+  .fp .fp-seek { height: 16px; }
+  .fp .fp-ctrl { padding: 2px 0; }
+  .fp .fp-ctrl .fp-btn { width: 40px; height: 40px; }
+  .fp .fp-ctrl .fp-btn.big { width: 50px; height: 50px; }
+  .fp .fp-roombar { padding: 4px 8px; }
+  .fp .fp-rb-ic { width: 28px; height: 28px; }
+  .fp .fp-tabs { padding: 2px 12px calc(var(--safe-b) + 4px); }
+  .fp .fp-tab { padding: 3px 0; }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .mu-page .hm-room-start::before,
+  .mu-page .hm-room-start .hm-room-ico,
+  .mu-page .hm-room-start .hm-eq i,
+  .mu-page .mu-live-eq i {
+    animation-iteration-count: infinite !important;
+    will-change: transform;
+  }
 }
