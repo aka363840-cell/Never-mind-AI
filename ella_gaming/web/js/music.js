@@ -475,21 +475,25 @@ export function renderListen(ctx) {
   const SECS = [["home", "Home", "home"], ["search", "Search", "search"], ["library", "Library", "queue"]];
   const subBtns = SECS.map(([k, label, ic]) => h("button", { class: "ln-b", type: "button", role: "tab", onclick: () => setSec(k) }, icon(ic), h("span", {}, label)));
   const subNav = h("nav", { class: "ln", role: "tablist", "aria-label": "Listen sections" }, h("i", { class: "ln-pill" }), ...subBtns);
+  const lnHead = (title) => h("div", { class: "ln-head" }, h("h1", { class: "ln-h1" }, title),
+    ctx.openProfile ? h("button", { class: "ln-me", type: "button", "aria-label": "Profile", onclick: () => ctx.openProfile() }, ctx.avatar ? ctx.avatar({ ...(ctx.me || {}) }) : null) : null);
+  const homeHead = lnHead("Listen");
   const panes = { home, search: searchPane, library: libPane };
   let sec = "home";
   function setSec(k) {
     sec = k; tg.haptic("light");
     SECS.forEach(([key], i) => { subBtns[i].classList.toggle("on", key === k); subBtns[i].setAttribute("aria-selected", String(key === k)); });
     subNav.style.setProperty("--i", String(SECS.findIndex(([key]) => key === k)));
+    homeHead.hidden = k !== "home";
     for (const [key, el] of Object.entries(panes)) { el.hidden = key !== k; if (key === k) { el.classList.remove("pane-in"); void el.offsetWidth; el.classList.add("pane-in"); } }
-    if (k === "library") libPane.replaceChildren(h("h1", { class: "ln-h1" }, "Library"), renderLibrary(ctx)); else libPane.replaceChildren();
+    if (k === "library") libPane.replaceChildren(lnHead("Library"), renderLibrary(ctx)); else libPane.replaceChildren();
     barTitle.textContent = k === "search" ? "Search" : k === "library" ? "Library" : "Home"; subNav.classList.remove("compact"); window.scrollTo(0, 0); bar.classList.remove("on");
   }
   const barTitle = h("b", {}), bar = h("div", { class: "ln-bar", "aria-hidden": "true" }, barTitle);
-  searchPane.prepend(h("h1", { class: "ln-h1" }, "Search")); libPane.dataset.h1 = "Library";
+  searchPane.prepend(lnHead("Search")); libPane.dataset.h1 = "Library";
   document.querySelectorAll(".ln,.ln-bar").forEach((x) => x.remove());          // one Listen screen at a time
   document.body.append(subNav, bar);
-  const solo = h("div", { class: "listen-solo" }, home, searchPane, libPane), tog = h("div", {});
+  const solo = h("div", { class: "listen-solo" }, homeHead, home, searchPane, libPane), tog = h("div", {});
   const segBtn = (k, emo, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, h("span", { class: "lt-emo", "aria-hidden": "true" }, emo), h("span", {}, label));
   const bSolo = segBtn("solo", "🎧", "Solo"), bTog = segBtn("together", "🎶", "Music room");
   let seg = null;

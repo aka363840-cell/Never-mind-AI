@@ -2,7 +2,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=53";
+import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=54";
 import { togetherHub, openBedroom, bedroomParam } from "./bedroom.js?v=31";
 musicHooks.together = togetherHub;
 import { playIntro } from "./intro.js?v=2";
@@ -19,7 +19,7 @@ const S = {
 let sheetClose = null;
 let layers = [];          // open overlays, top = last; each entry closes itself
 let renderToken = 0;
-const PCTX = { pushLayer: (f) => pushLayer(f), popLayer: (f) => popLayer(f), toast: (m) => toast(m), avatar: (p) => avatar(p) };
+const PCTX = { pushLayer: (f) => pushLayer(f), popLayer: (f) => popLayer(f), toast: (m) => toast(m), avatar: (p) => avatar(p), openProfile: () => { closeAllLayers(); setTab("profile"); }, get me() { return S.player; } };
 
 // ------------------------------------------------------------------ small helpers
 function toast(msg, ms = 2600) {

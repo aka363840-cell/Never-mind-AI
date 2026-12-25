@@ -126,10 +126,23 @@ def _song(e: dict) -> dict | None:
         dur = 0
     if e.get("is_live") or dur and (dur < 45 or dur > 1200):          # shorts and hour-long mixes are not songs
         return None
-    img = f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg"
     fallback = f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+    img = _album_art(e.get("thumbnails")) or f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg"      # the official square cover, not a frame of the video
     return {"id": "y:" + vid, "y": vid, "title": re.sub(r"\s+", " ", str(e.get("title") or "Unknown")).strip()[:100], "artist": _artist(e)[:100], "album": "",
             "duration": dur, "image": img, "imageFallback": fallback, "url": "y:" + vid, "hq": "y:" + vid, "via": "YT Music", "src": "ytmusic"}
+
+
+def _album_art(thumbs) -> str:
+    """YT Music's own square album art (lh3.googleusercontent.com/...=w544-h544), upscaled to 600px; "" when there is none."""
+    best, area = "", 0
+    for t in thumbs if isinstance(thumbs, list) else []:
+        u = t.get("url") if isinstance(t, dict) else None
+        if not isinstance(u, str) or not u.startswith("https://") or "googleusercontent.com" not in u and "ggpht.com" not in u:
+            continue
+        a = int(t.get("width") or 0) * int(t.get("height") or 0)
+        if a >= area:
+            best, area = u, a
+    return re.sub(r"=w\d+-h\d+[^/]*$", "=w600-h600-l90-rj", best) if best else ""
 
 
 _ytm: list = []

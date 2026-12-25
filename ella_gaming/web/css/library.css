@@ -138,3 +138,7 @@
 .lb-hero p{margin:0 0 10px;opacity:.85;font-size:13.5px}
 .lb-hero .m-actions{margin:0}
 .ln{background:rgba(20,12,26,.94)}
+.ln-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
+.ln-head .ln-h1{margin:0}
+.ln-me{padding:0;border-radius:50%;line-height:0;box-shadow:0 0 0 1px rgba(246,215,154,.28),0 8px 20px -10px rgba(246,215,154,.5)}
+.ln-me .avatar{width:38px;height:38px}
