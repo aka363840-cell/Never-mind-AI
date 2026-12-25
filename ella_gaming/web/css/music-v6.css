@@ -137,7 +137,7 @@ body:has(.mu-page)::before{display:none}
 .br-card{border-radius:20px;background:var(--mu-card);border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .br-card::before{display:none}
 .br-card .m-play{height:42px;border-radius:99px}
-.br-bg{filter:blur(46px) saturate(1.4);opacity:.45}
+.br-bg{filter:blur(64px) saturate(1.2);opacity:.4}
 .m-ov-body>.br-top{background:rgba(24,15,32,.97);border-color:var(--mu-edge);box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 .br-tt h2{font:800 17px/1.3 var(--body);background:none;color:var(--text);-webkit-text-fill-color:currentColor;text-shadow:none}
 .br-ib svg{width:19px;height:19px}

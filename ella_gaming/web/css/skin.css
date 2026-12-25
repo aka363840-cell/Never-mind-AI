@@ -424,8 +424,8 @@ body::before{
 .br-chat-in .m-play{background:linear-gradient(135deg,#ffe3a3,#f2b950);color:#1a1020}
 
 /* ---- Bedroom room v3: immersive stage + sheet ---- */
-.br-bg{height:100%;min-height:100vh;position:fixed;opacity:.5;filter:blur(60px) saturate(1.5);-webkit-mask-image:none;mask-image:none;transform:scale(1.4)}
-.m-ov:has(.br-bg)::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(8,5,16,.25),rgba(8,5,16,.88) 62%,#080510)}
+.br-bg{height:100%;min-height:100vh;position:fixed;opacity:.4;filter:blur(64px) saturate(1.2);transform:scale(1.4);-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.5) 45%,transparent 88%);mask-image:linear-gradient(#000,rgba(0,0,0,.5) 45%,transparent 88%)}
+.m-ov:has(.br-bg)::before{content:none}
 .br-top{display:flex;align-items:center;gap:12px;margin:2px 0 6px}
 .br-hf .br-face{width:30px;height:30px}
 .br-tt{min-width:0;flex:1}.br-tt h2{margin:0;font-size:16px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
