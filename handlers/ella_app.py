@@ -24,7 +24,7 @@ import aiohttp
 
 from aiogram import F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, CallbackQuery, FSInputFile, InlineKeyboardButton as B, InlineKeyboardMarkup, Message, WebAppInfo
 
 from keyboards.menus import kb
 from utils.telegram import safe_answer, safe_edit
@@ -120,6 +120,63 @@ async def bedroom_cmd(m: Message):
             await s.post(app_url().rstrip("/") + "/api/bedroom/bot/card", json={"chat_id": m.chat.id, "message_id": sent.message_id, "link": link}, headers={"X-Ella-Key": key})
     except Exception:  # noqa: BLE001
         log.warning("music room card could not be registered", exc_info=True)
+
+
+def _bot_key(bot) -> dict[str, str]:
+    return {"X-Ella-Key": hmac.new(bot.token.encode(), b"bedroom-bot", hashlib.sha256).hexdigest()}
+
+
+@router.message(Command("musicbackup"))
+async def music_backup(m: Message):
+    """Send the player's liked songs and playlists as a JSON file (private chats only: it is their personal library)."""
+    if m.chat.type != "private":
+        await m.reply("🎶 Send /musicbackup in my DM: it is your personal library.")
+        return
+    if not app_url() or m.from_user is None:
+        await m.reply(NOT_READY)
+        return
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as s:
+            async with s.get(app_url().rstrip("/") + f"/api/music/library/bot/backup?uid={m.from_user.id}", headers=_bot_key(m.bot)) as r:
+                if r.status != 200:
+                    raise RuntimeError(f"status {r.status}")
+                data = await r.read()
+    except Exception:  # noqa: BLE001
+        log.warning("music backup failed", exc_info=True)
+        await m.reply("😕 Couldn't reach the music app right now. Try again in a moment.")
+        return
+    await m.reply_document(BufferedInputFile(data, filename="ella-music-backup.json"),
+                           caption="🎶 <b>Your music backup</b>\nLiked songs and playlists.\nReply to this file with /musicrestore to load it back (it is merged, nothing is deleted).")
+
+
+@router.message(Command("musicrestore"))
+async def music_restore(m: Message):
+    """/musicrestore as a reply to a backup file: merge it into the player's library."""
+    if m.chat.type != "private":
+        await m.reply("🎶 Send /musicrestore in my DM, as a reply to your backup file.")
+        return
+    doc = m.reply_to_message.document if m.reply_to_message else None
+    if not doc or doc.file_size is None or doc.file_size > 3_000_000 or not (doc.file_name or "").lower().endswith(".json"):
+        await m.reply("🎶 Reply to your <b>ella-music-backup.json</b> file with /musicrestore.")
+        return
+    if not app_url() or m.from_user is None:
+        await m.reply(NOT_READY)
+        return
+    try:
+        buf = await m.bot.download(doc)
+        raw = buf.read()
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as s:
+            async with s.post(app_url().rstrip("/") + f"/api/music/library/bot/restore?uid={m.from_user.id}", data=raw,
+                              headers={**_bot_key(m.bot), "Content-Type": "application/json"}) as r:
+                res = await r.json(content_type=None)
+                if r.status != 200:
+                    await m.reply("😕 That doesn't look like an Ella music backup.")
+                    return
+    except Exception:  # noqa: BLE001
+        log.warning("music restore failed", exc_info=True)
+        await m.reply("😕 Couldn't load that file. Try again in a moment.")
+        return
+    await m.reply(f"✅ Restored <b>{res.get('likes', 0)}</b> liked songs and <b>{res.get('playlists', 0)}</b> playlists.")
 
 
 @router.callback_query(F.data.in_({"ella:app", "ella:app:m"}))

@@ -4,7 +4,7 @@
 import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
-import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=2";
+import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=3";
 
 // Lightweight 60fps Music motion helpers (CSP-safe: uses CSS custom properties only)
 const RIPPLE_SEL = ".mu-page .m-play, .mu-page .m-shuf, .mu-page .mu-spot, .mu-page .mu-tile, .mu-page .hm-room, .mu-page .m-cat, .mu-page .m-chip, .mu-page .lb-new, .mu-page .lb-row, .mu-page .ln-b, .mu-page .lt-b, .mu-page .m-more, .m-ov .m-play, .m-ov .m-shuf, .m-ov .m-chip, .m-ov .m-more, .fp .fp-btn, .fp .fp-tab, .fp .fp-roombar, .mini .ib, .lb-act, .lb-ok";

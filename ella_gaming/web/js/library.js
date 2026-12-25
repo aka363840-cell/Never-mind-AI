@@ -215,6 +215,26 @@ function backupSheet() {
           document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); say("Backup downloaded");
         } catch (e) { say(nameOf(e)); }
       }),
-      action("refresh", "Restore from a backup file", () => file.click()), file);
+      action("refresh", "Restore from a backup file", () => file.click()),
+      action("queue", "Import a list of songs", () => { close(); setTimeout(importSheet, 240); }), file);
+  });
+}
+
+// "Title - Artist" per line (up to 30): every line is searched and the best match goes into a new playlist
+function importSheet() {
+  sheet(h("h3", { class: "lb-title" }, "Import songs"), (el, close) => {
+    const name = h("input", { class: "lb-input", type: "text", maxlength: "60", placeholder: "Playlist name", autocomplete: "off" });
+    const box = h("textarea", { class: "lb-input lb-area", rows: "7", placeholder: "Kesariya - Arijit Singh\nApna Bana Le\nTum Hi Ho", "aria-label": "Songs, one per line" });
+    const go = h("button", { class: "lb-ok wide", type: "button" }, "Import");
+    go.addEventListener("click", async () => {
+      const lines = box.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      if (!lines.length) { say("Write one song per line."); return; }
+      go.disabled = true; go.textContent = "Searching…";
+      try {
+        const r = await api.lib("POST", "/playlists/import", { name: name.value.trim(), lines });
+        say(`Added ${r.added} songs` + (r.missed ? `, ${r.missed} not found` : "")); close(); await loadLibrary(true); openPlaylist(r.id, r.name);
+      } catch (e) { say(nameOf(e)); go.disabled = false; go.textContent = "Import"; }
+    });
+    el.append(h("p", { class: "lb-note" }, "One song per line, like Title - Artist. Up to 30 songs."), name, box, go);
   });
 }

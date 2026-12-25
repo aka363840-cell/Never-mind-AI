@@ -103,3 +103,6 @@
 .fp-by{display:block;margin-top:3px;color:rgba(255,255,255,.55);font-size:11.5px;font-weight:600}
 .q-grip{touch-action:none;cursor:grab}
 .q-row.drag{position:relative;z-index:4;transform:translateY(var(--dy,0));background:rgba(255,255,255,.14);box-shadow:0 12px 30px -10px rgba(0,0,0,.7);transition:none}
+.lb-area{display:block;width:100%;height:auto;padding:12px 14px;margin:8px 0;resize:none;line-height:1.5}
+.lb-ok.wide{width:100%;height:48px}
+.lb-ok:disabled{opacity:.6}
