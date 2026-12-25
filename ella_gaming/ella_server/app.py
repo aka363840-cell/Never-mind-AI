@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, bedroom, categories, library, music, pandujaat, premium, unified, ytmusic
+from . import auth, bedroom, categories, library, music, premium, unified, ytmusic
 from .catalogue import SLUG_RX, Catalogue
 from .config import Settings, load
 from .db import Database
@@ -299,20 +299,6 @@ async def ytmusic_health(request: Request):
     return JSONResponse(await ytmusic.health(), headers={"Cache-Control": "no-store"})
 
 
-async def pandujaat_audio(request: Request):
-    """Redirect a Pandujaat track to its direct 320 kbps MP3 on the provider CDN."""
-    limit_ip(request, 240, "paudio")
-    try:
-        auth.read_token(request.query_params.get("t", ""), S(request).session_secret)
-    except auth.AuthError:
-        raise ApiError(401, "unauthorized", "Invalid token")
-    try:
-        path = await pandujaat.audio_file(request.query_params.get("p") or request.query_params.get("id", ""))
-    except RuntimeError:
-        raise ApiError(502, "unavailable", "This song is not available right now")
-    return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
-
-
 def _dedupe_songs(rows: list[dict]) -> list[dict]:
     out, seen = [], set()
     for row in rows:
@@ -330,13 +316,13 @@ def _official_rank(row: dict) -> int:
     return 1 if _NON_OFFICIAL.search(str(row.get("title", ""))) else 0
 
 
-def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: list[dict], q: str = "", yt: list[dict] | None = None) -> list[dict]:
+def _quality_order(saavn: list[dict], uni: list[dict], sp: list[dict], q: str = "", yt: list[dict] | None = None) -> list[dict]:
     """Official songs from every source first (then remixes/covers/lo-fi); inside each group the best answer to the search comes first,
-    ties keep the source order JioSaavn, unified, Pandujaat, Songspk."""
+    ties keep the source order JioSaavn, unified, Songspk."""
     yt = yt or []
-    rows = [row for row in saavn + uni + pandu + sp + yt if row]
+    rows = [row for row in saavn + uni + sp + yt if row]
     if q:
-        for part, trust in ((saavn, 5), (uni, 3), (pandu, 2), (yt, 1), (sp, 0)):
+        for part, trust in ((saavn, 5), (uni, 3), (yt, 1), (sp, 0)):
             for row in part:
                 if row:
                     row["rel"] = music.relevance(row, q, trust)
@@ -344,12 +330,11 @@ def _quality_order(saavn: list[dict], uni: list[dict], pandu: list[dict], sp: li
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
-    """JioSaavn, the unified API, Pandujaat and Songspk in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
+    """JioSaavn, the unified API and Songspk in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
     if page != 1:
         return await music.songs_for(q, limit, page)
     saavn_task = asyncio.ensure_future(music.deep_songs(q, limit, page))
     sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
-    pandu_task = asyncio.ensure_future(pandujaat.search_deep(q, limit)) if pandujaat.enabled() else None
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
     yt_task = asyncio.ensure_future(ytmusic.search(q, 10)) if ytmusic.enabled() else None
     err = None
@@ -367,21 +352,15 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
     uni = await unified.mix(q, saavn, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
-    pandu = []
-    if pandu_task:
-        try:
-            pandu = await pandu_task
-        except Exception as e:  # noqa: BLE001
-            log.warning("pandujaat search failed: %s", e)
     yt = []
     if yt_task:
         try:
             yt = await yt_task
         except Exception as e:  # noqa: BLE001
             log.warning("yt music search failed: %s", e)
-    if err and not saavn and not uni and not pandu and not sp and not yt:
+    if err and not saavn and not uni and not sp and not yt:
         raise err
-    return _quality_order(saavn, uni, pandu, sp, q, yt)
+    return _quality_order(saavn, uni, sp, q, yt)
 
 
 SEARCH_PAGE = 5
@@ -406,13 +385,11 @@ def _dedupe_rows(rows: list[dict]) -> list[dict]:
 
 
 async def _various_page(q: str, page: int, limit: int = SEARCH_PAGE) -> tuple[list[dict], bool]:
-    """iTunes + PagalWorld first, then MP3.pm + Apple Music, then the remaining unified providers."""
+    """iTunes + PagalWorld first, then MP3.pm, then the remaining unified providers."""
     tasks = [unified.search_wait(q) if unified.enabled() else asyncio.sleep(0, result=[]),
-             pandujaat.search_deep(q, 15) if pandujaat.enabled() else asyncio.sleep(0, result=[]),
              music.songspk_for(q, 15) if music.songspk_enabled() else asyncio.sleep(0, result=[])]
-    uni, pandu, sp = await asyncio.gather(*tasks, return_exceptions=True)
+    uni, sp = await asyncio.gather(*tasks, return_exceptions=True)
     uni = uni if isinstance(uni, list) else []
-    pandu = pandu if isinstance(pandu, list) else []
     sp = sp if isinstance(sp, list) else []
     itunes, pagal, other = [], [], []
     for row in uni:
@@ -434,7 +411,7 @@ async def _various_page(q: str, page: int, limit: int = SEARCH_PAGE) -> tuple[li
             top.append(itunes[i])
         if i < len(pagal):
             top.append(pagal[i])
-    lower = [x for x in pandu + sp if x]
+    lower = [x for x in sp if x]
     rows = _dedupe_rows(top[:10] + lower + other)
     start = (page - 1) * limit
     end = start + limit
@@ -487,13 +464,11 @@ async def music_search(request: Request):
                 songs, more = await _source_page(q, src, page)
                 return JSONResponse({"songs": songs, "more": more, "albums": []},
                                     headers={"Cache-Control": "private, no-store"})
-            songs, albums = await asyncio.gather(_mixed(q, page), pandujaat.search_albums(q, 20) if pandujaat.enabled() else asyncio.sleep(0, result=[]))
+            songs, albums = await _mixed(q, page), []
             return JSONResponse({"songs": songs, "albums": albums},
                                 headers={"Cache-Control": "private, no-store"})
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)
-            if kind == "album" and pandujaat.enabled():
-                items = items + await pandujaat.search_albums(q, 20)
             return JSONResponse({"items": items})
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
@@ -529,11 +504,9 @@ async def music_collection(request: Request):
     limit_ip(request)
     await authed(request)
     kind, cid = request.path_params["kind"], request.path_params["cid"]
-    if kind not in ("playlist", "album", "palbum") or not cid.replace("_", "").replace("-", "").isalnum() or len(cid) > (140 if kind == "palbum" else 40):
+    if kind not in ("playlist", "album") or not cid.replace("_", "").replace("-", "").isalnum() or len(cid) > 40:
         raise ApiError(400, "bad_param")
     try:
-        if kind == "palbum":
-            return JSONResponse(await pandujaat.album_songs(cid))
         return JSONResponse(await music.collection_songs(kind, cid))
     except RuntimeError as e:
         raise ApiError(503, "music_unavailable", str(e))
@@ -805,7 +778,6 @@ def create_app(st: Settings | None = None) -> Starlette:
         Route("/api/sessions/{sid}/ping", session_touch, methods=["POST"]),
         Route("/api/sessions/{sid}/end", session_touch, methods=["POST"]),
         Route("/api/u/audio", unified_audio, methods=["GET"]),
-        Route("/api/p/audio", pandujaat_audio, methods=["GET"]),
         Route("/api/y/audio", ytmusic_audio, methods=["GET"]),
         Route("/api/ytmusic/health", ytmusic_health, methods=["GET"]),
         Route("/api/unified/health", unified_health, methods=["GET"]),

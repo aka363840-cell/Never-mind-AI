@@ -70,5 +70,6 @@ export const api = {
   startSession: (slug, platform) => call("POST", "/api/sessions", { slug, platform: (platform || "").toLowerCase() }),
   ping: (id) => call("POST", `/api/sessions/${id}/ping`, {}, { keepalive: true }),
   music: (path) => call("GET", "/api/music/" + path),
+  lib: (method, path, body) => call(method, "/api/music/library" + path, body),
   end: (id) => call("POST", `/api/sessions/${id}/end`, {}, { keepalive: true }),
 };

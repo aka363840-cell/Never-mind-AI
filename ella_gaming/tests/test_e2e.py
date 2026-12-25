@@ -515,11 +515,12 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".fp .fp-btn.big svg")).to_be_visible()
     page.locator(".fp .fp-btn[aria-label=Next]").click()
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 2")
-    page.locator(".fp .p-bar .ib").click()                              # queue
+    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()                              # queue
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)   # only 1 song was left, so similar songs were added and are shown
     assert page.locator(".q-row").count() > 3
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
+    page.locator(".ln-b", has_text="Search").click()
     page.locator(".m-search input").fill("kes")                         # search -> three source tabs
     expect(page.locator(".m-list .m-row").first).to_be_visible(timeout=5000)
     expect(page.locator(".m-src-tabs .m-chip")).to_have_count(3)
@@ -529,12 +530,30 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
-    page.locator(".fp .p-bar .ib").click()
+    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
     expect(page.locator(".q-row").first).to_be_visible()
     expect(page.locator(".q-row.on")).to_have_count(1)
     expect(page.locator(".q-row", has_text="Unified Song")).to_have_count(1)
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)
     page.locator(".fp .p-bar .back").click()
+    # library: like the playing song from the full player, make a playlist from the row menu, see both in Library
+    page.locator(".mini-main").click()
+    page.locator(".fp .fp-heart").click()
+    expect(page.locator(".fp .fp-heart.on")).to_have_count(1)
+    page.locator(".fp .p-bar .back").click()
+    page.locator(".ln-b", has_text="Library").click()
+    expect(page.locator(".lb-row", has_text="Liked Songs").locator("small")).to_have_text("1 song", timeout=5000)
+    _shot(page, "listen_library")
+    page.locator(".lb-new", has_text="New playlist").click()
+    page.locator(".lb-input").fill("Road trip")
+    page.locator(".lb-ok").click()
+    expect(page.locator(".m-ov .p-title")).to_have_text("Road trip", timeout=5000)
+    page.locator(".m-ov .back").click()
+    page.locator(".ln-b", has_text="Search").click()
+    page.locator(".m-search input").fill("")                            # empty search -> the colourful categories
+    expect(page.locator(".m-cats .m-cat").first).to_be_visible()
+    page.locator(".ln-b", has_text="Library").click()
+    expect(page.locator(".lb-pcard", has_text="Road trip")).to_have_count(1, timeout=5000)
     tab(page, "games")
     expect(page.locator(".mini")).to_be_visible()                       # music keeps playing while browsing
     assert page.ella_errors == [], page.ella_errors

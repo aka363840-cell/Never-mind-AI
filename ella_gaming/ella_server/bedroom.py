@@ -245,14 +245,8 @@ def clean_song(s, by: str, auto: bool = False) -> dict | None:
         if not ytmusic.valid(y):
             return None
         s = {**s, "url": "y:" + y, "hq": "y:" + y, "id": "y:" + y}
-    p = str(s.get("p") or "")
-    if p and not u and not y:                                 # Pandujaat song: resolve its 320 link on our server
-        from . import pandujaat
-        if not pandujaat.valid_slug(p):
-            return None
-        s = {**s, "url": "p:" + p, "hq": "p:" + p, "id": "p:" + p}
     url = str(s.get("url") or "")
-    if not (url.startswith("https://") or u or p or y) or len(url) > 600:
+    if not (url.startswith("https://") or u or y) or len(url) > 600:
         return None
     img, hq = str(s.get("image") or ""), str(s.get("hq") or url)
     try:
@@ -263,8 +257,8 @@ def clean_song(s, by: str, auto: bool = False) -> dict | None:
             "album": str(s.get("album") or "")[:80], "duration": dur,
             "image": img if img.startswith("https://") and len(img) <= 400 else "",
             "imageFallback": str(s.get("imageFallback") or "") if str(s.get("imageFallback") or "").startswith("https://") else "",
-            "url": url, "hq": hq if (hq.startswith("https://") or u or p or y) and len(hq) <= 600 else url, "by": by[:24],
-            **({"u": u} if u else {}), **({"y": y} if y and not u else {}), **({"p": p} if p and not u and not y else {}),
+            "url": url, "hq": hq if (hq.startswith("https://") or u or y) and len(hq) <= 600 else url, "by": by[:24],
+            **({"u": u} if u else {}), **({"y": y} if y and not u else {}),
             "via": str(s.get("via") or "")[:20], "src": str(s.get("src") or "")[:20], **({"auto": True} if auto else {})}
 
 

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from ella_server import music, pandujaat  # noqa: E402
+from ella_server import music  # noqa: E402
 
 OLD = {"id": "a1", "name": "Kesariya (From &quot;Brahmastra&quot;)", "primaryArtists": "Arijit Singh", "duration": "268",
        "album": {"name": "Brahmastra"}, "image": [{"quality": "50x50", "link": "http://c/50.jpg"}, {"quality": "500x500", "link": "http://c/500.jpg"}],
@@ -31,7 +31,6 @@ def test_collection_and_results():
 def test_home_with_stub(monkeypatch):
     from ella_server import unified, ytmusic
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
-    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     monkeypatch.setattr(unified, "enabled", lambda: False)
     monkeypatch.setattr(ytmusic, "enabled", lambda: False)
 
@@ -46,7 +45,6 @@ def test_home_with_stub(monkeypatch):
 def test_home_dead_upstream(monkeypatch):
     from ella_server import unified, ytmusic
     monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
-    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     monkeypatch.setattr(unified, "enabled", lambda: False)
     monkeypatch.setattr(ytmusic, "enabled", lambda: False)
 
@@ -104,26 +102,6 @@ def test_songspk_parser_uses_direct_audio_and_clean_names():
     assert "via" not in music.song(OLD)
 
 
-def test_pandujaat_track_is_normalised_and_tagged_apple_music():
-    block = ('<img class="pj-chart-thumb" src="/uploads/a.webp" alt="x">'
-             '<span class="pj-chart-info"><span class="pj-chart-t">Kesariya (From Brahmastra)</span>'
-             '<span class="pj-chart-a">Pritam</span></span>')
-    row = pandujaat.track("https://pendujatt.com.se/song/kesariya-mp3-song", block)
-    assert row and row["p"] == "kesariya-mp3-song" and row["title"] == "Kesariya (From Brahmastra)"
-    assert row["artist"] == "Pritam" and row["src"] == "pandujaat" and row["via"] == "Apple Music"
-    assert row["image"] == "https://pendujatt.com.se/uploads/a.webp"
-
-
-def test_pandujaat_picks_320_and_never_returns_a_foreign_host(monkeypatch):
-    page = (b'<a href="https://bajaao.pendujatt.com.se/load/128/1/2/a.mp3">128</a>'
-            b'<a href="https://bajaao.pendujatt.com.se/load/320/1/2/a.mp3">320</a>'
-            b'<a href="https://evil.example/load/320/1/2/a.mp3">bad</a>')
-    monkeypatch.setattr(pandujaat, "http_get", lambda *a, **k: (200, {}, page))
-    pandujaat._links.clear()
-    link = asyncio.run(pandujaat.audio_link("kesariya-mp3-song"))
-    assert link == "https://bajaao.pendujatt.com.se/load/320/1/2/a.mp3"
-
-
 def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
     from ella_server import app, unified
 
@@ -141,15 +119,10 @@ def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch)
     monkeypatch.setattr(music, "deep_songs", fake_songs)
     monkeypatch.setattr(music, "songspk_for", fake_sp)
     monkeypatch.setattr(music, "songspk_enabled", lambda: True)
-    async def fake_pandu(q, n):
-        return [{"id": "p:1", "p": "1", "title": "Only Pandujaat", "artist": "D", "url": "", "src": "pandujaat", "via": "Apple Music"}]
-
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(unified, "mix", fake_mix)
-    monkeypatch.setattr(pandujaat, "enabled", lambda: True)
-    monkeypatch.setattr(pandujaat, "search_deep", fake_pandu)
     out = asyncio.run(app._mixed("x", 1))
-    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Only Pandujaat", "Apple Music"), ("Same", "YT"), ("Only YT", "YT")]
+    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Same", "YT"), ("Only YT", "YT")]
 
 
 def test_quality_order_puts_official_songs_before_mixes_and_covers():
@@ -157,35 +130,9 @@ def test_quality_order_puts_official_songs_before_mixes_and_covers():
     out = app._quality_order(
         [{"title": "Song (Remix)", "artist": "A"}],
         [{"title": "Song", "artist": "B"}],
-        [],
         [{"title": "Song Cover", "artist": "C"}],
     )
     assert [x["title"] for x in out] == ["Song", "Song (Remix)", "Song Cover"]
-
-
-def test_pandujaat_deep_search_pulls_album_only_song(monkeypatch):
-    async def no_direct(q, limit=20):
-        return []
-    async def albums(q, limit=20):
-        return [{"id": "a1", "title": "Some Album", "track": "Jadugar Tere Naina", "tracks": 10}]
-    async def tracks(slug):
-        return {"title": "Some Album", "songs": [{"p": "song-1", "title": "Jadugar Tere Naina", "artist": "Kishore Kumar"}]}
-    monkeypatch.setattr(pandujaat, "search", no_direct)
-    monkeypatch.setattr(pandujaat, "search_albums", albums)
-    monkeypatch.setattr(pandujaat, "album_songs", tracks)
-    out = asyncio.run(pandujaat.search_deep("jadugar tere naina", 10))
-    assert [x["p"] for x in out] == ["song-1"] and out[0]["album"] == "Some Album"
-
-
-def test_pandujaat_album_and_track_parsing():
-    row = pandujaat.album("https://pendujatt.com.se/album/raazi-shankar-ehsaan-loy",
-                          '<img src="/uploads/album/raazi.webp"><span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Asees Kaur</span>')
-    assert row["id"] == "raazi-shankar-ehsaan-loy" and row["kind"] == "palbum" and row["title"] == "Dilbaro"
-    assert row["subtitle"] == "Asees Kaur" and row["image"] == "https://pendujatt.com.se/uploads/album/raazi.webp"
-    song = pandujaat.track("https://pendujatt.com.se/song/dilbaro-vibha-saraf-mp3-song",
-                           '<span class="pj-chart-t">Dilbaro</span><span class="pj-chart-a">Vibha Saraf</span>')
-    assert song["p"] == "dilbaro-vibha-saraf-mp3-song" and song["via"] == "Apple Music"
-    assert pandujaat.album("https://pendujatt.com.se/song/x", "") is None
 
 
 def test_home_curation_and_sharp_covers():
@@ -207,7 +154,7 @@ def test_search_relevance_puts_the_right_official_song_first():
     rows = [{"title": "Dilbaro Shehnai mix", "artist": "Asees Kaur", "pc": 50},
             {"title": "Dilbaro", "artist": "Harshdeep Kaur", "pc": 900000},
             {"title": "Haa Dilbaroo Asi Doun", "artist": "Shiraza Begum"},
-            {"title": "Random", "artist": "Dilbar Singh", "p": "x"}]
+            {"title": "Random", "artist": "Dilbar Singh"}]
     sc = [music.relevance(r, "dilbaro") for r in rows]
     assert sc[1] > sc[0] and sc[1] > sc[2] and sc[1] > sc[3]
     assert music.relevance({"title": "Kesariya (Remix)", "artist": "X"}, "kesariya remix") > music.relevance({"title": "Kesariya (Remix)", "artist": "X"}, "kesariya")

@@ -162,7 +162,7 @@ def test_own_room_limit(ella):
 
 
 def test_first_list_has_both_apis(ella, monkeypatch):
-    from ella_server import music, pandujaat, unified
+    from ella_server import music, unified
     calls = {"u": 0}
 
     async def fake_u(q, limit=12):
@@ -173,7 +173,6 @@ def test_first_list_has_both_apis(ella, monkeypatch):
     async def fake_jio(q, n, page):
         return [{"id": "j1", "title": "J", "artist": "A", "url": "https://x.saavncdn.com/a.mp4", "hq": "https://x.saavncdn.com/a.mp4", "duration": 1, "image": "", "album": ""}]
     unified._cache.clear()
-    monkeypatch.setattr(pandujaat, "enabled", lambda: False)
     monkeypatch.setattr(unified, "search", fake_u)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(music, "songs_for", fake_jio)

@@ -262,33 +262,3 @@ def test_premium_results_score(ella):
         asyncio.run(db.record_result(1001, "uno", False))
     assert asyncio.run(db.record_result(1001, "uno", True)) is False         # daily cap
 
-
-def test_pandujaat_audio_route_uses_p(ella, monkeypatch, tmp_path):
-    from ella_server import pandujaat
-    f = tmp_path / "song.mp3"
-    f.write_bytes(b"ID3" + b"0" * 30000)
-    seen = []
-
-    async def fake(slug):
-        seen.append(slug)
-        return f
-
-    monkeypatch.setattr(pandujaat, "audio_file", fake)
-    ta = login(ella, ADA)
-    with urllib.request.urlopen(f"{ella.url}/api/p/audio?p=dilbaro-hindi-kk-mp3-song&t={ta}", timeout=10) as r:
-        body = r.read()
-        assert r.status == 200 and r.headers["content-type"] == "audio/mpeg" and body.startswith(b"ID3")
-    assert seen == ["dilbaro-hindi-kk-mp3-song"]
-
-
-def test_pandujaat_album_route(ella, monkeypatch):
-    from ella_server import pandujaat
-
-    async def fake(slug):
-        assert slug == "raazi-shankar-ehsaan-loy"
-        return {"title": "Raazi", "subtitle": "Shankar-Ehsaan-Loy", "image": "", "songs": []}
-
-    monkeypatch.setattr(pandujaat, "album_songs", fake)
-    ta = login(ella, ADA)
-    s, b, _ = call(ella, "GET", "/api/music/palbum/raazi-shankar-ehsaan-loy", token=ta)
-    assert s == 200 and b["title"] == "Raazi" and b["songs"] == []

@@ -265,7 +265,7 @@ def relevance(s: dict, query: str, trust: int | None = None) -> int:
     if trust is None:
         url = str(s.get("url") or "")
         jio = str(s.get("src") or "").lower() == "jiosaavn" or "saavncdn" in url or "jiosaavn" in url
-        trust = 5 if jio else 3 if s.get("u") else 2 if s.get("p") else 0
+        trust = 5 if jio else 3 if s.get("u") else 0
     score += trust
     return score
 
@@ -418,11 +418,8 @@ MIXED_RAILS = {"trending", "bollywood", "punjabi"}
 
 
 async def mixed_for(query: str, limit: int = 14) -> list[dict]:
-    """JioSaavn plus Pandujaat and Songspk for a home rail, so the home page is not JioSaavn-only."""
-    from . import pandujaat
+    """JioSaavn plus Songspk for a home rail, so the home page is not JioSaavn-only."""
     tasks = [songs_for(query, limit), songspk_for(query, max(6, limit // 2))]
-    if pandujaat.enabled():
-        tasks.append(pandujaat.search(query, max(4, limit // 2)))
     rows: list[dict] = []
     for part in await asyncio.gather(*tasks, return_exceptions=True):
         if isinstance(part, list):
@@ -431,7 +428,7 @@ async def mixed_for(query: str, limit: int = 14) -> list[dict]:
 
 
 async def _home_mixed(q: str) -> list[dict]:
-    """A small home mix: Saavn + iTunes + PagalWorld only (no MP3/Apple Music/other sources)."""
+    """A small home mix: Saavn + iTunes + PagalWorld only (no other sources)."""
     from . import unified
     saavn_task = asyncio.ensure_future(songs_for(q, 30))
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None

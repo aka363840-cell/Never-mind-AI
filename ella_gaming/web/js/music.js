@@ -4,17 +4,18 @@
 import { h, icon } from "./dom.js?v=3";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
+import { setDeps, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
 
 const audio = new Audio();
 audio.preload = "auto";
 // Bedroom (bedroom.js) borrows this element while a room is open: `room` = true pauses our own queue logic, `section` renders the Bedroom button on the Listen tab.
 export const hooks = { room: false, section: null, together: null };
-// unified songs (s.u) and Pandujaat songs (s.p) are resolved by our server; the rest play from their CDN
+// unified songs (s.u) are resolved by our server; the rest play from their CDN
 export const srcOf = (s) => (s.y ? "/api/y/audio?v=" + encodeURIComponent(s.y) + "&t=" + encodeURIComponent(getToken() || "")
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
-  : s.p ? "/api/p/audio?p=" + encodeURIComponent(s.p) + "&t=" + encodeURIComponent(getToken() || "") : s.url);
+  : s.url);
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.y ? 1 : s && s.p ? 3 : s && s.src === "songspk" ? 4 : s && (s.u || s.via) ? 2 : 0);
+export const qualityRank = (s) => (s && s.y ? 1 : s && s.src === "songspk" ? 4 : s && (s.u || s.via) ? 2 : 0);
 const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
@@ -22,7 +23,6 @@ const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
   if (src === "songspk") return "MP3.pm";
-  if (src === "pandujaat") return "Apple Music";
   if (src === "jiosaavn") return "JioSaavn";
   const via = String((s && s.via) || "").trim();
   if (via) return via;
@@ -32,12 +32,12 @@ export const sourceOf = (s) => {
   if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
-export const sourceKey = (s) => s && s.y ? "yt" : s && (s.p || s.src === "songspk" || s.u || s.via) ? "uni" : "jio";
+export const sourceKey = (s) => s && s.y ? "yt" : s && (s.src === "songspk" || s.u || s.via) ? "uni" : "jio";
 export const SOURCE_LABELS = { jio: "Saavn", yt: "YouTube", uni: "Various Sources" };
 let YT = false;                                  // true once the server shows a YT Music rail (= cookies are set): the YT Music button is shown
 export const ytOn = () => YT;
 export function sortByQuality(rows) {
-  // official first, then source order JioSaavn, YT Music, unified, Pandujaat, MP3.pm; relevance only breaks ties inside a source
+  // official first, then source order JioSaavn, YT Music, unified, MP3.pm; relevance only breaks ties inside a source
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || qualityRank(a[0]) - qualityRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || a[1] - b[1]).map((x) => x[0]);
 }
 export function addByQuality(rows, song) {
@@ -77,7 +77,7 @@ function load(autoplay) {
   if (!s) return;
   audio.src = srcOf(s);
   if (autoplay) audio.play().catch(() => { Q.playing = false; emit(); });
-  remember(s);
+  remember(s); recordPlay(s);
   setSession(s); showMini(); emit(); fillAuto();
 }
 // Autoplay: when fewer than 2 songs are left, songs like the current one (same artist, JioSaavn + unified API) are added to the queue and shown there.
@@ -100,6 +100,10 @@ function setAuto() {
   Q.auto = !Q.auto; try { localStorage.setItem("ella.autoplay", Q.auto ? "1" : "0"); } catch {}
   if (Q.auto) { Q.seed = ""; fillAuto(); }
   CTX && CTX.toast(Q.auto ? "Autoplay on" : "Autoplay off"); emit();
+}
+export function playNext(s) {
+  if (!Q.songs.length) { playList([s], 0); return; }
+  Q.songs.push(s); Q.order.splice(Q.pos + 1, 0, Q.songs.length - 1); emit(); CTX && CTX.toast("Plays next");
 }
 export function addToQueue(s) {
   if (!Q.songs.length) { playList([s], 0); return; }
@@ -197,7 +201,7 @@ function songRow(s, list, i, single = false) {
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
       art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
-    h("button", { class: "m-plus", "aria-label": "Add to queue", onclick: () => { tg.haptic("light"); addToQueue(s); } }, "+"));
+    h("button", { class: "m-plus", "aria-label": "More options", onclick: () => { tg.haptic("light"); songMenu(s); } }, "⋯"));
   markRow(row);
   return row;
 }
@@ -226,7 +230,7 @@ function songCard(s, list, i) {
     sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
 }
 function collCard(c, ctx) {
-  const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" || c.kind === "palbum" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
+  const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
   return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
     h("small", {}, sub), c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
 }
@@ -271,12 +275,17 @@ async function openSongs(ctx, title, sub, image, loader) {
 const openCollection = (ctx, c) => openSongs(ctx, c.title, c.subtitle, c.image, () => api.music(`${c.kind}/${encodeURIComponent(c.id)}`));
 const openCategory = (ctx, c) => openSongs(ctx, `${c.emoji} ${c.title}`, "", "", () => api.music(`category/${encodeURIComponent(c.id)}`));
 
+setDeps({ art, songRow, songCard, overlay: (t, b) => overlay(CTX, t, b), playBar, addToQueue, playNext,
+  toast: (m) => CTX && CTX.toast(m), pushLayer: (f) => CTX.pushLayer(f), popLayer: (f) => CTX.popLayer(f) });
+
 // ------------------------------------------------------------------ the tab
 export function renderListen(ctx) {
   CTX = ctx;
   const view = ctx.view, alive = ctx.alive;
   const results = h("div", {});
   const home = h("div", { class: "mu-home" }, homeSkeleton());
+  const cats = h("section", { class: "section m-cats-sec" }, h("div", { class: "sec-head" }, h("h2", {}, "Browse categories")), h("div", { class: "m-cats" }, MOODS.map((m) => moodTile(ctx, m))));
+  const libPane = h("div", {});
   let timer = null, seq = 0;
   const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   const search = h("label", { class: "m-search" }, icon("search"), input);
@@ -289,8 +298,8 @@ export function renderListen(ctx) {
   let state = null;
   async function doSearch(q, first = "jio") {
     const my = ++seq;
-    if (q.length < 2) { state = null; results.replaceChildren(); home.hidden = false; return; }
-    home.hidden = true;
+    if (q.length < 2) { state = null; results.replaceChildren(); cats.hidden = false; return; }
+    cats.hidden = true;
     const local = { q, active: TABS.some((t) => t.key === first) ? first : "jio", data: {} };
     for (const t of TABS) local.data[t.key] = { songs: [], page: 0, more: true, loading: false };
     state = local;
@@ -347,7 +356,20 @@ export function renderListen(ctx) {
   // Solo = search + browse, Together = rooms (create / join / live). The last choice is remembered.
   const lsGet = () => { try { return localStorage.getItem("ella.lmode"); } catch { return null; } };
   let mode = hooks.together && lsGet() === "together" ? "together" : "solo";
-  const solo = h("div", { class: "listen-solo" }, search, results, home), tog = h("div", {});
+  const searchPane = h("div", {}, search, cats, results);
+  const SECS = [["home", "Home", "home"], ["search", "Search", "search"], ["library", "Library", "queue"]];
+  const subBtns = SECS.map(([k, label, ic]) => h("button", { class: "ln-b", type: "button", role: "tab", onclick: () => setSec(k) }, icon(ic), h("span", {}, label)));
+  const subNav = h("nav", { class: "ln", role: "tablist", "aria-label": "Listen sections" }, h("i", { class: "ln-pill" }), ...subBtns);
+  const panes = { home, search: searchPane, library: libPane };
+  let sec = "home";
+  function setSec(k) {
+    sec = k; tg.haptic("light");
+    SECS.forEach(([key], i) => { subBtns[i].classList.toggle("on", key === k); subBtns[i].setAttribute("aria-selected", String(key === k)); });
+    subNav.style.setProperty("--i", String(SECS.findIndex(([key]) => key === k)));
+    for (const [key, el] of Object.entries(panes)) { el.hidden = key !== k; if (key === k) { el.classList.remove("pane-in"); void el.offsetWidth; el.classList.add("pane-in"); } }
+    if (k === "library") libPane.replaceChildren(renderLibrary(ctx)); else libPane.replaceChildren();
+  }
+  const solo = h("div", { class: "listen-solo" }, subNav, home, searchPane, libPane), tog = h("div", {});
   const segBtn = (k, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, label);
   const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🎶 Music room");
   function setMode(k) {
@@ -362,9 +384,9 @@ export function renderListen(ctx) {
   const seg = hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null;
   view.replaceChildren(h("div", { class: "mu-page" },
     h("header", { class: "mu-head" }, h("small", {}, hello), h("h1", {}, "Listen")), seg, solo, tog));
-  setMode(mode);
+  setMode(mode); setSec("home");
 
-  const startSearch = (q, src) => { input.value = q; doSearch(q, src); input.blur(); };
+  const startSearch = (q, src) => { setSec("search"); input.value = q; doSearch(q, src); input.blur(); };
   async function load() {
     home.replaceChildren(homeSkeleton());
     try {
@@ -395,8 +417,6 @@ export function renderListen(ctx) {
       markRow(spot);
       home.replaceChildren(...[spot, quick,
         recent.length ? rail("Recently played", recent, null) : null,
-        h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Pick a mood")),
-          h("div", { class: "mu-moods" }, MOODS.map((m) => moodTile(ctx, m)))),
         ...rails.map((r, ri) => {
           const songs = ri === 0 ? r.songs.slice(7) : r.songs;
           if (!songs.length) return null;
@@ -411,7 +431,7 @@ const MOODS = [["trending", "Trending", "🔥", 14], ["romantic", "Romantic", "�
   ["punjabi", "Punjabi", "🕺", 38], ["party", "Party", "🎉", 305], ["sad", "Sad", "💔", 205], ["workout", "Workout", "💪", 152],
   ["devotional", "Devotional", "🪔", 28], ["retro", "Retro", "📻", 185], ["english", "English", "🎧", 250], ["tamil", "Tamil", "🎶", 120], ["telugu", "Telugu", "🎵", 355]];
 function moodTile(ctx, [id, title, emoji, hue]) {
-  const tile = h("button", { class: "mu-mood", onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
+  const tile = h("button", { class: "mu-mood m-cat", onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
   tile.style.setProperty("--hue", hue);                       // the CSP blocks style="" attributes
   return tile;
 }
@@ -483,6 +503,7 @@ function openFull(ctx) {
   bShuf.replaceChildren(icon("shuffle")); bPrev.replaceChildren(icon("previous")); bNext.replaceChildren(icon("next"));
   const toggleQueue = () => { showQueue = !showQueue; paint(); };
   const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: toggleQueue }, icon("queue"));
+  const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => toggleLike(cur()) }, icon("heart"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
   const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
@@ -491,7 +512,7 @@ function openFull(ctx) {
     h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
     h("div", { class: "fp-extra" }, bLyr, bAuto, h("button", { class: "fp-pill", onclick: toggleQueue }, "Up next")));
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), queueBtn), main, queueEl);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl);
   swipe(cover, { left: () => next(false), right: prev, down: close });
   swipe(el.querySelector(".p-bar"), { down: close });
   const progress = () => seek.style.setProperty("--p", (seek.value / 10) + "%");
@@ -504,6 +525,7 @@ function openFull(ctx) {
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
+    const liked = isLiked(s); heartBtn.classList.toggle("on", liked); heartBtn.setAttribute("aria-pressed", String(liked));
     bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto));
     bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));
     bShuf.classList.toggle("on", Q.shuffle);
@@ -561,9 +583,9 @@ function openFull(ctx) {
   seek.addEventListener("input", () => { const d = audio.duration || (cur() && cur().duration) || 0; t0.textContent = fmt((seek.value / 1000) * d); progress(); });
   seek.addEventListener("change", () => { const d = audio.duration || (cur() && cur().duration) || 0; if (d) audio.currentTime = (seek.value / 1000) * d; drag = false; });
   audio.addEventListener("timeupdate", tick); audio.addEventListener("loadedmetadata", tick);
-  subs.add(paint);
+  subs.add(paint); const offLib = onLibrary(paint); loadLibrary().catch(() => {});
   function close() {
-    if (closed) return; closed = true; fullOpen = null; subs.delete(paint);
+    if (closed) return; closed = true; fullOpen = null; subs.delete(paint); offLib();
     audio.removeEventListener("timeupdate", tick); audio.removeEventListener("loadedmetadata", tick);
     el.remove(); ctx.popLayer(close); showMini();
   }
