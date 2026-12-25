@@ -94,3 +94,12 @@
 .cat-feat-copy small{font-size:11px;font-weight:700;opacity:.8}
 .cat-feat-copy b{font-size:21px;letter-spacing:-.02em}
 .cat-feat-copy em{font-style:normal;font-size:12.5px;opacity:.8}
+
+/* player: room bar, drag handle, "added by" */
+.fp-roombar{display:flex;align-items:center;gap:12px;width:calc(100% - 36px);max-width:484px;margin:0 auto 4px;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.1);text-align:left;position:relative;z-index:2;transition:transform .15s}
+.fp-roombar:active{transform:scale(.98)}
+.fp-rb-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#ff6f9a,#a23b72);flex:none}
+.fp-rb-ic svg{width:19px;height:19px}
+.fp-by{display:block;margin-top:3px;color:rgba(255,255,255,.55);font-size:11.5px;font-weight:600}
+.q-grip{touch-action:none;cursor:grab}
+.q-row.drag{position:relative;z-index:4;transform:translateY(var(--dy,0));background:rgba(255,255,255,.14);box-shadow:0 12px 30px -10px rgba(0,0,0,.7);transition:none}

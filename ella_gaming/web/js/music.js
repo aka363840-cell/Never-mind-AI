@@ -1,7 +1,7 @@
 // Listen tab: catalogue (categories, rails, playlists, albums, search), one shared audio player, mini player, full player, queue.
 // Songs stream straight from the CDN through ONE <audio> element that lives for the whole session, so music keeps playing while
 // you browse games. Everything is built with text nodes / attributes only (no innerHTML).
-import { h, icon } from "./dom.js?v=4";
+import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
 import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
@@ -126,6 +126,26 @@ function prev() {
   Q.pos--; load(true);
 }
 function toggle() { if (!cur()) return; if (audio.paused) audio.play().catch(() => {}); else audio.pause(); }
+function grip(p) {
+  const g = h("button", { class: "q-act q-grip", type: "button", "aria-label": "Drag to reorder" }, icon("menu"));
+  g.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    const row = g.closest(".q-row"), rows = [...row.parentElement.querySelectorAll(".q-row")].filter((r) => Number(r.dataset.p) > Q.pos);
+    const cs = rows.map((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+    const y0 = e.clientY, mine = cs[rows.indexOf(row)];
+    g.setPointerCapture(e.pointerId); row.classList.add("drag"); tg.haptic("light");
+    const move = (ev) => { row.style.setProperty("--dy", (ev.clientY - y0) + "px"); };
+    const up = (ev) => {
+      g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up);
+      row.classList.remove("drag"); row.style.removeProperty("--dy");
+      const at = mine + (ev.clientY - y0);
+      let best = 0; cs.forEach((c, i) => { if (Math.abs(c - at) < Math.abs(cs[best] - at)) best = i; });
+      moveTo(p, Number(rows[best].dataset.p));
+    };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+  });
+  return g;
+}
 function removeAt(p) {                                   // take a queued song out (never the one that is playing)
   if (p === Q.pos || p < 0 || p >= Q.order.length) return;
   const idx = Q.order[p];
@@ -137,6 +157,10 @@ function removeAt(p) {                                   // take a queued song o
 function moveNext(p) {                                   // play this queued song right after the current one
   if (p <= Q.pos + 1 || p >= Q.order.length) return;
   const [i] = Q.order.splice(p, 1); Q.order.splice(Q.pos + 1, 0, i); emit(); CTX && CTX.toast("Plays next");
+}
+function moveTo(from, to) {                              // drag & drop in the queue: only songs after the current one move
+  if (from <= Q.pos || to <= Q.pos || from === to || from >= Q.order.length || to >= Q.order.length) return;
+  const [i] = Q.order.splice(from, 1); Q.order.splice(to, 0, i); emit();
 }
 function jump(pos) { Q.pos = pos; load(true); }
 function setShuffle() {
@@ -571,7 +595,7 @@ function openFull(ctx) {
   let closed = false, drag = false, showQueue = false, showLyr = false, lyr = null, lyrFor = "", lyrIdx = -2;
   const bg = h("div", { class: "fp-bg" });
   const cover = h("div", { class: "fp-cover" });
-  const title = h("h2", {}), artist = h("p", {}), srcPill = h("small", { class: "fp-src" });
+  const title = h("h2", {}), artist = h("p", {}), srcPill = h("small", { class: "fp-src" }), addedBy = h("small", { class: "fp-by" });
   const seek = h("input", { type: "range", min: "0", max: "1000", value: "0", class: "fp-seek", "aria-label": "Seek" });
   const t0 = h("span", {}, "0:00"), t1 = h("span", {}, "0:00");
   const mk = (label, fn, cls = "") => h("button", { class: "fp-btn " + cls, "aria-label": label, onclick: fn });
@@ -588,18 +612,21 @@ function openFull(ctx) {
   const qBadge = h("i", { class: "fp-badge" });
   const bQ = tab("queue", "Queue", () => { showQueue = !showQueue; if (showQueue) showLyr = false; paint(); });
   bQ.append(qBadge);
+  const roomBar = hooks.startRoom ? h("button", { class: "fp-roombar", type: "button", onclick: () => { const songs = Q.order.map((i) => Q.songs[i]).filter((x) => !x.auto || true).slice(Q.pos); close(); hooks.startRoom(ctx, songs); } },
+    h("span", { class: "fp-rb-ic" }, icon("listen")), h("span", { class: "m-meta" }, h("b", {}, "Listen together"), h("small", {}, "Start a Music room with this queue")), h("span", { class: "lb-go" }, "›")) : null;
   const tabs = h("div", { class: "fp-tabs", role: "toolbar", "aria-label": "Player sections" }, bLyr, bAuto, bQ);
-  const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, srcPill),
+  const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, addedBy, srcPill),
     h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
     null);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl, tabs);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl, roomBar, tabs);
   swipe(cover, { left: () => next(false), right: prev, down: close });
   swipe(el.querySelector(".p-bar"), { down: close });
   const progress = () => seek.style.setProperty("--p", (seek.value / 10) + "%");
   function paint() {
     const s = cur(); if (!s) { close(); return; }
     title.textContent = s.title; artist.textContent = s.artist;
+    addedBy.textContent = s.auto ? "Autoplay · similar to your song" : "Added by you";
     srcPill.textContent = sourceOf(s) || "Ella Music"; srcPill.hidden = !sourceOf(s);
     if (cover.dataset.id !== s.id) {
       cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title, s.imageFallback));
@@ -625,10 +652,12 @@ function openFull(ctx) {
       Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
         if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
-        rows.push(h("div", { class: "q-row" + (p === Q.pos ? " on" : "") },
+        const row = h("div", { class: "q-row" + (p === Q.pos ? " on" : ""), dataset: { p: String(p) } },
           h("button", { class: "q-main", type: "button", onclick: () => jump(p) }, art(q.image, "sm", q.title, q.imageFallback), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : null),
           p > Q.pos + 1 ? h("button", { class: "q-act", type: "button", "aria-label": "Play next", onclick: () => moveNext(p) }, icon("play")) : null,
-          p !== Q.pos ? h("button", { class: "q-act", type: "button", "aria-label": "Remove from queue", onclick: () => removeAt(p) }, icon("close")) : null));
+          p !== Q.pos ? h("button", { class: "q-act", type: "button", "aria-label": "Remove from queue", onclick: () => removeAt(p) }, icon("close")) : null,
+          p > Q.pos ? grip(p) : null);
+        rows.push(row);
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
         Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);

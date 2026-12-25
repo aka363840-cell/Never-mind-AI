@@ -1,10 +1,10 @@
 // Bedroom: listen together. One WebSocket per room; the server owns the queue / play state / position and every phone follows it.
 // Uses the shared <audio> element from music.js (music.js stops its own queue logic while a room is open).
-import { h, icon } from "./dom.js?v=4";
+import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf } from "./music.js?v=47";
+import { audio, hooks, art, fmt, srcOf, sourceOf } from "./music.js?v=48";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -77,6 +77,12 @@ function roomCard(ctx, r, join) {
 
 // ------------------------------------------------------------------ the room
 const EMOJI = ["💎", "👑", "❤️", "🔥", "😂", "😮", "🎶", "😍"];
+// Solo player -> "Listen together": create a room that starts with the songs of the queue
+hooks.startRoom = async (ctx, songs) => {
+  try { const r = await call("POST", "/api/bedroom/rooms", {}); openBedroom(ctx, { code: r.code, link: r.link, fresh: true, seed: songs }); }
+  catch (e) { ctx.toast(errText(e)); }
+};
+
 export async function openBedroom(ctx, opt) {
   let code = opt.code, link = opt.link || "";
   if (!getToken()) { try { await login(); } catch {} }
@@ -410,7 +416,7 @@ export async function openBedroom(ctx, opt) {
       ws.onopen = () => { retry = 0; status.hidden = true; bestRtt = 1e9; ping(); clearInterval(hbt); hbt = setInterval(ping, 5000); };
       ws.onmessage = (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.t === "state") { room = m.room; render(); applyAudio(false); tick(); }
+        if (m.t === "state") { room = m.room; render(); applyAudio(false); tick(); if (opt.seed && opt.seed.length) { const seed = opt.seed; opt.seed = null; seed.slice(0, 20).forEach((song, i) => send({ t: "add", song, ...(i === 0 ? { now: true } : {}) })); } }
         else if (m.t === "pong") { const now = Date.now(), rtt = now - m.c; if (rtt < bestRtt + 40) { bestRtt = Math.min(bestRtt, rtt); off = m.s + rtt / 2 - now; } }
         else if (m.t === "chat_init") { feed = (m.m || []).concat(feed.filter((f) => f.act)); if (tab === "chat") renderChat(); }
         else if (m.t === "chat") { addFeed(m.m); if (m.m.u !== me) tg.haptic("light"); }
