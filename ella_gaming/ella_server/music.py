@@ -1,5 +1,5 @@
-"""Listen tab catalog: JioSaavn (unofficial public API) plus Songspk's direct MP3 list for the Mini App. The browser never
-talks to either provider itself: the server fetches, normalises and caches, so no provider page or ad script reaches Telegram.
+"""Listen tab catalog: JioSaavn (unofficial public API) for the Mini App. The browser never
+talks to the provider itself: the server fetches, normalises and caches, so no provider page or ad script reaches Telegram.
 Songs play straight from the CDN (CSP media-src), nothing is stored here."""
 from __future__ import annotations
 
@@ -18,11 +18,9 @@ log = logging.getLogger("ella.music")
 
 _DEFAULT_APIS = "https://jiosaavn-api.aka363840.workers.dev/api,https://jiosaavn-api-privatecvc2.vercel.app"
 APIS = [a.strip().rstrip("/") for a in (os.getenv("ELLA_SAAVN_APIS") or os.getenv("ELLA_SAAVN_API") or _DEFAULT_APIS).split(",") if a.strip()]
-SONGSPK = os.getenv("ELLA_SONGSPK_URL", "https://s-songspk.mp3.pm/").strip().rstrip("/") + "/"
 _bad: dict[str, float] = {}               # api -> skip it until (a dead / over-quota host, e.g. HTTP 402, is retried every 5 min)
 TTL = 1800
 _cache: dict[str, tuple[float, object]] = {}
-_art: dict[str, tuple[float, str]] = {}
 
 # id -> (title, emoji, search query). The Listen tab shows them as chips and as rails on the home page.
 CATEGORIES = [
@@ -88,120 +86,6 @@ def _artists(r: dict) -> str:
     if isinstance(prim, list):
         return _clean(", ".join(str(x.get("name")) for x in prim if isinstance(x, dict) and x.get("name")))
     return _clean(r.get("subtitle") or r.get("music") or "")
-
-
-def songspk_enabled() -> bool:
-    return os.getenv("ELLA_SONGSPK_ENABLED", "1").strip() != "0"
-
-
-def _sp_title(value: str) -> str:
-    value = re.sub(r"[\[(][^\])]*songs?pk[^\])]*[\])]", "", value, flags=re.I)
-    value = re.sub(r"\s*[-–|]\s*(?:songs?pk\.[a-z.]+|mp3\.pm).*$", "", value, flags=re.I)
-    value = re.sub(r"\s*(?:[-–|]\s*)?\(?(?:128|320)\s*(?:kbps)?\)?\s*$", "", value, flags=re.I)
-    return re.sub(r"\s+", " ", value).strip(" -–|")
-
-
-def parse_songspk(page: str, query: str = "") -> list[dict]:
-    out = []
-    for block in re.findall(r'<li class="cplayer-sound-item"(.*?)</li>', page, re.S):
-        sid = re.search(r'data-sound-id="([^"]+)"', block)
-        stream = re.search(r'data-sound-url="([^"]+)"', block)
-        title = re.search(r'class="cplayer-data-sound-title">(.*?)</b>', block, re.S)
-        if not sid or not stream or not title:
-            continue
-        title = _sp_title(html.unescape(re.sub(r"<[^>]+>", " ", title.group(1))))
-        if not title:
-            continue
-        artist = re.search(r'class="cplayer-data-sound-author">(.*?)</i>', block, re.S)
-        artist = _sp_title(html.unescape(re.sub(r"<[^>]+>", " ", artist.group(1)))) if artist else ""
-        dur = re.search(r'class="cplayer-data-sound-time">(.*?)</em>', block, re.S)
-        try:
-            seconds = sum(int(x) * 60 ** i for i, x in enumerate(reversed((dur.group(1) if dur else "0").strip().split(":"))))
-        except ValueError:
-            seconds = 0
-        url = html.unescape(stream.group(1)).strip()
-        if not url.startswith("https://"):
-            continue
-        out.append({"id": "sp-" + sid.group(1), "title": title[:100], "artist": artist[:100] or "Unknown", "album": "",
-                    "duration": seconds, "image": "", "url": url, "hq": url, "src": "songspk", "via": "YT"})
-    if query:
-        words = [w for w in re.split(r"\W+", query.lower()) if w]
-        out = [x for x in out if all(w in (x["title"] + " " + x["artist"]).lower() for w in words)]
-    return out
-
-
-async def _itunes_art(title: str, artist: str) -> str:
-    """Album art for a title/artist from the free iTunes search (no key). Empty when there is no close match."""
-    key = f"{title}|{artist}".lower()[:180]
-    hit = _art.get(key)
-    if hit and time.time() - hit[0] < 6 * 3600:
-        return hit[1]
-    url = "https://itunes.apple.com/search?" + urlencode({"term": f"{title} {artist}".strip(), "entity": "song", "limit": 1, "country": "IN"})
-    art = ""
-    try:
-        status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "EllaGaming/1.0"}, 5, 512 * 1024)
-        if status == 200:
-            rows = (json.loads(body.decode("utf-8", "replace")).get("results") or [])
-            if rows and isinstance(rows[0], dict):
-                hit = rows[0]
-                def norm(x):
-                    return re.sub(r"[^a-z0-9]+", " ", str(x or "").lower()).strip()
-                want_t, got_t = norm(title), norm(hit.get("trackName"))
-                want_a, got_a = norm(artist).split(" ")[0] if norm(artist) else "", norm(hit.get("artistName"))
-                if got_t and (want_t in got_t or got_t in want_t) and (not want_a or want_a in got_a):
-                    art = str(hit.get("artworkUrl100") or "").replace("100x100bb", "600x600bb")
-                if not art.startswith("https://"):
-                    art = ""
-    except Exception:  # noqa: BLE001
-        art = ""
-    if len(_art) > 500:
-        _art.clear()
-    _art[key] = (time.time(), art)
-    return art
-
-
-async def songspk_for(query: str = "", limit: int = 50) -> list[dict]:
-    """Songspk's search results (or its newest list when no query). Direct MP3 CDN links only; the page itself never reaches the browser."""
-    if not songspk_enabled():
-        return []
-    query = (query or "").strip()
-    key = "sp|" + query.lower()
-    hit = _cache.get(key)
-    if hit and time.time() - hit[0] < 300:
-        return hit[1][:limit]
-    out: list[dict] = []
-
-    async def add(url: str, local_filter: str = "") -> None:
-        try:
-            status, _h, body = await asyncio.to_thread(http_get, url, {"Referer": SONGSPK, "Accept": "text/html"}, 12, 2 * 1024 * 1024)
-            if status == 200:
-                out.extend(parse_songspk(body.decode("utf-8", "replace"), local_filter))
-        except Exception as e:  # noqa: BLE001
-            log.warning("songspk %s failed: %s", url, e)
-
-    if query:
-        await add(SONGSPK + "search?" + urlencode({"q": query}))
-        if not out:                                              # the search page is occasionally empty; fall back to the newest pages
-            for n in range(1, 4):
-                await add(SONGSPK if n == 1 else SONGSPK + f"page/{n}/", query)
-                if len(out) >= limit:
-                    break
-    else:
-        await add(SONGSPK)
-        await add(SONGSPK + "page/2/")
-    seen, clean = set(), []
-    for x in out:
-        if x["id"] not in seen:
-            seen.add(x["id"])
-            clean.append(x)
-    clean = clean[:limit]
-
-    async def cover(x):
-        if not x["image"]:
-            x["image"] = await _itunes_art(x["title"], x["artist"])
-    await asyncio.gather(*(cover(x) for x in clean[:16]))   # keep the public artwork API under its rate limit; the rest gets a generated cover
-    _cache[key] = (time.time(), clean)
-    return clean
 
 
 def _plays(r: dict) -> int:
@@ -412,19 +296,6 @@ async def collection_songs(kind: str, cid: str) -> dict:
     songs = [s for s in (song(x) for x in (d.get("songs") or [])) if s]
     return {"title": _clean(d.get("name") or d.get("title") or ""), "subtitle": _clean(d.get("subtitle") or d.get("description") or ""),
             "image": _img(d.get("image")), "songs": songs}
-
-
-MIXED_RAILS = {"trending", "bollywood", "punjabi"}
-
-
-async def mixed_for(query: str, limit: int = 14) -> list[dict]:
-    """JioSaavn plus Songspk for a home rail, so the home page is not JioSaavn-only."""
-    tasks = [songs_for(query, limit), songspk_for(query, max(6, limit // 2))]
-    rows: list[dict] = []
-    for part in await asyncio.gather(*tasks, return_exceptions=True):
-        if isinstance(part, list):
-            rows.extend(part)
-    return rows
 
 
 async def _home_mixed(q: str) -> list[dict]:

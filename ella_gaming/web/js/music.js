@@ -15,29 +15,27 @@ export const srcOf = (s) => (s.y ? "/api/y/audio?v=" + encodeURIComponent(s.y) +
   : s.u ? "/api/u/audio?k=" + encodeURIComponent(s.u) + "&t=" + encodeURIComponent(getToken() || "")
   : s.url);
 const dupKey = (s) => ((s.title || "") + "|" + (s.artist || "").split(",")[0]).toLowerCase().replace(/[^\p{L}\p{N}|]+/gu, "");
-export const qualityRank = (s) => (s && s.y ? 1 : s && s.src === "songspk" ? 4 : s && (s.u || s.via) ? 2 : 0);
+export const qualityRank = (s) => (s && s.y ? 1 : s && (s.u || s.via) ? 2 : 0);
 const NON_OFFICIAL = /\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b/i;
 export const officialRank = (s) => (NON_OFFICIAL.test(String((s && s.title) || "")) ? 1 : 0);
 const songRank = (s) => officialRank(s) * 10 + qualityRank(s);
 // Every row/queue entry shows where it came from, including sources that do not set `via`.
 export const sourceOf = (s) => {
   const src = String((s && s.src) || "").toLowerCase();
-  if (src === "songspk") return "MP3.pm";
   if (src === "jiosaavn") return "JioSaavn";
   const via = String((s && s.via) || "").trim();
   if (via) return via;
   if (s && s.u) return "Various Sources";
   const url = String((s && s.url) || "");
   if (url.includes("saavncdn") || url.includes("jiosaavn")) return "JioSaavn";
-  if (url.includes("mp3.pm")) return "MP3.pm";
   return "";
 };
-export const sourceKey = (s) => s && s.y ? "yt" : s && (s.src === "songspk" || s.u || s.via) ? "uni" : "jio";
+export const sourceKey = (s) => s && s.y ? "yt" : s && (s.u || s.via) ? "uni" : "jio";
 export const SOURCE_LABELS = { jio: "Saavn", yt: "YouTube", uni: "Various Sources" };
 let YT = false;                                  // true once the server shows a YT Music rail (= cookies are set): the YT Music button is shown
 export const ytOn = () => YT;
 export function sortByQuality(rows) {
-  // official first, then source order JioSaavn, YT Music, unified, MP3.pm; relevance only breaks ties inside a source
+  // official first, then source order JioSaavn, YT Music, unified; relevance only breaks ties inside a source
   return (rows || []).map((s, i) => [s, i]).sort((a, b) => officialRank(a[0]) - officialRank(b[0]) || qualityRank(a[0]) - qualityRank(b[0]) || ((b[0].rel || 0) - (a[0].rel || 0)) || a[1] - b[1]).map((x) => x[0]);
 }
 export function addByQuality(rows, song) {

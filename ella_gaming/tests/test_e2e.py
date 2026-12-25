@@ -43,7 +43,7 @@ def stack(tmp_path_factory):
     os.environ.update({
         "ELLA_ADS_POLICY": "verified_only", "ELLA_DEV": "1", "ELLA_BOT_TOKEN": BOT_TOKEN, "ELLA_SESSION_SECRET": "s" * 48, "ELLA_DATA_DIR": str(tmp_path_factory.mktemp("e2e")),
         "ELLA_CATALOGUE_URL": f"{up.url}/api/games.json", "ELLA_EMBED_HOSTS": f"127.0.0.1:{up.port}", "ELLA_SCAN_ON_START": "1",
-        "ELLA_SCAN_BROWSER": "0", "ELLA_SONGSPK_ENABLED": "0", "ELLA_RATE_IP_PER_MIN": "100000", "ELLA_RATE_AUTH_PER_MIN": "1000", "ELLA_PUBLIC_URL": "http://127.0.0.1"})
+        "ELLA_SCAN_BROWSER": "0", "ELLA_RATE_IP_PER_MIN": "100000", "ELLA_RATE_AUTH_PER_MIN": "1000", "ELLA_PUBLIC_URL": "http://127.0.0.1"})
     app = create_app(config.load())
     ella = Srv(app, free_port()).start()
     for _ in range(300):

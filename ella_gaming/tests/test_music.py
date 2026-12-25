@@ -30,7 +30,6 @@ def test_collection_and_results():
 
 def test_home_with_stub(monkeypatch):
     from ella_server import unified, ytmusic
-    monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
     monkeypatch.setattr(unified, "enabled", lambda: False)
     monkeypatch.setattr(ytmusic, "enabled", lambda: False)
 
@@ -44,7 +43,6 @@ def test_home_with_stub(monkeypatch):
 
 def test_home_dead_upstream(monkeypatch):
     from ella_server import unified, ytmusic
-    monkeypatch.setenv("ELLA_SONGSPK_ENABLED", "0")
     monkeypatch.setattr(unified, "enabled", lambda: False)
     monkeypatch.setattr(ytmusic, "enabled", lambda: False)
 
@@ -90,39 +88,21 @@ def test_lrc_parse_and_lyrics_lookup(monkeypatch):
     assert r == {"synced": False, "lines": []}
 
 
-def test_songspk_parser_uses_direct_audio_and_clean_names():
-    page = """<li class="cplayer-sound-item" data-sound-id="7" data-sound-url="https://cs1.mp3.pm/listen/7/a.mp3">
-      <a><i class="cplayer-data-sound-author">Sonu Nigam</i></a>
-      <a><b class="cplayer-data-sound-title">Marjawa - SongsPK.info</b></a>
-      <em class="cplayer-data-sound-time">02:21</em></li>"""
-    rows = music.parse_songspk(page)
-    assert rows == [{"id": "sp-7", "title": "Marjawa", "artist": "Sonu Nigam", "album": "", "duration": 141,
-                     "image": "", "url": "https://cs1.mp3.pm/listen/7/a.mp3", "hq": "https://cs1.mp3.pm/listen/7/a.mp3",
-                     "src": "songspk", "via": "YT"}]
-    assert "via" not in music.song(OLD)
-
-
 def test_quality_order_keeps_320_copies_and_never_hides_other_songs(monkeypatch):
     from ella_server import app, unified
 
     async def fake_songs(q, n, page):
         return [{"id": "s1", "title": "Same", "artist": "A", "url": "https://saavn/1", "image": ""}]
 
-    async def fake_sp(q, n):
-        return [{"id": "sp1", "title": "Same", "artist": "A", "url": "https://sp/1", "via": "YT"},
-                {"id": "sp2", "title": "Only YT", "artist": "B", "url": "https://sp/2", "via": "YT"}]
-
     async def fake_mix(q, rows, limit=20):
         return [{"id": "u:p1", "u": "pagalworld:p1", "title": "Same", "artist": "A", "url": "u:p1", "via": "PagalWorld"},
                 {"id": "u:p2", "u": "pagalworld:p2", "title": "Only PagalWorld", "artist": "C", "url": "u:p2", "via": "PagalWorld"}]
 
     monkeypatch.setattr(music, "deep_songs", fake_songs)
-    monkeypatch.setattr(music, "songspk_for", fake_sp)
-    monkeypatch.setattr(music, "songspk_enabled", lambda: True)
     monkeypatch.setattr(unified, "enabled", lambda: True)
     monkeypatch.setattr(unified, "mix", fake_mix)
     out = asyncio.run(app._mixed("x", 1))
-    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld"), ("Same", "YT"), ("Only YT", "YT")]
+    assert [(x["title"], x.get("via")) for x in out] == [("Same", None), ("Same", "PagalWorld"), ("Only PagalWorld", "PagalWorld")]
 
 
 def test_quality_order_puts_official_songs_before_mixes_and_covers():
@@ -130,7 +110,7 @@ def test_quality_order_puts_official_songs_before_mixes_and_covers():
     out = app._quality_order(
         [{"title": "Song (Remix)", "artist": "A"}],
         [{"title": "Song", "artist": "B"}],
-        [{"title": "Song Cover", "artist": "C"}],
+        yt=[{"title": "Song Cover", "artist": "C"}],
     )
     assert [x["title"] for x in out] == ["Song", "Song (Remix)", "Song Cover"]
 

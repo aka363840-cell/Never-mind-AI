@@ -299,16 +299,6 @@ async def ytmusic_health(request: Request):
     return JSONResponse(await ytmusic.health(), headers={"Cache-Control": "no-store"})
 
 
-def _dedupe_songs(rows: list[dict]) -> list[dict]:
-    out, seen = [], set()
-    for row in rows:
-        key = unified.dkey(row.get("title", ""), row.get("artist", ""))
-        if key and key not in seen:
-            seen.add(key)
-            out.append(row)
-    return out
-
-
 _NON_OFFICIAL = re.compile(r"\b(remix|re-?mix|mix|cover|lo-?fi|slowed|reverb|mashup|medley|instrumental|karaoke|8d|bass ?boosted|trap|dj|edit|nightcore|sped ?up|jhankar)\b", re.I)
 
 
@@ -316,13 +306,13 @@ def _official_rank(row: dict) -> int:
     return 1 if _NON_OFFICIAL.search(str(row.get("title", ""))) else 0
 
 
-def _quality_order(saavn: list[dict], uni: list[dict], sp: list[dict], q: str = "", yt: list[dict] | None = None) -> list[dict]:
+def _quality_order(saavn: list[dict], uni: list[dict], q: str = "", yt: list[dict] | None = None) -> list[dict]:
     """Official songs from every source first (then remixes/covers/lo-fi); inside each group the best answer to the search comes first,
-    ties keep the source order JioSaavn, unified, Songspk."""
+    ties keep the source order JioSaavn, unified, YT Music."""
     yt = yt or []
-    rows = [row for row in saavn + uni + sp + yt if row]
+    rows = [row for row in saavn + uni + yt if row]
     if q:
-        for part, trust in ((saavn, 5), (uni, 3), (yt, 1), (sp, 0)):
+        for part, trust in ((saavn, 5), (uni, 3), (yt, 1)):
             for row in part:
                 if row:
                     row["rel"] = music.relevance(row, q, trust)
@@ -330,11 +320,10 @@ def _quality_order(saavn: list[dict], uni: list[dict], sp: list[dict], q: str = 
 
 
 async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
-    """JioSaavn, the unified API and Songspk in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
+    """JioSaavn, the unified API and YT Music in one list (page 1 only), ordered by audio quality. Slow providers never hold the list up for long."""
     if page != 1:
         return await music.songs_for(q, limit, page)
     saavn_task = asyncio.ensure_future(music.deep_songs(q, limit, page))
-    sp_task = asyncio.ensure_future(music.songspk_for(q, limit)) if music.songspk_enabled() else None
     uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None   # starts now, overlaps the two catalogs
     yt_task = asyncio.ensure_future(ytmusic.search(q, 10)) if ytmusic.enabled() else None
     err = None
@@ -342,13 +331,6 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
         saavn = await saavn_task
     except RuntimeError as e:
         saavn, err = [], e
-    sp = []
-    if sp_task:
-        try:
-            sp = await sp_task
-        except Exception as e:  # noqa: BLE001
-            log.warning("songspk search failed: %s", e)
-    sp = _dedupe_songs(sp)
     uni = await unified.mix(q, saavn, limit) if unified.enabled() else []
     if uni_task:
         uni_task.cancel()
@@ -358,9 +340,9 @@ async def _mixed(q: str, page: int, limit: int = 50) -> list[dict]:
             yt = await yt_task
         except Exception as e:  # noqa: BLE001
             log.warning("yt music search failed: %s", e)
-    if err and not saavn and not uni and not sp and not yt:
+    if err and not saavn and not uni and not yt:
         raise err
-    return _quality_order(saavn, uni, sp, q, yt)
+    return _quality_order(saavn, uni, q, yt)
 
 
 SEARCH_PAGE = 5
@@ -385,12 +367,11 @@ def _dedupe_rows(rows: list[dict]) -> list[dict]:
 
 
 async def _various_page(q: str, page: int, limit: int = SEARCH_PAGE) -> tuple[list[dict], bool]:
-    """iTunes + PagalWorld first, then MP3.pm, then the remaining unified providers."""
-    tasks = [unified.search_wait(q) if unified.enabled() else asyncio.sleep(0, result=[]),
-             music.songspk_for(q, 15) if music.songspk_enabled() else asyncio.sleep(0, result=[])]
-    uni, sp = await asyncio.gather(*tasks, return_exceptions=True)
-    uni = uni if isinstance(uni, list) else []
-    sp = sp if isinstance(sp, list) else []
+    """iTunes + PagalWorld first, then the remaining unified providers."""
+    try:
+        uni = await unified.search_wait(q) if unified.enabled() else []
+    except Exception:  # noqa: BLE001
+        uni = []
     itunes, pagal, other = [], [], []
     for row in uni:
         via = str(row.get("via") or "")
@@ -411,8 +392,7 @@ async def _various_page(q: str, page: int, limit: int = SEARCH_PAGE) -> tuple[li
             top.append(itunes[i])
         if i < len(pagal):
             top.append(pagal[i])
-    lower = [x for x in sp if x]
-    rows = _dedupe_rows(top[:10] + lower + other)
+    rows = _dedupe_rows(top[:10] + other)
     start = (page - 1) * limit
     end = start + limit
     return rows[start:end], end < len(rows)
@@ -432,7 +412,7 @@ async def _source_page(q: str, src: str, page: int, limit: int = SEARCH_PAGE) ->
 
 
 async def music_related(request: Request):
-    """Autoplay: songs like the playing one (same artist; JioSaavn, Songspk + the unified API, never the credit catalogue)."""
+    """Autoplay: songs like the playing one (same artist; JioSaavn + the unified API, never the credit catalogue)."""
     limit_ip(request)
     await authed(request)
     title = request.query_params.get("title", "").strip()[:100]

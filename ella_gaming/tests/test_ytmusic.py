@@ -74,5 +74,5 @@ def test_room_accepts_only_valid_yt_songs():
 def test_mixed_ordering_keeps_yt_after_trusted_sources():
     saavn = [{"title": "Kesariya", "artist": "A", "url": "https://x.saavncdn.com/a"}]
     yt = [{"title": "Kesariya", "artist": "A", "y": "dQw4w9WgXcQ", "url": "y:dQw4w9WgXcQ"}]
-    out = appmod._quality_order(saavn, [], [], "kesariya", yt)
+    out = appmod._quality_order(saavn, [], "kesariya", yt)
     assert [bool(x.get("y")) for x in out] == [False, True]
