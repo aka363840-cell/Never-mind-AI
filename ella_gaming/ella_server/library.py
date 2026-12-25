@@ -4,6 +4,9 @@ Songs are stored as the sanitised JSON the player already uses (`bedroom.clean_s
 The whole library can be exported / imported as one JSON document (`/api/music/library/backup`, `/restore`)."""
 from __future__ import annotations
 
+import asyncio
+import hashlib
+import hmac
 import json
 import time
 
@@ -212,27 +215,15 @@ def build_routes(m):
         await db(request).run(f)
         return JSONResponse({"ok": True})
 
-    async def backup(request):
-        uid = await uid_of(request)
+    def _backup(c, uid):
+        out = {"app": "ella-music", "version": VERSION, "exported": int(time.time()),
+               "likes": _songs(c.execute("SELECT song FROM music_likes WHERE tg_id=? ORDER BY at", (uid,))), "playlists": []}
+        for r in c.execute("SELECT id, name FROM music_playlists WHERE tg_id=? ORDER BY id", (uid,)).fetchall():
+            out["playlists"].append({"name": r["name"], "songs": _songs(c.execute("SELECT song FROM music_playlist_songs WHERE playlist_id=? ORDER BY pos", (r["id"],)))})
+        return out
 
-        def f(c):
-            out = {"app": "ella-music", "version": VERSION, "exported": int(time.time()),
-                   "likes": _songs(c.execute("SELECT song FROM music_likes WHERE tg_id=? ORDER BY at", (uid,))), "playlists": []}
-            for r in c.execute("SELECT id, name FROM music_playlists WHERE tg_id=? ORDER BY id", (uid,)).fetchall():
-                out["playlists"].append({"name": r["name"], "songs": _songs(c.execute("SELECT song FROM music_playlist_songs WHERE playlist_id=? ORDER BY pos", (r["id"],)))})
-            return out
-
-        return JSONResponse(await db(request).run(f), headers={"Cache-Control": "private, no-store"})
-
-    async def restore(request):
+    def _restore(uid, data):
         """Merge a backup into the library (nothing is deleted)."""
-        uid = await uid_of(request, True)
-        if int(request.headers.get("content-length") or 0) > 3_000_000:
-            raise ApiError(413, "too_large", "That backup is too big.")
-        try:
-            data = await request.json()
-        except Exception:
-            raise ApiError(400, "bad_json", "That is not a backup file.")
         if not isinstance(data, dict) or data.get("app") != "ella-music":
             raise ApiError(400, "bad_backup", "That is not an Ella music backup.")
         likes = [s for s in (_song(x) for x in (data.get("likes") or [])[:MAX_LIKES]) if s]
@@ -258,7 +249,79 @@ def build_routes(m):
                     c.execute("INSERT OR IGNORE INTO music_playlist_songs(playlist_id,sid,song,pos) VALUES(?,?,?,?)", (pid, _sid(s), json.dumps(s, ensure_ascii=False), pos))
             return {"likes": nl, "playlists": npl}
 
-        return JSONResponse(await db(request).run(f))
+        return f
+
+    async def read_json(request):
+        if int(request.headers.get("content-length") or 0) > 3_000_000:
+            raise ApiError(413, "too_large", "That backup is too big.")
+        try:
+            return await request.json()
+        except Exception:
+            raise ApiError(400, "bad_json", "That is not a backup file.")
+
+    async def backup(request):
+        uid = await uid_of(request)
+        return JSONResponse(await db(request).run(lambda c: _backup(c, uid)), headers={"Cache-Control": "private, no-store"})
+
+    async def restore(request):
+        uid = await uid_of(request, True)
+        return JSONResponse(await db(request).run(_restore(uid, await read_json(request))))
+
+    # --- the bot (/musicbackup, /musicrestore): same secret as the group card, signed with the bot token
+    def bot_uid(request):
+        st = m.S(request)
+        key = hmac.new(st.bot_token.encode(), b"bedroom-bot", hashlib.sha256).hexdigest() if st.bot_token else ""
+        if not key or not hmac.compare_digest(key, request.headers.get("x-ella-key", "")):
+            raise ApiError(403, "forbidden")
+        try:
+            return int(request.query_params.get("uid", ""))
+        except ValueError:
+            raise ApiError(400, "bad_param")
+
+    async def bot_backup(request):
+        uid = bot_uid(request)
+        return JSONResponse(await db(request).run(lambda c: _backup(c, uid)), headers={"Cache-Control": "no-store"})
+
+    async def bot_restore(request):
+        uid = bot_uid(request)
+        return JSONResponse(await db(request).run(_restore(uid, await read_json(request))))
+
+    # --- import a list of songs ("Title - Artist" per line): each line is searched, the best match is added
+    async def import_list(request):
+        uid = await uid_of(request, True)
+        data = await m.body(request)
+        name = _name(data.get("name")) or "Imported playlist"
+        lines = [" ".join(str(x).split())[:100] for x in (data.get("lines") or []) if str(x).strip()][:30]
+        if not lines:
+            raise ApiError(400, "no_lines", "Paste at least one song name.")
+        sem = asyncio.Semaphore(4)
+
+        async def find(q):
+            async with sem:
+                try:
+                    rows = m.music.curate(await m._mixed(q, 1, 6), q, 1, allow_edits=True) or (await m._mixed(q, 1, 3))[:1]
+                    return _song(rows[0]) if rows else None
+                except Exception:  # noqa: BLE001
+                    return None
+
+        found = await asyncio.gather(*[find(q) for q in lines])
+        songs = list(dict((_sid(x), x) for x in found if x).values())
+        if not songs:
+            raise ApiError(404, "nothing_found", "None of those songs were found.")
+
+        def f(c):
+            if c.execute("SELECT COUNT(*) FROM music_playlists WHERE tg_id=?", (uid,)).fetchone()[0] >= MAX_PLAYLISTS:
+                return None
+            now = int(time.time() * 1000)
+            pid = c.execute("INSERT INTO music_playlists(tg_id,name,created_at,updated_at) VALUES(?,?,?,?)", (uid, name, now, now)).lastrowid
+            for pos, s in enumerate(songs):
+                c.execute("INSERT OR IGNORE INTO music_playlist_songs(playlist_id,sid,song,pos) VALUES(?,?,?,?)", (pid, _sid(s), json.dumps(s, ensure_ascii=False), pos))
+            return pid
+
+        pid = await db(request).run(f)
+        if pid is None:
+            raise ApiError(409, "playlists_full", "You reached the playlist limit.")
+        return JSONResponse({"id": pid, "name": name, "added": len(songs), "missed": len(lines) - len([x for x in found if x])})
 
     return [
         Route("/api/music/library", overview, methods=["GET"]),
@@ -266,10 +329,13 @@ def build_routes(m):
         Route("/api/music/library/history", history, methods=["POST"]),
         Route("/api/music/library/history", clear_history, methods=["DELETE"]),
         Route("/api/music/library/playlists", create_playlist, methods=["POST"]),
+        Route("/api/music/library/playlists/import", import_list, methods=["POST"]),
         Route("/api/music/library/playlists/{pid}", get_playlist, methods=["GET"]),
         Route("/api/music/library/playlists/{pid}", edit_playlist, methods=["PATCH", "DELETE"]),
         Route("/api/music/library/playlists/{pid}/songs", add_song, methods=["POST"]),
         Route("/api/music/library/playlists/{pid}/songs", remove_song, methods=["DELETE"]),
         Route("/api/music/library/backup", backup, methods=["GET"]),
         Route("/api/music/library/restore", restore, methods=["POST"]),
+        Route("/api/music/library/bot/backup", bot_backup, methods=["GET"]),
+        Route("/api/music/library/bot/restore", bot_restore, methods=["POST"]),
     ]

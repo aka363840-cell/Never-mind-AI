@@ -121,7 +121,7 @@ export function renderLibrary(ctx) {
   const root = h("div", { class: "lb-page" });
   const paint = () => {
     const likes = L.likes.length, recent = L.recent.length;
-    root.replaceChildren(
+    root.replaceChildren(...[
       h("div", { class: "lb-top" },
         h("button", { class: "lb-new", type: "button", onclick: () => newPlaylist() }, icon("close", "plus"), "New playlist"),
         h("button", { class: "lb-new ghost", type: "button", onclick: () => backupSheet() }, icon("refresh"), "Backup")),
@@ -133,7 +133,7 @@ export function renderLibrary(ctx) {
             plCover(p, "lg"), h("b", {}, p.name), h("small", {}, p.count + (p.count === 1 ? " song" : " songs")))))
         : h("div", { class: "lb-empty" }, icon("queue"), h("b", {}, "Make your first playlist"), h("small", {}, "Tap New playlist, or use ⋯ on any song to add it to one.")),
       recent ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Recently played")),
-        h("div", { class: "m-rail" }, L.recent.slice(0, 12).map((s, i) => D.songCard(s, L.recent, i)))) : null);
+        h("div", { class: "m-rail" }, L.recent.slice(0, 12).map((s, i) => D.songCard(s, L.recent, i)))) : null].filter(Boolean));
   };
   const off = onLibrary(() => { if (!root.isConnected) { off(); return; } paint(); });
   paint();

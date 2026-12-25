@@ -578,12 +578,14 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)
     page.locator(".fp .p-bar .back").click()
     # library: like the playing song from the full player, make a playlist from the row menu, see both in Library
+    expect(page.locator(".fp")).to_have_count(0)                         # the closing animation is over
     page.locator(".mini-main").click()
     page.locator(".fp .fp-heart").click()
     expect(page.locator(".fp .fp-heart.on")).to_have_count(1)
     page.locator(".fp .p-bar .back").click()
     page.locator(".ln-b", has_text="Library").click()
     expect(page.locator(".lb-row", has_text="Liked Songs").locator("small")).to_have_text("1 song", timeout=5000)
+    assert "null" not in page.locator(".lb-page").inner_text()          # a missing section must never print "null"
     _shot(page, "listen_library")
     page.locator(".lb-new", has_text="New playlist").click()
     page.locator(".lb-input").fill("Road trip")

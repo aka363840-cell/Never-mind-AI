@@ -37,3 +37,27 @@ def test_likes_history_playlists(ella):
     assert call(ella, "DELETE", f"{L}/playlists/{pid}", token=t)[0] == 200
     assert call(ella, "DELETE", L + "/likes", {"id": "s1"}, token=t)[0] == 200
     assert call(ella, "GET", L, token=t)[1]["likes"] == []
+
+
+def test_bot_backup_restore_and_import(ella, monkeypatch):
+    import hashlib
+    import hmac
+    from conftest import BOT_TOKEN
+    from ella_server import app as server
+    t = login(ella)
+    key = {"X-Ella-Key": hmac.new(BOT_TOKEN.encode(), b"bedroom-bot", hashlib.sha256).hexdigest()}
+    # the bot is signed with the bot token; anything else is refused
+    assert call(ella, "GET", L + "/bot/backup?uid=1001")[0] == 403
+    assert call(ella, "GET", L + "/bot/backup?uid=1001", headers={"X-Ella-Key": "nope"})[0] == 403
+    s, r, _ = call(ella, "POST", L + "/bot/restore?uid=1001", {"app": "ella-music", "likes": [S1], "playlists": [{"name": "Mix", "songs": [S2]}]}, headers=key)
+    assert s == 200 and r == {"likes": 1, "playlists": 1}
+    bk = call(ella, "GET", L + "/bot/backup?uid=1001", headers=key)[1]
+    assert bk["likes"][0]["id"] == "s1" and bk["playlists"][0]["name"] == "Mix"
+    assert call(ella, "GET", L, token=t)[1]["likes"][0]["id"] == "s1"                            # the same library the app shows
+
+    async def fake_mixed(q, page=1, limit=50):                                                   # import: every line is searched
+        return [{"id": "f-" + q[:3], "title": q, "artist": "X", "url": "https://aac.saavncdn.com/" + q[:3] + ".mp3"}] if q != "zzz" else []
+    monkeypatch.setattr(server, "_mixed", fake_mixed)
+    s, d, _ = call(ella, "POST", L + "/playlists/import", {"name": "Imp", "lines": ["abc one", "def two", "zzz", "abc one"]}, token=t)
+    assert s == 200 and d["added"] == 2 and d["missed"] == 1
+    assert call(ella, "POST", L + "/playlists/import", {"lines": ["zzz"]}, token=t)[0] == 404

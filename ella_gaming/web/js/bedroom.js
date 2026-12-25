@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=50";
+import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=51";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -201,9 +201,9 @@ export async function openBedroom(ctx, opt) {
     }
     function renderActions() {
       const ib = (ico, label, fn, cls = "") => h("button", { class: "br-ib " + cls, "aria-label": label, title: label, onclick: fn }, ico);
-      actions.replaceChildren(ib(icon("share"), "Invite friends", invite, "invite"),
+      actions.replaceChildren(...[ib(icon("share"), "Invite friends", invite, "invite"),
         isHost() ? ib(icon("sliders"), "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }, "rules") : null,
-        isHost() ? ib(icon("power"), "Close room", endRoom, "end") : ib(icon("exit"), "Leave room", () => close(), "leave"));
+        isHost() ? ib(icon("power"), "Close room", endRoom, "end") : ib(icon("exit"), "Leave room", () => close(), "leave")].filter(Boolean));
     }
     function renderRules() {
       if (rules.hidden || !room) return;
