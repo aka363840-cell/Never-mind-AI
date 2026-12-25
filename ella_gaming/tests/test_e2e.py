@@ -497,23 +497,23 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.goto(ella.url)
     expect(page.locator(".nav-btn")).to_have_count(4)
     tab(page, "listen")
-    expect(page.locator(".m-head h1")).to_have_text("Listen")
-    expect(page.locator(".m-rail .m-card").first).to_be_visible(timeout=8000)
+    expect(page.locator(".mu-head h1")).to_have_text("Listen")
+    expect(page.locator(".mu-spot")).to_be_visible(timeout=8000)
     _shot(page, "listen_home")
-    page.locator(".m-rail .m-card").first.click()                       # plays, mini player appears
+    page.locator(".mu-spot").click()                                    # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
     expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
-    expect(page.locator(".mini .pause-ico")).to_be_visible(timeout=5000)      # audio really started
+    expect(page.locator(".mini .ib svg path[d^='M8 5h3']")).to_have_count(1, timeout=5000)      # audio really started
     page.locator(".mini-main").click()                                  # full player
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 1")
     _shot(page, "listen_player")
-    page.locator(".fp .fp-pill").click()                                # lyrics
+    page.locator(".fp .fp-pill", has_text="Lyrics").click()
     expect(page.locator(".fp .fp-line")).to_have_count(2)
     expect(page.locator(".fp .fp-line.now")).to_have_count(1)
-    page.locator(".fp .fp-pill").click()
+    page.locator(".fp .fp-pill", has_text="Lyrics").click()
     page.locator(".fp .fp-btn.big").click()                             # pause
     expect(page.locator(".fp .fp-btn.big svg")).to_be_visible()
-    page.locator(".fp .fp-btn", has_text="⏭").click()
+    page.locator(".fp .fp-btn[aria-label=Next]").click()
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 2")
     page.locator(".fp .p-bar .ib").click()                              # queue
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)   # only 1 song was left, so similar songs were added and are shown
@@ -525,7 +525,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-src-tabs .m-chip")).to_have_count(3)
     expect(page.locator(".m-row", has_text="Song 1")).to_have_count(1)
     page.locator(".m-chip", has_text="Various Sources").click()
-    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("✦ PagalWorld")
+    expect(page.locator(".m-row", has_text="Unified Song").locator(".m-via")).to_have_text("PagalWorld")
     page.locator(".m-row-main", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()

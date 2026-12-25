@@ -1,10 +1,10 @@
 // Bedroom: listen together. One WebSocket per room; the server owns the queue / play state / position and every phone follows it.
 // Uses the shared <audio> element from music.js (music.js stops its own queue logic while a room is open).
-import { h, icon } from "./dom.js";
+import { h, icon } from "./dom.js?v=3";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf } from "./music.js?v=44";
+import { audio, hooks, art, fmt, srcOf, sourceOf } from "./music.js?v=45";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -38,7 +38,7 @@ export function togetherHub(ctx) {
   const join = () => { const c = codeIn.value.trim().toUpperCase(); if (!/^[A-Z2-9]{6}$/.test(c)) { ctx.toast("Room codes have 6 letters or numbers."); return; } openBedroom(ctx, { code: c }); };
   codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
   const el = h("div", { class: "br-hub" },
-    h("div", { class: "m-hero br-hero" }, h("div", { class: "br-ico big" }, "🎶"), h("div", {}, h("h2", {}, "Listen together"), h("p", {}, "Same song, same second, with live chat and reactions. Share the invite link."))),
+    h("div", { class: "m-hero br-hero" }, h("div", { class: "br-ico big" }, icon("listen")), h("div", {}, h("h2", {}, "Listen together"), h("p", {}, "Same song, same second, with live chat and reactions. Share the invite link."))),
     h("div", { class: "m-actions" }, h("button", { class: "m-play", onclick: () => { tg.haptic("light"); create(); } }, "＋ Create room")),
     h("div", { class: "br-joinrow" }, h("label", { class: "m-search" }, codeIn), h("button", { class: "m-shuf", onclick: join }, "Join")),
     h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Live now")), list));
@@ -109,10 +109,10 @@ export async function openBedroom(ctx, opt) {
     const seek = h("input", { type: "range", min: "0", max: "1000", value: "0", class: "fp-seek", "aria-label": "Seek" });
     const t0 = h("span", {}, "0:00"), t1 = h("span", {}, "0:00");
     const bPlay = h("button", { class: "fp-btn big", "aria-label": "Play / pause", onclick: () => ctl({ t: room && room.playing ? "pause" : "play" })() });
-    const bPrev = h("button", { class: "fp-btn", "aria-label": "Previous", onclick: ctl({ t: "prev" }) }, "⏮");
-    const bNext = h("button", { class: "fp-btn", "aria-label": "Next", onclick: ctl({ t: "next" }) }, "⏭");
-    const bShuf = h("button", { class: "fp-btn sm", "aria-label": "Shuffle", onclick: ctl({ t: "shuffle" }) }, "🔀");
-    const bRep = h("button", { class: "fp-btn sm", "aria-label": "Repeat", onclick: () => ctl({ t: "repeat", v: { off: "all", all: "one", one: "off" }[room.repeat] })() }, "🔁");
+    const bPrev = h("button", { class: "fp-btn", "aria-label": "Previous", onclick: ctl({ t: "prev" }) }, icon("previous"));
+    const bNext = h("button", { class: "fp-btn", "aria-label": "Next", onclick: ctl({ t: "next" }) }, icon("next"));
+    const bShuf = h("button", { class: "fp-btn sm", "aria-label": "Shuffle", onclick: ctl({ t: "shuffle" }) }, icon("shuffle"));
+    const bRep = h("button", { class: "fp-btn sm", "aria-label": "Repeat", onclick: () => ctl({ t: "repeat", v: { off: "all", all: "one", one: "off" }[room.repeat] })() }, icon("repeat"));
     const status = h("div", { class: "br-status", hidden: true });
     const tapBtn = h("button", { class: "m-play br-tap", hidden: true, onclick: () => { tapBtn.hidden = true; applyAudio(true); } }, "🔊 Tap to hear the room");
     const lock = h("div", { class: "br-lock", hidden: true }, "🔒 Only the host controls playback");
@@ -123,7 +123,7 @@ export async function openBedroom(ctx, opt) {
     const rules = h("div", { class: "br-rules", hidden: true });
     let drag = false;
     seek.addEventListener("pointerdown", () => { drag = true; });
-    seek.addEventListener("input", () => { const d = (cur() && cur().duration) || audio.duration || 0; t0.textContent = fmt((seek.value / 1000) * d); });
+    seek.addEventListener("input", () => { const d = (cur() && cur().duration) || audio.duration || 0; t0.textContent = fmt((seek.value / 1000) * d); seek.style.setProperty("--p", seek.value / 10 + "%"); });
     seek.addEventListener("change", () => {
       const d = (cur() && cur().duration) || audio.duration || 0; drag = false;
       if (!canCtl()) { ctx.toast("The host locked the controls."); tick(); return; }
@@ -192,9 +192,9 @@ export async function openBedroom(ctx, opt) {
     }
     function renderActions() {
       const ib = (ico, label, fn, cls = "") => h("button", { class: "br-ib " + cls, "aria-label": label, title: label, onclick: fn }, ico);
-      actions.replaceChildren(ib("📨", "Invite friends", invite, "invite"),
-        isHost() ? ib("⚙️", "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }, "rules") : null,
-        isHost() ? ib("⛔", "Close room", endRoom, "end") : ib("🚪", "Leave room", () => close(), "leave"));
+      actions.replaceChildren(ib(icon("share"), "Invite friends", invite, "invite"),
+        isHost() ? ib(icon("sliders"), "Room rules", () => { rules.hidden = !rules.hidden; renderRules(); }, "rules") : null,
+        isHost() ? ib(icon("power"), "Close room", endRoom, "end") : ib(icon("exit"), "Leave room", () => close(), "leave"));
     }
     function renderRules() {
       if (rules.hidden || !room) return;
@@ -359,8 +359,8 @@ export async function openBedroom(ctx, opt) {
       sTitle.textContent = s ? s.title : "Nothing playing yet"; sArtist.textContent = s ? s.artist + (s.auto ? " · autoplay" : s.by ? " · added by " + s.by : "") : "Add a song to start";
       const img = (s && s.image) || "";
       if (img !== lastCover) { lastCover = img; const t = (room && room.queue && room.queue[room.idx] && room.queue[room.idx].title) || ""; cover.replaceChildren(art(img, "lg", t)); bg.style.backgroundImage = img ? `url("${img.replace(/"/g, "%22")}")` : ""; }
-      bPlay.replaceChildren(room.playing ? h("span", { class: "pause-ico" }, "❚❚") : icon("play"));
-      bRep.textContent = room.repeat === "one" ? "🔂" : "🔁"; bRep.classList.toggle("on", room.repeat !== "off"); bRep.setAttribute("aria-pressed", String(room.repeat !== "off"));
+      bPlay.replaceChildren(room.playing ? icon("pause") : icon("play"));
+      bRep.replaceChildren(icon("repeat"), ...(room.repeat === "one" ? [h("sup", {}, "1")] : [])); bRep.classList.toggle("on", room.repeat !== "off"); bRep.setAttribute("aria-pressed", String(room.repeat !== "off"));
       const ok = canCtl();
       for (const b of [bPrev, bNext, bPlay, bShuf, bRep]) b.classList.toggle("locked", !ok);
       seek.disabled = !ok; lock.hidden = ok;
@@ -389,6 +389,7 @@ export async function openBedroom(ctx, opt) {
     function tick() {
       const s = cur(), d = (s && s.duration) || audio.duration || 0, t = room ? Math.min(d || 1e9, Math.max(0, target())) : 0;
       if (!drag) { seek.value = d ? String(Math.round((t / d) * 1000)) : "0"; t0.textContent = fmt(t); }
+      seek.style.setProperty("--p", seek.value / 10 + "%");
       lyrSync(false);
     }
     const onEnded = () => { if (room) send({ t: "ended", i: room.idx }); };
