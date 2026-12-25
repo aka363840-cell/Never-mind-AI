@@ -68,7 +68,7 @@ const action = (ic, label, fn, on) => h("button", { class: "lb-act" + (on ? " on
 export function songMenu(s) {
   const head = h("div", { class: "lb-song" }, D.art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)));
   sheet(head, (el, close) => {
-    const likeBtn = action("heart", "", async () => { await toggleLike(s); paint(); }, false);
+    const likeBtn = action("heart", "", async () => { const willLike = !isLiked(s); if (willLike && D && D.spawnBurst) D.spawnBurst(likeBtn); await toggleLike(s); paint(); }, false);
     const paint = () => { const on = isLiked(s); likeBtn.classList.toggle("on", on); likeBtn.lastChild.textContent = on ? "Remove from Liked Songs" : "Add to Liked Songs"; };
     paint();
     el.append(likeBtn,

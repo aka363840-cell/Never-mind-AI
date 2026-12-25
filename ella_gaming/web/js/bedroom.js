@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf } from "./music.js?v=48";
+import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=49";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -21,7 +21,7 @@ function overlay(ctx, titleText, build) {
   const body = h("div", { class: "m-ov-body" });
   const el = h("div", { class: "player m-ov", role: "dialog", "aria-modal": "true", "aria-label": titleText },
     h("div", { class: "p-bar" }, h("button", { class: "back", onclick: () => close() }, icon("back"), "Back"), h("div", { class: "p-title" }, titleText)), body);
-  function close() { if (closed) return; closed = true; el.remove(); ctx.popLayer(close); if (onClose) onClose(); }
+  function close() { if (closed) return; closed = true; ctx.popLayer(close); el.classList.add("is-closing"); setTimeout(() => { el.remove(); if (onClose) onClose(); }, 210); }
   document.querySelector("#overlay-root").append(el); ctx.pushLayer(close);
   build(body, close, (f) => { onClose = f; });
   return { el, body, close };
@@ -48,7 +48,7 @@ export function togetherHub(ctx) {
     try {
       const d = await call("GET", "/api/bedroom/rooms");
       const rooms = d.rooms || [];
-      list.replaceChildren(...(rooms.length ? rooms.map((r) => roomCard(ctx, r, (c) => openBedroom(ctx, { code: c }))) :
+      list.replaceChildren(...(rooms.length ? rooms.map((r, i) => { const c = roomCard(ctx, r, (code) => openBedroom(ctx, { code })); c.style.setProperty("--st", String(Math.min(i, 8))); return c; }) :
         [h("div", { class: "state" }, h("h3", {}, "No room is live"), h("p", {}, "Create one and share the invite link with your friends."))]));
     } catch (e) { if (!list.children.length) list.replaceChildren(h("div", { class: "state" }, h("p", {}, errText(e)))); }
   }
@@ -122,7 +122,10 @@ export async function openBedroom(ctx, opt) {
     const status = h("div", { class: "br-status", hidden: true });
     const tapBtn = h("button", { class: "m-play br-tap", hidden: true, onclick: () => { tapBtn.hidden = true; applyAudio(true); } }, "🔊 Tap to hear the room");
     const lock = h("div", { class: "br-lock", hidden: true }, "🔒 Only the host controls playback");
-    const reacts = h("div", { class: "br-reacts" }, EMOJI.map((e) => h("button", { "aria-label": "React " + e, onclick: () => { send({ t: "react", e }); float(e, "me"); } }, e)));
+    const reacts = h("div", { class: "br-reacts" }, EMOJI.map((e) => {
+      const btn = h("button", { "aria-label": "React " + e, onclick: () => { tg.haptic("light"); send({ t: "react", e }); float(e, "me"); spawnBurst(btn, [e, "✨", e, "✦", e]); } }, e);
+      return btn;
+    }));
     const members = h("div", { class: "br-members" });
     const panel = h("div", { class: "br-panel" });
     const tabs = h("div", { class: "m-chips br-tabs" });

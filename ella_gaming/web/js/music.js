@@ -4,7 +4,60 @@
 import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
-import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
+import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=2";
+
+// Lightweight 60fps Music motion helpers (CSP-safe: uses CSS custom properties only)
+const RIPPLE_SEL = ".mu-page .m-play, .mu-page .m-shuf, .mu-page .mu-spot, .mu-page .mu-tile, .mu-page .hm-room, .mu-page .m-cat, .mu-page .m-chip, .mu-page .lb-new, .mu-page .lb-row, .mu-page .ln-b, .mu-page .lt-b, .mu-page .m-more, .m-ov .m-play, .m-ov .m-shuf, .m-ov .m-chip, .m-ov .m-more, .fp .fp-btn, .fp .fp-tab, .fp .fp-roombar, .mini .ib, .lb-act, .lb-ok";
+let rippleBound = false;
+function bindRipples() {
+  if (rippleBound) return;
+  rippleBound = true;
+  document.addEventListener("pointerdown", (e) => {
+    const t = e.target && e.target.closest ? e.target.closest(RIPPLE_SEL) : null;
+    if (!t || t.disabled) return;
+    const r = t.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const d = Math.max(r.width, r.height) * 2.1;
+    const rip = document.createElement("span");
+    rip.className = "mu-ripple";
+    rip.style.setProperty("--rx", (e.clientX - r.left) + "px");
+    rip.style.setProperty("--ry", (e.clientY - r.top) + "px");
+    rip.style.setProperty("--rs", d + "px");
+    t.append(rip);
+    rip.addEventListener("animationend", () => rip.remove(), { once: true });
+    setTimeout(() => rip.remove(), 700);
+  }, { passive: true });
+}
+let burstLayer = null;
+export function spawnBurst(anchor, glyphs = ["💗", "✨", "💖", "✦", "♪", "💕"]) {
+  if (!anchor || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!burstLayer || !burstLayer.isConnected) {
+    burstLayer = document.createElement("div");
+    burstLayer.className = "mu-burst-layer";
+    burstLayer.setAttribute("aria-hidden", "true");
+    document.body.append(burstLayer);
+  }
+  const rect = anchor.getBoundingClientRect();
+  const ox = rect.left + rect.width / 2, oy = rect.top + rect.height / 2;
+  glyphs.slice(0, 8).forEach((g, i) => {
+    const p = document.createElement("span");
+    p.className = "mu-burst";
+    p.textContent = g;
+    const ang = (Math.PI * 2 * i) / Math.min(glyphs.length, 8) + (Math.random() - 0.5) * 0.45;
+    const dist = 34 + Math.random() * 26;
+    p.style.setProperty("--ox", ox + "px");
+    p.style.setProperty("--oy", oy + "px");
+    p.style.setProperty("--bx", (Math.cos(ang) * dist).toFixed(1) + "px");
+    p.style.setProperty("--by", (Math.sin(ang) * dist - 14).toFixed(1) + "px");
+    p.style.setProperty("--br", ((Math.random() - 0.5) * 70).toFixed(0) + "deg");
+    p.style.setProperty("--bs", (11 + Math.random() * 6).toFixed(0) + "px");
+    p.style.setProperty("--bd", (0.58 + Math.random() * 0.24).toFixed(2) + "s");
+    burstLayer.append(p);
+    p.addEventListener("animationend", () => p.remove(), { once: true });
+    setTimeout(() => p.remove(), 950);
+  });
+}
+const setStagger = (el, i, max = 12) => { if (el) el.style.setProperty("--st", String(Math.min(i, max))); return el; };
 
 const audio = new Audio();
 audio.preload = "auto";
@@ -171,8 +224,8 @@ function setShuffle() {
 }
 function setRepeat() { Q.repeat = Q.repeat === "off" ? "all" : Q.repeat === "all" ? "one" : "off"; emit(); }
 
-audio.addEventListener("play", () => { Q.playing = true; emit(); });
-audio.addEventListener("pause", () => { Q.playing = false; emit(); });
+audio.addEventListener("play", () => { Q.playing = true; document.body.classList.add("mu-playing"); emit(); });
+audio.addEventListener("pause", () => { Q.playing = false; document.body.classList.remove("mu-playing"); emit(); });
 audio.addEventListener("playing", () => { Q.errors = 0; setBusy(false); warmNext(); });
 for (const ev of ["loadstart", "waiting"]) audio.addEventListener(ev, () => setBusy(!!audio.getAttribute("src")));
 for (const ev of ["canplay", "pause", "error", "emptied"]) audio.addEventListener(ev, () => setBusy(false));
@@ -236,6 +289,7 @@ function songRow(s, list, i, single = false) {
       art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "More options", onclick: () => { tg.haptic("light"); songMenu(s); } }, "⋯"));
+  setStagger(row, i || 0, 10);
   markRow(row);
   return row;
 }
@@ -260,13 +314,13 @@ function albumRow(c, ctx) {
 const fab = () => h("span", { class: "m-fab", "aria-hidden": "true" }, icon("play"));
 function songCard(s, list, i) {
   const cover = art(s.image, "md", s.title, s.imageFallback); cover.append(fab());
-  return h("button", { class: "m-card", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
-    sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null);
+  return setStagger(h("button", { class: "m-card", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
+    sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null), i || 0, 8);
 }
-function collCard(c, ctx) {
+function collCard(c, ctx, i = 0) {
   const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
-  return h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
-    h("small", {}, sub), c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null);
+  return setStagger(h("button", { class: "m-card", onclick: () => openCollection(ctx, c) }, art(c.image, "md"), h("b", {}, c.title),
+    h("small", {}, sub), c.via ? h("i", { class: "m-via", title: "Source" }, "✦ " + c.via) : null), i, 8);
 }
 const skeleton = (n = 6) => h("div", { class: "m-skels" }, [...Array(n)].map(() => h("div", { class: "m-skel" })));
 function errorBox(msg, retry) {
@@ -279,7 +333,12 @@ function overlay(ctx, titleText, build) {
   const body = h("div", { class: "m-ov-body" });
   const el = h("div", { class: "player m-ov", role: "dialog", "aria-modal": "true", "aria-label": titleText },
     h("div", { class: "p-bar" }, h("button", { class: "back", onclick: close }, icon("back"), "Back"), h("div", { class: "p-title" }, titleText)), body);
-  function close() { if (closed) return; closed = true; el.remove(); ctx.popLayer(close); showMini(); }
+  function close() {
+    if (closed) return; closed = true;
+    ctx.popLayer(close);
+    el.classList.add("is-closing");
+    setTimeout(() => { el.remove(); showMini(); }, 210);
+  }
   document.querySelector("#overlay-root").append(el); ctx.pushLayer(close); showMini();
   build(body, close);
   return { el, body, close };
@@ -329,7 +388,7 @@ function openCategory(ctx, c) {
   });
 }
 
-setDeps({ art, songRow, songCard, overlay: (t, b) => overlay(CTX, t, b), playBar, addToQueue, playNext,
+setDeps({ art, songRow, songCard, overlay: (t, b) => overlay(CTX, t, b), playBar, addToQueue, playNext, spawnBurst,
   toast: (m) => CTX && CTX.toast(m), pushLayer: (f) => CTX.pushLayer(f), popLayer: (f) => CTX.popLayer(f) });
 
 // ------------------------------------------------------------------ the tab
@@ -338,7 +397,7 @@ export function renderListen(ctx) {
   const view = ctx.view, alive = ctx.alive;
   const results = h("div", {});
   const home = h("div", { class: "mu-home" }, homeSkeleton());
-  const cats = h("section", { class: "section m-cats-sec" }, h("div", { class: "sec-head" }, h("h2", {}, "Browse categories")), h("div", { class: "m-cats" }, MOODS.map((m) => moodTile(ctx, m))));
+  const cats = h("section", { class: "section m-cats-sec" }, h("div", { class: "sec-head" }, h("h2", {}, "Browse categories")), h("div", { class: "m-cats" }, MOODS.map((m, i) => moodTile(ctx, m, i))));
   const libPane = h("div", {});
   let timer = null, seq = 0;
   const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
@@ -424,20 +483,27 @@ export function renderListen(ctx) {
     if (k === "library") libPane.replaceChildren(renderLibrary(ctx)); else libPane.replaceChildren();
   }
   const solo = h("div", { class: "listen-solo" }, subNav, home, searchPane, libPane), tog = h("div", {});
-  const segBtn = (k, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, label);
-  const bSolo = segBtn("solo", "🎧 Solo"), bTog = segBtn("together", "🎶 Music room");
+  const segBtn = (k, emo, label) => h("button", { class: "lt-b", role: "tab", onclick: () => setMode(k) }, h("span", { class: "lt-emo", "aria-hidden": "true" }, emo), h("span", {}, label));
+  const bSolo = segBtn("solo", "🎧", "Solo"), bTog = segBtn("together", "🎶", "Music room");
+  let seg = null;
   function setMode(k) {
     mode = k; try { localStorage.setItem("ella.lmode", k); } catch {}
+    if (seg) seg.style.setProperty("--mi", mode === "together" ? "1" : "0");
     for (const [b, m] of [[bSolo, "solo"], [bTog, "together"]]) { b.classList.toggle("on", mode === m); b.setAttribute("aria-selected", String(mode === m)); }
     solo.hidden = mode !== "solo"; tog.hidden = mode !== "together";
     if (mode === "together") tog.replaceChildren(hooks.together(ctx));
     else tog.replaceChildren();
   }
   const hr = new Date().getHours();
-  const hello = hr < 5 ? "Late night vibes" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 22 ? "Good evening" : "Late night vibes";
-  const seg = hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, bSolo, bTog) : null;
+  const [hello, helloEmo] = hr < 5 ? ["Late night vibes", "🌙"] : hr < 12 ? ["Good morning", "☀️"] : hr < 17 ? ["Good afternoon", "🌤️"] : hr < 22 ? ["Good evening", "✨"] : ["Late night vibes", "🌙"];
+  seg = hooks.together ? h("div", { class: "lt-seg", role: "tablist" }, h("i", { class: "lt-pill", "aria-hidden": "true" }), bSolo, bTog) : null;
+  const livePill = h("span", { class: "mu-live-pill", "aria-hidden": "true" },
+    h("span", { class: "mu-live-eq" }, h("i", {}), h("i", {}), h("i", {})), "Studio");
+  bindRipples();
   view.replaceChildren(h("div", { class: "mu-page" },
-    h("header", { class: "mu-head" }, h("small", {}, hello), h("h1", {}, "Listen")), seg, solo, tog));
+    h("header", { class: "mu-head" },
+      h("div", { class: "mu-head-copy" }, h("small", {}, h("span", { class: "mu-greet-ico", "aria-hidden": "true" }, helloEmo), hello), h("h1", {}, "Listen")),
+      livePill), seg, solo, tog));
   setMode(mode); setSec("home");
 
   const startSearch = (q, src) => { setSec("search"); input.value = q; doSearch(q, src); input.blur(); };
@@ -454,14 +520,14 @@ export function renderListen(ctx) {
       const spot = h("button", { class: "mu-spot", dataset: { song: String(top.id) }, onclick: () => { tg.haptic("light"); playList(lead, 0); } },
         art(top.image, "xl", top.title, top.imageFallback),
         h("span", { class: "mu-spot-shade" }),
-        h("span", { class: "mu-spot-copy" }, h("small", {}, "Today's pick"), h("b", {}, top.title), h("em", {}, top.artist)),
+        h("span", { class: "mu-spot-copy" }, h("small", {}, "✦ Today's pick"), h("b", {}, top.title), h("em", {}, top.artist)),
         h("span", { class: "mu-spot-play", "aria-hidden": "true" }, icon("play")));
       const picks = lead.slice(1, 7);
       const quick = picks.length ? h("section", { class: "section" },
         h("div", { class: "sec-head" }, h("h2", {}, "Quick picks"), h("button", { class: "more", onclick: () => playList(lead, 0, true) }, "Shuffle all")),
         h("div", { class: "mu-quick" }, picks.map((s, i) => {
-          const tile = h("button", { class: "mu-tile", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(lead, i + 1); } },
-            art(s.image, "xs", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)));
+          const tile = setStagger(h("button", { class: "mu-tile", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(lead, i + 1); } },
+            art(s.image, "xs", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist))), i, 6);
           markRow(tile); return tile;
         }))) : null;
       const rail = (title, songs, more) => h("section", { class: "section" },
@@ -486,9 +552,10 @@ export function renderListen(ctx) {
 const MOODS = [["trending", "Trending", "🔥", 14], ["romantic", "Romantic", "💞", 336], ["bollywood", "Bollywood", "🎬", 278], ["lofi", "Lo-fi", "🌙", 228],
   ["punjabi", "Punjabi", "🕺", 38], ["party", "Party", "🎉", 305], ["sad", "Sad", "💔", 205], ["workout", "Workout", "💪", 152],
   ["devotional", "Devotional", "🪔", 28], ["retro", "Retro", "📻", 185], ["english", "English", "🎧", 250], ["tamil", "Tamil", "🎶", 120], ["telugu", "Telugu", "🎵", 355]];
-function moodTile(ctx, [id, title, emoji, hue]) {
-  const tile = h("button", { class: "mu-mood m-cat", onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
+function moodTile(ctx, [id, title, emoji, hue], i = 0) {
+  const tile = h("button", { class: "mu-mood m-cat", dataset: { mood: id }, onclick: () => { tg.haptic("light"); openCategory(ctx, { id, title, emoji }); } }, h("b", {}, title), h("span", { "aria-hidden": "true" }, emoji));
   tile.style.setProperty("--hue", hue);                       // the CSP blocks style="" attributes
+  setStagger(tile, i, 12);
   return tile;
 }
 // Home sections that fill themselves in after the first paint (rooms, Made for you, Albums, Top songs with genre chips).
@@ -496,9 +563,14 @@ function homeExtras(ctx, rail, setMode) {
   const rooms = hooks.together ? h("div", { class: "hm-rooms" }) : null;
   if (rooms) {
     const live = h("small", {}, "Looking…");
+    const eq = h("span", { class: "hm-eq", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}), h("i", {}));
     rooms.replaceChildren(
-      h("button", { class: "hm-room mine", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } }, h("small", {}, "Your room"), h("b", {}, "Start a Music room"), h("em", {}, "Same song, same second, with friends.")),
-      h("button", { class: "hm-room pub", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } }, h("small", {}, "Explore"), h("b", {}, "Public rooms"), live));
+      h("button", { class: "hm-room mine", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } },
+        h("span", { class: "hm-room-top" }, h("span", { class: "hm-room-ico", "aria-hidden": "true" }, "🎧"), eq),
+        h("small", {}, "Your room"), h("b", {}, "Start a Music room"), h("em", {}, "Same song, same second, with friends.")),
+      h("button", { class: "hm-room pub", type: "button", onclick: () => { tg.haptic("light"); setMode("together"); } },
+        h("span", { class: "hm-room-top" }, h("span", { class: "hm-room-ico", "aria-hidden": "true" }, "🌐"), h("span", { class: "hm-live-dot", "aria-hidden": "true" })),
+        h("small", {}, "Explore"), h("b", {}, "Public rooms"), live));
     api.rooms().then((r) => { const n = (r.rooms || []).length; live.textContent = n ? n + (n === 1 ? " room live" : " rooms live") : "Be the first to go live"; }).catch(() => { live.textContent = "Live rooms"; });
   }
   const made = h("div", {}), albums = h("div", {}), top = h("div", {});
@@ -515,7 +587,7 @@ function homeExtras(ctx, rail, setMode) {
     const items = (d.items || []).slice(0, 12);
     if (!items.length) return;
     albums.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums for you")),
-      h("div", { class: "m-rail" }, items.map((c) => { const card = collCard(c, ctx); card.classList.add("is-new"); return card; }))));
+      h("div", { class: "m-rail" }, items.map((c, i) => { const card = collCard(c, ctx, i); card.classList.add("is-new"); return card; }))));
   }).catch(() => {});
   const CHIPS = [["trending", "All"], ["punjabi", "Punjabi"], ["bollywood", "Hindi"], ["english", "English"], ["sad", "Sad"], ["party", "Party"]];
   const cache = {}, chips = h("div", { class: "m-chips m-genre-tabs" }), list = h("div", { class: "m-list" });
@@ -603,13 +675,15 @@ function openFull(ctx) {
   bShuf.replaceChildren(icon("shuffle")); bPrev.replaceChildren(icon("previous")); bNext.replaceChildren(icon("next"));
   const toggleQueue = () => { showQueue = !showQueue; paint(); };
   const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: toggleQueue }, icon("queue"));
-  const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => toggleLike(cur()) }, icon("heart"));
+  const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => { const s = cur(); if (!s) return; const willLike = !isLiked(s); toggleLike(s); if (willLike) spawnBurst(heartBtn); } }, icon("heart"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
   const tab = (ic, label, fn) => h("button", { class: "fp-tab", type: "button", onclick: () => { tg.haptic("light"); fn(); } }, icon(ic), h("span", {}, label));
   const bLyr = tab("lyrics", "Lyrics", () => { showLyr = !showLyr; if (showLyr) showQueue = false; paint(); if (showLyr) loadLyrics(); });
   const bAuto = tab("infinity", "Autoplay", setAuto);
+  bAuto.classList.add("is-auto");
   const qBadge = h("i", { class: "fp-badge" });
+  let lastBadge = "";
   const bQ = tab("queue", "Queue", () => { showQueue = !showQueue; if (showQueue) showLyr = false; paint(); });
   bQ.append(qBadge);
   const roomBar = hooks.startRoom ? h("button", { class: "fp-roombar", type: "button", onclick: () => { const songs = Q.order.map((i) => Q.songs[i]).filter((x) => !x.auto || true).slice(Q.pos); close(); hooks.startRoom(ctx, songs); } },
@@ -621,6 +695,21 @@ function openFull(ctx) {
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
     bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl, roomBar, tabs);
   swipe(cover, { left: () => next(false), right: prev, down: close });
+  // Live spring-tilt feedback while dragging the cover art
+  {
+    let cx = 0, cy = 0, live = false;
+    const reset = () => { live = false; cover.classList.remove("dragging"); cover.style.removeProperty("--sx"); cover.style.removeProperty("--sy"); cover.style.removeProperty("--sr"); };
+    cover.addEventListener("pointerdown", (e) => { live = true; cx = e.clientX; cy = e.clientY; cover.classList.add("dragging"); });
+    cover.addEventListener("pointermove", (e) => {
+      if (!live) return;
+      const dx = Math.max(-70, Math.min(70, (e.clientX - cx) * 0.45));
+      const dy = Math.max(-18, Math.min(75, (e.clientY - cy) * 0.42));
+      cover.style.setProperty("--sx", dx.toFixed(1) + "px");
+      cover.style.setProperty("--sy", dy.toFixed(1) + "px");
+      cover.style.setProperty("--sr", (dx * 0.09).toFixed(2) + "deg");
+    });
+    cover.addEventListener("pointerup", reset); cover.addEventListener("pointercancel", reset);
+  }
   swipe(el.querySelector(".p-bar"), { down: close });
   const progress = () => seek.style.setProperty("--p", (seek.value / 10) + "%");
   function paint() {
@@ -630,12 +719,14 @@ function openFull(ctx) {
     srcPill.textContent = sourceOf(s) || "Ella Music"; srcPill.hidden = !sourceOf(s);
     if (cover.dataset.id !== s.id) {
       cover.dataset.id = s.id; cover.replaceChildren(art(s.image, "xl", s.title, s.imageFallback));
+      cover.classList.remove("swap"); void cover.offsetWidth; cover.classList.add("swap");
       bg.style.backgroundImage = s.image ? `url("${s.image}")` : "none";
     }
     cover.classList.toggle("spin", Q.playing);
     const liked = isLiked(s); heartBtn.classList.toggle("on", liked); heartBtn.setAttribute("aria-pressed", String(liked));
     bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto));
-    bQ.classList.toggle("on", showQueue); const left = Math.max(0, Q.order.length - Q.pos - 1); qBadge.textContent = left > 99 ? "99+" : String(left); qBadge.hidden = !left;
+    bQ.classList.toggle("on", showQueue); const left = Math.max(0, Q.order.length - Q.pos - 1); const bTxt = left > 99 ? "99+" : String(left); qBadge.textContent = bTxt; qBadge.hidden = !left;
+    if (bTxt !== lastBadge && left) { lastBadge = bTxt; qBadge.classList.remove("pop"); void qBadge.offsetWidth; qBadge.classList.add("pop"); }
     bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));
     bShuf.classList.toggle("on", Q.shuffle);
     bShuf.setAttribute("aria-pressed", String(Q.shuffle));
@@ -701,7 +792,9 @@ function openFull(ctx) {
   function close() {
     if (closed) return; closed = true; fullOpen = null; subs.delete(paint); offLib();
     audio.removeEventListener("timeupdate", tick); audio.removeEventListener("loadedmetadata", tick);
-    el.remove(); ctx.popLayer(close); showMini();
+    ctx.popLayer(close);
+    el.classList.add("is-closing");
+    setTimeout(() => { el.remove(); showMini(); }, 220);
   }
   fullOpen = close;
   document.querySelector("#overlay-root").append(el); ctx.pushLayer(close); showMini(); paint(); tick();
