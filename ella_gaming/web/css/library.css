@@ -62,3 +62,16 @@
 @keyframes pop{0%{transform:scale(.6)}100%{transform:scale(1)}}
 .m-ov .m-row .m-plus svg{width:16px;height:16px}
 @media (prefers-reduced-motion:reduce){.ln-pill,.lb-sheet,.pane-in,.fp-heart.on svg{animation:none;transition:none}}
+
+/* full player: section tabs and queue editing */
+.fp-tabs{display:flex;justify-content:space-around;gap:6px;margin:0 auto;width:100%;max-width:520px;padding:6px 18px calc(var(--safe-b,0px) + 14px);position:relative;z-index:2}
+.fp-tab{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0 7px;border-radius:14px;color:rgba(255,255,255,.62);font-size:11.5px;font-weight:700;transition:background .25s,color .25s,transform .15s}
+.fp-tab svg{width:21px;height:21px}
+.fp-tab:active{transform:scale(.94)}
+.fp-tab.on{background:rgba(255,255,255,.14);color:#fff}
+.fp-badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--rose,#ff8fb1);color:#2a0f1b;font:800 10px/17px var(--body);font-style:normal;text-align:center}
+.q-row{padding:0;gap:0}
+.q-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:8px 6px;text-align:left;border-radius:14px}
+.q-act{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:50%;color:var(--muted)}
+.q-act svg{width:16px;height:16px}
+.q-act:active{background:rgba(255,255,255,.1)}

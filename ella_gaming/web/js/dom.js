@@ -28,6 +28,8 @@ const P = {
   next: '<path d="M18 5v14M5 6l9 6-9 6z" fill="currentColor"/>',
   shuffle: '<path d="m17 3 4 4-4 4M3 7h2.5a5 5 0 0 1 4 2l5 6a5 5 0 0 0 4 2H21M17 13l4 4-4 4M3 17h2.5a5 5 0 0 0 3-1"/>',
   repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
+  lyrics: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  infinity: '<path d="M7 8a4 4 0 1 0 0 8c4 0 6-8 10-8a4 4 0 1 1 0 8c-4 0-6-8-10-8z"/>',
   queue: '<path d="M4 6h16M4 12h16M4 18h10"/><path d="m18 16 3 2-3 2z" fill="currentColor"/>',
   back: '<path d="M15 18l-6-6 6-6"/>',
   expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',

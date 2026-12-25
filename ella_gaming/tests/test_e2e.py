@@ -507,10 +507,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".mini-main").click()                                  # full player
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 1")
     _shot(page, "listen_player")
-    page.locator(".fp .fp-pill", has_text="Lyrics").click()
+    page.locator(".fp .fp-tab", has_text="Lyrics").click()
     expect(page.locator(".fp .fp-line")).to_have_count(2)
     expect(page.locator(".fp .fp-line.now")).to_have_count(1)
-    page.locator(".fp .fp-pill", has_text="Lyrics").click()
+    page.locator(".fp .fp-tab", has_text="Lyrics").click()
     page.locator(".fp .fp-btn.big").click()                             # pause
     expect(page.locator(".fp .fp-btn.big svg")).to_be_visible()
     page.locator(".fp .fp-btn[aria-label=Next]").click()
@@ -518,6 +518,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".fp .p-bar .ib[aria-label=Queue]").click()                              # queue
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)   # only 1 song was left, so similar songs were added and are shown
     assert page.locator(".q-row").count() > 3
+    n = page.locator(".q-row").count()
+    page.locator(".q-row .q-act[aria-label='Remove from queue']").last.click()      # a queued song can be taken out
+    expect(page.locator(".q-row")).to_have_count(n - 1)
+    expect(page.locator(".fp-tab .fp-badge")).to_be_visible()
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".ln-b", has_text="Search").click()

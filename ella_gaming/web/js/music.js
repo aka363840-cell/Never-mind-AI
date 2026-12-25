@@ -1,7 +1,7 @@
 // Listen tab: catalogue (categories, rails, playlists, albums, search), one shared audio player, mini player, full player, queue.
 // Songs stream straight from the CDN through ONE <audio> element that lives for the whole session, so music keeps playing while
 // you browse games. Everything is built with text nodes / attributes only (no innerHTML).
-import { h, icon } from "./dom.js?v=3";
+import { h, icon } from "./dom.js?v=4";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
 import { setDeps, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=1";
@@ -126,6 +126,18 @@ function prev() {
   Q.pos--; load(true);
 }
 function toggle() { if (!cur()) return; if (audio.paused) audio.play().catch(() => {}); else audio.pause(); }
+function removeAt(p) {                                   // take a queued song out (never the one that is playing)
+  if (p === Q.pos || p < 0 || p >= Q.order.length) return;
+  const idx = Q.order[p];
+  Q.order.splice(p, 1); Q.songs.splice(idx, 1);
+  Q.order = Q.order.map((i) => (i > idx ? i - 1 : i));
+  if (p < Q.pos) Q.pos--;
+  emit();
+}
+function moveNext(p) {                                   // play this queued song right after the current one
+  if (p <= Q.pos + 1 || p >= Q.order.length) return;
+  const [i] = Q.order.splice(p, 1); Q.order.splice(Q.pos + 1, 0, i); emit(); CTX && CTX.toast("Plays next");
+}
 function jump(pos) { Q.pos = pos; load(true); }
 function setShuffle() {
   Q.shuffle = !Q.shuffle;
@@ -504,13 +516,18 @@ function openFull(ctx) {
   const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => toggleLike(cur()) }, icon("heart"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
-  const bLyr = h("button", { class: "fp-pill", "aria-pressed": "false", onclick: () => { showLyr = !showLyr; paint(); if (showLyr) loadLyrics(); } }, "Lyrics");
-  const bAuto = h("button", { class: "fp-pill", onclick: setAuto }, "Autoplay");
+  const tab = (ic, label, fn) => h("button", { class: "fp-tab", type: "button", onclick: () => { tg.haptic("light"); fn(); } }, icon(ic), h("span", {}, label));
+  const bLyr = tab("lyrics", "Lyrics", () => { showLyr = !showLyr; if (showLyr) showQueue = false; paint(); if (showLyr) loadLyrics(); });
+  const bAuto = tab("infinity", "Autoplay", setAuto);
+  const qBadge = h("i", { class: "fp-badge" });
+  const bQ = tab("queue", "Queue", () => { showQueue = !showQueue; if (showQueue) showLyr = false; paint(); });
+  bQ.append(qBadge);
+  const tabs = h("div", { class: "fp-tabs", role: "toolbar", "aria-label": "Player sections" }, bLyr, bAuto, bQ);
   const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, srcPill),
     h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
-    h("div", { class: "fp-extra" }, bLyr, bAuto, h("button", { class: "fp-pill", onclick: toggleQueue }, "Up next")));
+    null);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl, tabs);
   swipe(cover, { left: () => next(false), right: prev, down: close });
   swipe(el.querySelector(".p-bar"), { down: close });
   const progress = () => seek.style.setProperty("--p", (seek.value / 10) + "%");
@@ -525,6 +542,7 @@ function openFull(ctx) {
     cover.classList.toggle("spin", Q.playing);
     const liked = isLiked(s); heartBtn.classList.toggle("on", liked); heartBtn.setAttribute("aria-pressed", String(liked));
     bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto));
+    bQ.classList.toggle("on", showQueue); const left = Math.max(0, Q.order.length - Q.pos - 1); qBadge.textContent = left > 99 ? "99+" : String(left); qBadge.hidden = !left;
     bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));
     bShuf.classList.toggle("on", Q.shuffle);
     bShuf.setAttribute("aria-pressed", String(Q.shuffle));
@@ -541,7 +559,10 @@ function openFull(ctx) {
       Q.order.forEach((idx, p) => {
         const q = Q.songs[idx];
         if (q.auto && !(Q.songs[Q.order[p - 1]] || {}).auto) rows.push(h("div", { class: "q-sep" }, "Autoplay · similar songs"));
-        rows.push(h("button", { class: "q-row" + (p === Q.pos ? " on" : ""), onclick: () => jump(p) }, art(q.image, "sm", q.title, q.imageFallback), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : h("span", { class: "m-dur" }, q.duration ? fmt(q.duration) : "")));
+        rows.push(h("div", { class: "q-row" + (p === Q.pos ? " on" : "") },
+          h("button", { class: "q-main", type: "button", onclick: () => jump(p) }, art(q.image, "sm", q.title, q.imageFallback), h("span", { class: "m-meta" }, h("b", {}, q.title), h("small", {}, q.artist)), sourceOf(q) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(q)) : null, p === Q.pos ? bars() : null),
+          p > Q.pos + 1 ? h("button", { class: "q-act", type: "button", "aria-label": "Play next", onclick: () => moveNext(p) }, icon("play")) : null,
+          p !== Q.pos ? h("button", { class: "q-act", type: "button", "aria-label": "Remove from queue", onclick: () => removeAt(p) }, icon("close")) : null));
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
         Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);

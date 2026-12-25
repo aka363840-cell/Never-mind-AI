@@ -1,6 +1,6 @@
 // Bedroom: listen together. One WebSocket per room; the server owns the queue / play state / position and every phone follows it.
 // Uses the shared <audio> element from music.js (music.js stops its own queue logic while a room is open).
-import { h, icon } from "./dom.js?v=3";
+import { h, icon } from "./dom.js?v=4";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";

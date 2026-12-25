@@ -1,6 +1,6 @@
 // Music library: liked songs, playlists and listening history, saved on the server (ella_server/library.py).
 // music.js hands over its own helpers with `setDeps` (no import of music.js here, so the cache-busting ?v= number stays in ONE place).
-import { h, icon } from "./dom.js?v=3";
+import { h, icon } from "./dom.js?v=4";
 import { tg } from "./tg.js";
 import { api, ApiError } from "./api.js";
 

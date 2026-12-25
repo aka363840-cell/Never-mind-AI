@@ -1,4 +1,4 @@
-import { h, icon } from "./dom.js?v=3";
+import { h, icon } from "./dom.js?v=4";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
