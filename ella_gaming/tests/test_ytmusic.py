@@ -16,6 +16,24 @@ def test_cookies_env_and_enabled(monkeypatch):
     assert not ytmusic.enabled()
 
 
+def test_cookies_pasted_with_spaces_are_repaired(monkeypatch, tmp_path):
+    from yt_dlp.cookies import YoutubeDLCookieJar
+
+    monkeypatch.delenv("YT_COOKIES_B64", raising=False)
+    monkeypatch.setenv("YT_COOKIES", "# Netscape HTTP Cookie File\n"
+                       ".youtube.com TRUE / TRUE 1999999999 SID abc\n"
+                       "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1999999999\tHSID\tdef\n"
+                       ".youtube.com TRUE / TRUE 1999999999 PREF f4=1&tz=Asia.Kolkata\n"
+                       "broken secret-value")
+    monkeypatch.setattr(ytmusic, "CACHE", tmp_path)
+    monkeypatch.setattr(ytmusic, "_cookie_file", None)
+    path = ytmusic._cookiefile()
+    jar = YoutubeDLCookieJar(path)
+    jar.load(ignore_discard=True, ignore_expires=True)
+    assert {c.name: c.value for c in jar} == {"SID": "abc", "HSID": "def", "PREF": "f4=1&tz=Asia.Kolkata"}
+    assert "secret-value" not in open(path).read()
+
+
 def test_song_shape_and_filters():
     s = ytmusic._song({"id": "dQw4w9WgXcQ", "title": " Kesariya ", "artists": ["Arijit Singh"], "duration": 268,
                        "thumbnails": [{"url": "https://i/a.jpg", "width": 60, "height": 60}, {"url": "https://i/b.jpg", "width": 544, "height": 544}]})

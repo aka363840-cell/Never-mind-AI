@@ -51,18 +51,34 @@ def valid(v: str) -> bool:
     return bool(VID.match(v or ""))
 
 
+def _netscape(txt: str) -> str:
+    """Rebuild the cookie lines with real tabs: pasting into a variable editor often turns them into spaces, and yt-dlp then skips
+    every line. Lines that are still not cookies are dropped, so yt-dlp never prints a secret value into the logs."""
+    out = ["# Netscape HTTP Cookie File"]
+    for line in txt.splitlines():
+        line = line.strip("\r\n ")
+        if not line or line.startswith("#") and not line.startswith("#HttpOnly_"):
+            continue
+        f = line.split("\t")
+        if len(f) != 7:
+            f = line.split(None, 6)
+        if len(f) == 6:                                   # an empty value
+            f.append("")
+        if len(f) == 7 and f[1] in ("TRUE", "FALSE") and f[3] in ("TRUE", "FALSE") and (not f[4] or f[4].isdigit()):
+            out.append("\t".join(f))
+    return "\n".join(out) + "\n"
+
+
 def _cookiefile() -> str:
     """The cookies as a file for yt-dlp (rewritten when the variable changes; yt-dlp may update it while it runs)."""
     global _cookie_file
-    txt = cookies_text()
-    if not txt.startswith("# Netscape") and not txt.startswith("# HTTP Cookie File"):
-        txt = "# Netscape HTTP Cookie File\n" + txt
+    txt = _netscape(cookies_text())
     h = hashlib.sha1(txt.encode()).hexdigest()
     if _cookie_file and _cookie_file[0] == h and _cookie_file[1].exists():
         return str(_cookie_file[1])
     CACHE.mkdir(parents=True, exist_ok=True)
     p = CACHE / "cookies.txt"
-    p.write_text(txt + ("\n" if not txt.endswith("\n") else ""))
+    p.write_text(txt)
     p.chmod(0o600)
     _cookie_file = (h, p)
     return str(p)
