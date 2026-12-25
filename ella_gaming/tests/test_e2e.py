@@ -531,6 +531,15 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".q-row[data-p]").nth(2).locator(".m-meta b")).not_to_have_text(first)
     expect(page.locator(".fp-roombar")).to_be_visible()
     expect(page.locator(".fp-by")).to_have_text(re.compile("Added by you|Autoplay"))
+    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
+    page.set_viewport_size({"width": 390, "height": 520})
+    assert page.evaluate("""() => {
+      const main = document.querySelector('.fp-main');
+      main.scrollTop = 90;
+      const play = document.querySelector('.fp-btn.big').getBoundingClientRect();
+      const room = document.querySelector('.fp-roombar').getBoundingClientRect();
+      return main.scrollTop > 0 && (play.bottom <= room.top || room.bottom <= play.top);
+    }"""), "the player must scroll while keeping pause separate from the room button"
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".ln-b", has_text="Search").click()
