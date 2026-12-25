@@ -49,7 +49,7 @@ def _clean(v, n=120) -> str:
 def _img(v) -> str:
     """Largest image of the answer (old shape: [{quality, link}], new shape: [{quality, url}] or a plain string)."""
     if isinstance(v, str):
-        return v if v.startswith("https://") and not _PLACEHOLDER.search(v) else ""
+        return v if v.startswith("https://") else ""
     best, best_q = "", -1
     if isinstance(v, list):
         for d in v:
@@ -64,11 +64,7 @@ def _img(v) -> str:
                     q = 0
             if q >= best_q:
                 best, best_q = u, q
-    best = best.replace("http://", "https://", 1)
-    return "" if _PLACEHOLDER.search(best) else _big(best)
-
-
-_PLACEHOLDER = re.compile(r"/_i/|default[-_](?:music|film|artist|song|album|playlist)|placeholder", re.I)      # JioSaavn's grey "no cover" images
+    return _big(best.replace("http://", "https://", 1))
 
 
 _SIZE = re.compile(r"-(\d+)x(\d+)(\.(?:jpg|jpeg|png|webp))$", re.I)
