@@ -412,21 +412,59 @@ async def _source_page(q: str, src: str, page: int, limit: int = SEARCH_PAGE) ->
 
 
 async def music_related(request: Request):
-    """Autoplay: songs like the playing one (same artist; JioSaavn + the unified API, never the credit catalogue)."""
+    """Autoplay: songs with the same vibe as the playing one. JioSaavn's own suggestions first, then the same film/album and the same artist,
+    plus the unified API; mostly JioSaavn + unified, PagalWorld only as a small share. Official tracks only (unless the playing song is an edit)."""
     limit_ip(request)
     await authed(request)
-    title = request.query_params.get("title", "").strip()[:100]
-    artist = request.query_params.get("artist", "").split(",")[0].strip()[:80]
-    q = artist or title
-    if len(q) < 2:
+    qp = request.query_params
+    title = qp.get("title", "").strip()[:100]
+    artist = qp.get("artist", "").split(",")[0].strip()[:80]
+    album = qp.get("album", "").strip()[:80]
+    sid = qp.get("id", "").strip()[:24]
+    if len(artist or title) < 2:
         return JSONResponse({"songs": []})
-    try:
-        songs = await _mixed(q, 1, 30)
-    except RuntimeError as e:
-        raise ApiError(503, "music_unavailable", str(e))
+    edit_ok = bool(music.NON_OFFICIAL.search(title))
+
+    async def safe(coro):
+        try:
+            return await coro
+        except Exception as e:  # noqa: BLE001
+            log.warning("related part failed: %s", str(e)[:100])
+            return []
+
+    sugg, by_album, by_artist = await asyncio.gather(
+        safe(music.suggestions(sid, 20)),
+        safe(music.songs_for(album, 20) if len(album) > 2 and album.lower() != title.lower() else asyncio.sleep(0, [])),
+        safe(music.songs_for(artist or title, 30)))
+    saavn = [x for part in (sugg, by_album, by_artist) for x in part]
+    uni = await safe(unified.mix(artist or title, saavn, 20)) if unified.enabled() else []
     same = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", title).lower())
-    songs = [x for x in songs if re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", x["title"]).lower()) != same]
-    return JSONResponse({"songs": songs[:25]}, headers={"Cache-Control": "private, max-age=600"})
+    seen = {same}
+
+    def pick(rows):
+        out = []
+        for x in rows:
+            k = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", x["title"]).lower())
+            if k in seen or not x.get("image"):
+                continue
+            if not edit_ok and music.NON_OFFICIAL.search(x["title"]):
+                continue
+            seen.add(k)
+            out.append(x)
+        return out
+    S, U = pick(saavn), pick([x for x in uni if x.get("via") != "PagalWorld"])
+    P = pick([x for x in uni if x.get("via") == "PagalWorld"])
+    out, i = [], 0
+    while (S or U or P) and len(out) < 25:                      # S S U S S U ... and one PagalWorld song every 4th round
+        for src, n in ((S, 2), (U, 1), (P, 1 if i % 4 == 3 else 0)):
+            for _ in range(n):
+                if src:
+                    out.append(src.pop(0))
+        if not S and not U:
+            out += P
+            P = []
+        i += 1
+    return JSONResponse({"songs": out[:25]}, headers={"Cache-Control": "private, max-age=600"})
 
 
 async def music_search(request: Request):

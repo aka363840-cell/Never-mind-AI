@@ -139,7 +139,7 @@ function fillAuto() {
   Q.seed = s.id;
   Q.pending = (async () => {
     try {
-      const d = await api.music(`related?title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}`);
+      const d = await api.music(relQ(s));
       const seen = new Set(Q.songs.map(dupKey));
       const add = (d.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 15);
       add.forEach((x) => { Q.songs.push({ ...x, auto: true }); Q.order.push(Q.songs.length - 1); });
@@ -147,6 +147,7 @@ function fillAuto() {
     } catch {} finally { Q.pending = null; }
   })();
 }
+const relQ = (s) => `related?title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}&album=${encodeURIComponent(s.album || "")}&id=${/^[\w-]{3,20}$/.test(String(s.id || "")) ? encodeURIComponent(s.id) : ""}`;
 function setAuto() {
   Q.auto = !Q.auto; try { localStorage.setItem("ella.autoplay", Q.auto ? "1" : "0"); } catch {}
   if (Q.auto) { Q.seed = ""; fillAuto(); }
@@ -619,7 +620,7 @@ function homeExtras(ctx, rail, setMode) {
     const L = library();
     const seed = (L.recent[0] || L.likes[0] || recentSongs()[0]);
     if (!seed) return;
-    const d = await api.music(`related?title=${encodeURIComponent(seed.title)}&artist=${encodeURIComponent(seed.artist || "")}`);
+    const d = await api.music(relQ(seed));
     const songs = (d.songs || []).slice(0, 14);
     if (songs.length) made.replaceChildren(rail("Made for you", songs, h("small", { class: "m-hint" }, "Because you played " + seed.title)));
   }).catch(() => {});

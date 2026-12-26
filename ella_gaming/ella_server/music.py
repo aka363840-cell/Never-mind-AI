@@ -195,7 +195,8 @@ def results(data) -> list:
     return d if isinstance(d, list) else []
 
 
-async def fetch(path: str, **params) -> dict:
+async def fetch(path: str, _soft: bool = False, **params) -> dict:
+    """_soft: an endpoint some hosts may not have - an HTTP 404 just tries the next host and does not mark this one as broken."""
     key = path + "?" + urlencode(sorted(params.items()))
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < TTL:
@@ -208,6 +209,9 @@ async def fetch(path: str, **params) -> dict:
         url = f"{api}{path}?{urlencode(params)}" if params else f"{api}{path}"
         try:
             status, _h, body = await asyncio.to_thread(http_get, url, {"Accept": "application/json", "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"}, 12, 4 * 1024 * 1024)
+            if status == 404 and _soft:
+                err = "not found"
+                continue
             if status != 200:
                 raise RuntimeError(f"HTTP {status}")
             data = json.loads(body.decode("utf-8", "replace"))
@@ -239,6 +243,17 @@ async def songs_for(query: str, limit: int = 20, page: int = 1) -> list[dict]:
             seen.add((s["title"].lower(), s["artist"].lower(), s["duration"]))
             out.append(s)
     return out
+
+
+async def suggestions(sid: str, limit: int = 20) -> list[dict]:
+    """JioSaavn's own "similar to this song" list (same mood/language/era); empty when the host has no such endpoint."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{3,20}", sid or ""):
+        return []
+    try:
+        data = await fetch(f"/songs/{sid}/suggestions", _soft=True, limit=limit)
+    except RuntimeError:
+        return []
+    return [x for x in (song(r) for r in results(data)) if x]
 
 
 def _matches(title: str, query: str) -> bool:

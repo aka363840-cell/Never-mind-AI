@@ -61,3 +61,32 @@ def test_bot_backup_restore_and_import(ella, monkeypatch):
     s, d, _ = call(ella, "POST", L + "/playlists/import", {"name": "Imp", "lines": ["abc one", "def two", "zzz", "abc one"]}, token=t)
     assert s == 200 and d["added"] == 2 and d["missed"] == 1
     assert call(ella, "POST", L + "/playlists/import", {"lines": ["zzz"]}, token=t)[0] == 404
+
+
+def test_related_autoplay_mix(ella, monkeypatch):
+    """Autoplay: Saavn suggestions first, same film + artist next, unified songs mixed in, PagalWorld only a small share, no edits, no repeats."""
+    from ella_server import music, unified
+    img = "https://c.saavncdn.com/x.jpg"
+
+    def sv(i, t, a="Arijit"):
+        return {"id": f"sv{i}", "title": t, "artist": a, "image": img, "url": "https://aac.saavncdn.com/x.mp3", "duration": 200}
+
+    async def sugg(sid, limit=20):
+        return [sv(1, "Similar One"), sv(2, "Similar Two"), sv(3, "Playing Song (Remix)")]
+
+    async def songs_for(q, limit=20, page=1):
+        return [sv(4, "Same Film Track", "Other"), sv(1, "Similar One"), sv(5, "Artist Track"), sv(6, "Lofi Slowed Track")]
+
+    async def mix(q, saavn, limit=20):
+        return [{**sv(7, "Uni Track"), "via": "Gaana"}, {**sv(8, "Pagal One"), "via": "PagalWorld"}, {**sv(9, "Pagal Two"), "via": "PagalWorld"}]
+    monkeypatch.setattr(music, "suggestions", sugg)
+    monkeypatch.setattr(music, "songs_for", songs_for)
+    monkeypatch.setattr(unified, "mix", mix)
+    monkeypatch.setattr(unified, "enabled", lambda: True)
+    t = login(ella)
+    s, d, _ = call(ella, "GET", "/api/music/related?title=Playing+Song&artist=Arijit&album=Film&id=abc123", token=t)
+    titles = [x["title"] for x in d["songs"]]
+    assert s == 200 and titles[:2] == ["Similar One", "Similar Two"]
+    assert "Playing Song (Remix)" not in titles and "Lofi Slowed Track" not in titles       # the same song and edits stay out
+    assert titles.count("Similar One") == 1 and "Uni Track" in titles
+    assert titles.index("Uni Track") < titles.index("Pagal One")                             # PagalWorld comes after the other sources
