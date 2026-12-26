@@ -99,7 +99,7 @@ export function addByQuality(rows, song) {
 export { audio, art, fmt };
 let AUTO = true;                                         // autoplay is ON unless the listener switched it off (remembered)
 try { AUTO = localStorage.getItem("ella.autoplay") !== "0"; } catch {}
-const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0, auto: AUTO, seed: "", pending: null };
+const Q = { songs: [], order: [], pos: -1, shuffle: false, repeat: "off", playing: false, errors: 0, auto: AUTO, seed: "", pending: null, autoPage: 0, autoMore: false, autoFrom: null };
 let CTX = null, miniEl = null, fullOpen = null;
 const subs = new Set();                                  // UI listeners (mini player, full player, list rows)
 const emit = () => subs.forEach((f) => { try { f(); } catch {} });
@@ -117,7 +117,7 @@ function shuffled(n, first) {
 // ------------------------------------------------------------------ player core
 export function playList(songs, index = 0, shuffle = false) {
   if (!songs || !songs.length) return;
-  Q.songs = songs.slice(); Q.shuffle = shuffle; Q.errors = 0;
+  Q.songs = songs.slice(); Q.shuffle = shuffle; Q.errors = 0; Q.autoPage = 0; Q.autoMore = false; Q.autoFrom = null;
   const first = shuffle ? Math.floor(Math.random() * songs.length) : index;
   Q.order = shuffle ? shuffled(songs.length, first) : [...songs.keys()];
   Q.pos = shuffle ? 0 : index;
@@ -131,23 +131,28 @@ function load(autoplay) {
   remember(s); recordPlay(s);
   setSession(s); showMini(); emit(); fillAuto();
 }
-// Autoplay: when fewer than 2 songs are left, songs like the current one (same artist, JioSaavn + unified API) are added to the queue and shown there.
-function fillAuto() {
-  const s = cur();
-  if (!s || !Q.auto || hooks.room || Q.repeat === "all" || Q.pending || Q.seed === s.id) return;
-  if (Q.order.length - Q.pos - 1 >= 2) return;
-  Q.seed = s.id;
+// Autoplay: when fewer than 2 songs are left, 12 songs like the current one are added once (4 JioSaavn, 4 unified, 2 YT Music, 2 PagalWorld);
+// after that the "More" button of the queue adds the next 12.
+function fillAuto(more = false) {
+  const s = more ? Q.autoFrom : cur();
+  if (!s || !Q.auto || hooks.room || Q.pending) return;
+  if (!more) {
+    if (Q.repeat === "all" || Q.seed === s.id || Q.autoPage > 0 || Q.order.length - Q.pos - 1 >= 2) return;
+    Q.seed = s.id; Q.autoFrom = s;
+  }
+  const page = Q.autoPage + 1;
   Q.pending = (async () => {
     try {
-      const d = await api.music(relQ(s));
+      const d = await api.music(relQ(s, page));
       const seen = new Set(Q.songs.map(dupKey));
-      const add = (d.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 15);
+      const add = (d.songs || []).filter((x) => { const k = dupKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
       add.forEach((x) => { Q.songs.push({ ...x, auto: true }); Q.order.push(Q.songs.length - 1); });
-      if (add.length) emit();
-    } catch {} finally { Q.pending = null; }
+      Q.autoPage = page; Q.autoMore = !!d.more;
+      emit();
+    } catch (e) { if (more && CTX) CTX.toast(nameOf(e)); } finally { Q.pending = null; emit(); }
   })();
 }
-const relQ = (s) => `related?title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}&album=${encodeURIComponent(s.album || "")}&id=${/^[\w-]{3,20}$/.test(String(s.id || "")) ? encodeURIComponent(s.id) : ""}`;
+const relQ = (s, page = 1) => `related?page=${page}&title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}&album=${encodeURIComponent(s.album || "")}&id=${/^[\w-]{3,20}$/.test(String(s.id || "")) ? encodeURIComponent(s.id) : ""}`;
 function setAuto() {
   Q.auto = !Q.auto; try { localStorage.setItem("ella.autoplay", Q.auto ? "1" : "0"); } catch {}
   if (Q.auto) { Q.seed = ""; fillAuto(); }
@@ -792,7 +797,8 @@ function openFull(ctx) {
         rows.push(row);
       });
       queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
-        Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null);
+        Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null,
+        Q.auto && Q.autoPage > 0 && Q.autoMore && !Q.pending ? h("button", { class: "q-more", type: "button", onclick: () => { tg.haptic("light"); fillAuto(true); } }, "More similar songs") : null);
     }
   }
   async function loadLyrics() {

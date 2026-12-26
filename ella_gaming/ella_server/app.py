@@ -454,20 +454,23 @@ async def music_related(request: Request):
             seen.add(k)
             out.append(x)
         return out
-    S, U = pick(saavn), pick([x for x in uni if x.get("via") != "PagalWorld"])
-    P = pick([x for x in uni if x.get("via") == "PagalWorld"])
-    Y = pick(yt)
-    out, i = [], 0
-    while (S or U or P or Y) and len(out) < 25:                 # S S U S S U ... one YT Music song every 3rd round, one PagalWorld every 4th
-        for src, n in ((S, 2), (U, 1), (Y, 1 if i % 3 == 2 else 0), (P, 1 if i % 4 == 3 else 0)):
-            for _ in range(n):
-                if src:
-                    out.append(src.pop(0))
-        if not S and not U:
-            out += Y + P
-            Y, P = [], []
-        i += 1
-    return JSONResponse({"songs": out[:25]}, headers={"Cache-Control": "private, max-age=600"})
+    pools = {"S": pick(saavn), "U": pick([x for x in uni if x.get("via") != "PagalWorld"]),
+             "P": pick([x for x in uni if x.get("via") == "PagalWorld"]), "Y": pick(yt)}
+    # 12 songs per press of "More": 4 JioSaavn, 4 unified (Gaana, iTunes, Spotify, Wynk ...), 2 YT Music, 2 PagalWorld; a source that runs dry hands its slots to the next one
+    slots = "SUSUYSUSPUYP"
+    ptr, batches = {k: 0 for k in pools}, []
+    while any(ptr[k] < len(pools[k]) for k in pools):
+        batch = []
+        for k in slots:
+            kk = next((x for x in (k, "S", "U", "Y", "P") if ptr[x] < len(pools[x])), None)
+            if kk is None:
+                break
+            batch.append(pools[kk][ptr[kk]])
+            ptr[kk] += 1
+        batches.append(batch)
+    page = int_param(request, "page", 1, 1, 20)
+    return JSONResponse({"songs": batches[page - 1] if page <= len(batches) else [], "more": page < len(batches)},
+                        headers={"Cache-Control": "private, max-age=600"})
 
 
 async def music_search(request: Request):

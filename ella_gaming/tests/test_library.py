@@ -92,8 +92,46 @@ def test_related_autoplay_mix(ella, monkeypatch):
     t = login(ella)
     s, d, _ = call(ella, "GET", "/api/music/related?title=Playing+Song&artist=Arijit&album=Film&id=abc123", token=t)
     titles = [x["title"] for x in d["songs"]]
-    assert s == 200 and titles[:2] == ["Similar One", "Similar Two"]
+    assert s == 200 and titles[0] == "Similar One" and "Uni Track" in titles
     assert "Playing Song (Remix)" not in titles and "Lofi Slowed Track" not in titles       # the same song and edits stay out
-    assert titles.count("Similar One") == 1 and "Uni Track" in titles
-    assert titles.index("Uni Track") < titles.index("Pagal One")                             # PagalWorld comes after the other sources
-    assert "YT One" in titles and titles.index("YT One") > titles.index("Uni Track")          # YT Music is in, but only a small share
+    assert titles.count("Similar One") == 1 and {"YT One", "YT Two", "Pagal One", "Pagal Two"} <= set(titles)
+    assert d["more"] is False                                                               # everything fitted into the first 12
+
+
+def test_related_twelve_per_press(ella, monkeypatch):
+    """12 per page: 4 JioSaavn, 4 unified, 2 YT Music, 2 PagalWorld; "More" (page 2) brings the next 12."""
+    from ella_server import music, unified, ytmusic
+    img = "https://c.saavncdn.com/x.jpg"
+
+    def mk(prefix, n, via=None):
+        return [{"id": f"{prefix}{i}", "title": f"{prefix} song {chr(97 + i)}", "artist": "Arijit", "image": img, "url": "https://aac.saavncdn.com/x.mp3", "duration": 200,
+                 **({"via": via} if via else {})} for i in range(n)]
+
+    async def sugg(sid, limit=20):
+        return mk("Sv", 10)
+
+    async def songs_for(q, limit=20, page=1):
+        return []
+
+    async def mix(q, saavn, limit=20):
+        return mk("Un", 10, "Gaana") + mk("Pg", 6, "PagalWorld")
+
+    async def yt_search(q, limit=12):
+        return mk("Yt", 6, "YT Music")
+    monkeypatch.setattr(music, "suggestions", sugg)
+    monkeypatch.setattr(music, "songs_for", songs_for)
+    monkeypatch.setattr(unified, "mix", mix)
+    monkeypatch.setattr(unified, "enabled", lambda: True)
+    monkeypatch.setattr(ytmusic, "search", yt_search)
+    monkeypatch.setattr(ytmusic, "enabled", lambda: True)
+    t = login(ella)
+    q = "/api/music/related?title=Now&artist=Arijit&id=abc123&page="
+    d1 = call(ella, "GET", q + "1", token=t)[1]
+    kinds = lambda d: [x["id"][:2] for x in d["songs"]]
+    assert len(d1["songs"]) == 12 and d1["more"] is True
+    assert [kinds(d1).count(k) for k in ("Sv", "Un", "Yt", "Pg")] == [4, 4, 2, 2]
+    d2 = call(ella, "GET", q + "2", token=t)[1]
+    assert len(d2["songs"]) == 12 and not {x["id"] for x in d1["songs"]} & {x["id"] for x in d2["songs"]}
+    assert [kinds(d2).count(k) for k in ("Sv", "Un", "Yt", "Pg")] == [4, 4, 2, 2]
+    d3 = call(ella, "GET", q + "3", token=t)[1]
+    assert d3["more"] is False and 0 < len(d3["songs"]) < 12 and call(ella, "GET", q + "9", token=t)[1]["songs"] == []

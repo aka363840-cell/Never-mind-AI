@@ -142,3 +142,5 @@
 .ln-head .ln-h1{margin:0}
 .ln-me{padding:0;border-radius:50%;line-height:0;box-shadow:0 0 0 1px rgba(246,215,154,.28),0 8px 20px -10px rgba(246,215,154,.5)}
 .ln-me .avatar{width:38px;height:38px}
+.q-more{display:block;margin:14px auto 4px;padding:11px 22px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:700 14px var(--display);border:1px solid rgba(255,255,255,.14)}
+.q-more:active{transform:scale(.97)}
