@@ -83,6 +83,12 @@ def test_related_autoplay_mix(ella, monkeypatch):
     monkeypatch.setattr(music, "songs_for", songs_for)
     monkeypatch.setattr(unified, "mix", mix)
     monkeypatch.setattr(unified, "enabled", lambda: True)
+    from ella_server import ytmusic
+
+    async def yt_search(q, limit=12):
+        return [{**sv(10, "YT One"), "via": "YT Music"}, {**sv(11, "YT Two"), "via": "YT Music"}]
+    monkeypatch.setattr(ytmusic, "search", yt_search)
+    monkeypatch.setattr(ytmusic, "enabled", lambda: True)
     t = login(ella)
     s, d, _ = call(ella, "GET", "/api/music/related?title=Playing+Song&artist=Arijit&album=Film&id=abc123", token=t)
     titles = [x["title"] for x in d["songs"]]
@@ -90,3 +96,4 @@ def test_related_autoplay_mix(ella, monkeypatch):
     assert "Playing Song (Remix)" not in titles and "Lofi Slowed Track" not in titles       # the same song and edits stay out
     assert titles.count("Similar One") == 1 and "Uni Track" in titles
     assert titles.index("Uni Track") < titles.index("Pagal One")                             # PagalWorld comes after the other sources
+    assert "YT One" in titles and titles.index("YT One") > titles.index("Uni Track")          # YT Music is in, but only a small share

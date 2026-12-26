@@ -437,7 +437,9 @@ async def music_related(request: Request):
         safe(music.songs_for(album, 20) if len(album) > 2 and album.lower() != title.lower() else asyncio.sleep(0, [])),
         safe(music.songs_for(artist or title, 30)))
     saavn = [x for part in (sugg, by_album, by_artist) for x in part]
-    uni = await safe(unified.mix(artist or title, saavn, 20)) if unified.enabled() else []
+    uni, yt = await asyncio.gather(
+        safe(unified.mix(artist or title, saavn, 20)) if unified.enabled() else asyncio.sleep(0, []),
+        safe(asyncio.wait_for(ytmusic.search(f"{artist} {title}".strip(), 10), 12)) if ytmusic.enabled() else asyncio.sleep(0, []))
     same = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", title).lower())
     seen = {same}
 
@@ -454,15 +456,16 @@ async def music_related(request: Request):
         return out
     S, U = pick(saavn), pick([x for x in uni if x.get("via") != "PagalWorld"])
     P = pick([x for x in uni if x.get("via") == "PagalWorld"])
+    Y = pick(yt)
     out, i = [], 0
-    while (S or U or P) and len(out) < 25:                      # S S U S S U ... and one PagalWorld song every 4th round
-        for src, n in ((S, 2), (U, 1), (P, 1 if i % 4 == 3 else 0)):
+    while (S or U or P or Y) and len(out) < 25:                 # S S U S S U ... one YT Music song every 3rd round, one PagalWorld every 4th
+        for src, n in ((S, 2), (U, 1), (Y, 1 if i % 3 == 2 else 0), (P, 1 if i % 4 == 3 else 0)):
             for _ in range(n):
                 if src:
                     out.append(src.pop(0))
         if not S and not U:
-            out += P
-            P = []
+            out += Y + P
+            Y, P = [], []
         i += 1
     return JSONResponse({"songs": out[:25]}, headers={"Cache-Control": "private, max-age=600"})
 
