@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=57";
+import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=58";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -166,13 +166,15 @@ export async function openBedroom(ctx, opt) {
       try { await call("POST", `/api/bedroom/rooms/${code}/close`, {}); } catch (e) { ctx.toast(errText(e)); }
     };
     const actions = h("div", { class: "br-actions" });
+    const autoTxt = h("span", {});
+    const autoBtn = h("button", { class: "br-auto", type: "button", onclick: () => ctl({ t: "auto", on: !room.auto })() }, icon("infinity"), autoTxt, h("i", { class: "br-auto-sw", "aria-hidden": "true" }));
 
     const headFaces = h("div", { class: "br-hf" });
     const disc = h("div", { class: "br-disc" }, h("i", { class: "br-ring" }), cover);
     body.append(bg, fx, status,
       h("header", { class: "br-top" }, headFaces, h("div", { class: "br-tt" }, title, sub), actions),
       rules,
-      h("section", { class: "br-stage" }, disc, h("div", { class: "m-meta br-song" }, sTitle, sArtist), ticker,
+      h("section", { class: "br-stage" }, disc, h("div", { class: "m-meta br-song" }, sTitle, sArtist), autoBtn, ticker,
         h("div", { class: "fp-time" }, t0, seek, t1), h("div", { class: "br-ctl" }, bShuf, bPrev, bPlay, bNext, bRep), lock, tapBtn, reacts),
       h("section", { class: "br-sheet" }, members, tabs, panel));
 
@@ -370,6 +372,7 @@ export async function openBedroom(ctx, opt) {
       if (img !== lastCover) { lastCover = img; const t = (room && room.queue && room.queue[room.idx] && room.queue[room.idx].title) || ""; cover.replaceChildren(art(img, "lg", t)); bg.style.backgroundImage = img ? `url("${img.replace(/"/g, "%22")}")` : ""; }
       bPlay.replaceChildren(room.playing ? icon("pause") : icon("play"));
       bRep.replaceChildren(icon("repeat"), ...(room.repeat === "one" ? [h("sup", {}, "1")] : [])); bRep.classList.toggle("on", room.repeat !== "off"); bRep.setAttribute("aria-pressed", String(room.repeat !== "off"));
+      autoTxt.textContent = room.auto ? "Autoplay on" : "Autoplay off"; autoBtn.classList.toggle("on", !!room.auto); autoBtn.setAttribute("aria-pressed", String(!!room.auto));
       const ok = canCtl();
       for (const b of [bPrev, bNext, bPlay, bShuf, bRep]) b.classList.toggle("locked", !ok);
       seek.disabled = !ok; lock.hidden = ok;

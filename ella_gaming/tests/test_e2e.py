@@ -536,7 +536,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     g = page.locator(".q-row[data-p]").nth(2).locator(".q-grip").bounding_box()
     page.mouse.move(g["x"] + 10, g["y"] + 10); page.mouse.down(); page.mouse.move(g["x"] + 10, g["y"] + 10 - 140, steps=8); page.mouse.up()   # drag it up
     expect(page.locator(".q-row[data-p]").nth(2).locator(".m-meta b")).not_to_have_text(first)
-    expect(page.locator(".fp-roombar")).to_be_visible()
+    expect(page.locator(".fp-room")).to_be_visible()                                  # "Listen together" lives in the top bar, behind a confirmation
+    expect(page.locator(".fp-tab.is-auto span:not(.mu-ripple)")).to_have_text("Autoplay on")
     expect(page.locator(".fp-by")).to_have_text(re.compile("Added by you|Autoplay"))
     page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
     page.evaluate("""() => {
@@ -550,15 +551,21 @@ def test_listen_tab(browser, stack, monkeypatch):
           const bounds = main.getBoundingClientRect();
           const seek = document.querySelector('.fp-seekrow').getBoundingClientRect();
           const play = document.querySelector('.fp-btn.big').getBoundingClientRect();
-          const room = document.querySelector('.fp-roombar').getBoundingClientRect();
           const tabs = document.querySelector('.fp-tabs').getBoundingClientRect();
           return main.scrollHeight <= main.clientHeight && seek.top >= bounds.top &&
-            seek.bottom <= bounds.bottom && play.bottom <= room.top && tabs.bottom <= innerHeight;
+            seek.bottom <= bounds.bottom && play.bottom <= tabs.top && tabs.bottom <= innerHeight;
         }"""), f"player contents must fit without scrolling at {size}"
     page.evaluate("""() => {
       document.documentElement.style.removeProperty("--safe-t");
       document.documentElement.style.removeProperty("--safe-b");
     }""")
+    page.locator(".fp-room").click()                                                  # confirmation first, nothing starts by accident
+    expect(page.locator(".lb-sheet")).to_contain_text("Start a Music room")
+    page.locator(".lb-cancel").click()
+    expect(page.locator(".lb-sheet")).to_have_count(0)
+    page.locator(".fp-tab.is-auto").click()
+    expect(page.locator(".fp-tab.is-auto span:not(.mu-ripple)")).to_have_text("Autoplay off")
+    page.locator(".fp-tab.is-auto").click()
     page.locator(".fp .p-bar .back").click()
     expect(page.locator(".fp")).to_have_count(0)
     page.locator(".ln-b", has_text="Search").click()

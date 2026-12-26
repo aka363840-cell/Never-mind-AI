@@ -4,7 +4,7 @@
 import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, ApiError, getToken } from "./api.js";
-import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, toggleLike, isLiked, onLibrary } from "./library.js?v=4";
+import { setDeps, library, loadLibrary, recordPlay, renderLibrary, songMenu, confirmSheet, toggleLike, isLiked, onLibrary } from "./library.js?v=5";
 
 // Lightweight 60fps Music motion helpers (CSP-safe: uses CSS custom properties only)
 const RIPPLE_SEL = ".mu-page .m-play, .mu-page .m-shuf, .mu-page .mu-spot, .mu-page .mu-tile, .mu-page .hm-room, .mu-page .m-cat, .mu-page .m-chip, .mu-page .lb-new, .mu-page .lb-row, .mu-page .ln-b, .mu-page .lt-b, .mu-page .m-more, .m-ov .m-play, .m-ov .m-shuf, .m-ov .m-chip, .m-ov .m-more, .fp .fp-btn, .fp .fp-tab, .fp .fp-roombar, .mini .ib, .lb-act, .lb-ok";
@@ -732,14 +732,17 @@ function openFull(ctx) {
   let lastBadge = "";
   const bQ = tab("queue", "Queue", () => { showQueue = !showQueue; if (showQueue) showLyr = false; paint(); });
   bQ.append(qBadge);
-  const roomBar = hooks.startRoom ? h("button", { class: "fp-roombar", type: "button", onclick: () => { const songs = Q.order.map((i) => Q.songs[i]).filter((x) => !x.auto || true).slice(Q.pos); close(); hooks.startRoom(ctx, songs); } },
-    h("span", { class: "fp-rb-ic" }, icon("listen")), h("span", { class: "m-meta" }, h("b", {}, "Listen together"), h("small", {}, "Start a Music room with this queue")), h("span", { class: "lb-go" }, "›")) : null;
+  const startTogether = () => {
+    const songs = Q.order.map((i) => Q.songs[i]).slice(Q.pos);
+    confirmSheet("Listen together", `Start a Music room with this queue (${songs.length} song${songs.length === 1 ? "" : "s"})? You become the host and can invite friends with a link.`, "Start room", () => { close(); hooks.startRoom(ctx, songs); });
+  };
+  const roomBtn = hooks.startRoom ? h("button", { class: "ib fp-room", type: "button", "aria-label": "Listen together", onclick: startTogether }, icon("listen")) : null;
   const tabs = h("div", { class: "fp-tabs", role: "toolbar", "aria-label": "Player sections" }, bLyr, bAuto, bQ);
   const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, addedBy, srcPill),
     h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
     null);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), heartBtn, queueBtn), main, queueEl, roomBar, tabs);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), roomBtn, heartBtn, queueBtn), main, queueEl, tabs);
   swipe(cover, { left: () => next(false), right: prev, down: close });
   // Live spring-tilt feedback while dragging the cover art
   {
@@ -770,7 +773,7 @@ function openFull(ctx) {
     }
     cover.classList.toggle("spin", Q.playing);
     const liked = isLiked(s); heartBtn.classList.toggle("on", liked); heartBtn.setAttribute("aria-pressed", String(liked));
-    bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto));
+    bAuto.classList.toggle("on", Q.auto); bAuto.setAttribute("aria-pressed", String(Q.auto)); bAuto.querySelector("span").textContent = Q.auto ? "Autoplay on" : "Autoplay off";
     bQ.classList.toggle("on", showQueue); const left = Math.max(0, Q.order.length - Q.pos - 1); const bTxt = left > 99 ? "99+" : String(left); qBadge.textContent = bTxt; qBadge.hidden = !left;
     if (bTxt !== lastBadge && left) { lastBadge = bTxt; qBadge.classList.remove("pop"); void qBadge.offsetWidth; qBadge.classList.add("pop"); }
     bPlay.replaceChildren(Q.playing ? icon("pause") : icon("play"));

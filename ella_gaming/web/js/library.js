@@ -85,6 +85,14 @@ function nameBox(placeholder, value, okLabel, onOk) {
   return { input, row: h("div", { class: "lb-name" }, input, h("button", { class: "lb-ok", type: "button", onclick: go }, okLabel)) };
 }
 
+export function confirmSheet(title, text, okLabel, onOk) {
+  sheet(h("h3", { class: "lb-title" }, title), (el, close) => {
+    el.append(h("p", { class: "lb-note" }, text),
+      h("button", { class: "lb-ok wide", type: "button", onclick: () => { close(); onOk(); } }, okLabel),
+      h("button", { class: "lb-cancel", type: "button", onclick: close }, "Cancel"));
+  });
+}
+
 export function playlistPicker(s) {
   sheet(h("h3", { class: "lb-title" }, "Add to playlist"), (el, close) => {
     const list = h("div", { class: "lb-pl" });
