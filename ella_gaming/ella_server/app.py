@@ -445,7 +445,7 @@ async def music_related(request: Request):
         out = []
         for x in rows:
             k = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", x["title"]).lower())
-            if k in seen or not x.get("image"):
+            if k in seen:
                 continue
             if not edit_ok and music.NON_OFFICIAL.search(x["title"]):
                 continue

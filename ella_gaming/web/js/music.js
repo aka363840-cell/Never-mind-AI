@@ -478,7 +478,7 @@ export function renderListen(ctx) {
   const subNav = h("nav", { class: "ln", role: "tablist", "aria-label": "Listen sections" }, h("i", { class: "ln-pill" }), ...subBtns);
   const lnHead = (title) => h("div", { class: "ln-head" }, h("h1", { class: "ln-h1" }, title),
     ctx.openProfile ? h("button", { class: "ln-me", type: "button", "aria-label": "Profile", onclick: () => ctx.openProfile() }, ctx.avatar ? ctx.avatar({ ...(ctx.me || {}) }) : null) : null);
-  const homeHead = lnHead("Listen");
+  const homeHead = lnHead("Home");
   const panes = { home, search: searchPane, library: libPane };
   let sec = "home";
   function setSec(k) {
