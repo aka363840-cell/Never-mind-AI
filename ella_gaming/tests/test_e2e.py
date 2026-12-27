@@ -506,7 +506,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.evaluate("document.documentElement.classList.remove('lite')")                 # the sandbox has few CPU cores, so perf.js started in lite mode
     assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     page.evaluate("document.documentElement.classList.add('lite')")
-    assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationName") == "none"      # lite mode: decorative loops are off
+    assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationName") != "none"      # "Listen together" keeps moving even in lite mode
+    assert page.locator(".mu-spot-play").first.evaluate("(e) => getComputedStyle(e).animationName") == "none" if page.locator(".mu-spot-play").count() else True
     page.evaluate("document.documentElement.classList.remove('lite')")
     assert page.locator(".hm-room-start .hm-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
