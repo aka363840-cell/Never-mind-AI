@@ -27,6 +27,15 @@ GIFTS = {   # key: (emoji, name, price, love)
     "teddy": ("🧸", "Teddy bear", 300, 32),
     "perfume": ("🧴", "Perfume", 600, 70),
     "jewellery": ("💎", "Jewellery", 1500, 180),
+    "cake": ("🎂", "Cake", 600, 65),
+    "book": ("📚", "Book", 180, 20),
+    "mug": ("☕", "Gift mug", 220, 24),
+    "plant": ("🪴", "Potted plant", 250, 28),
+    "photo_frame": ("🖼️", "Photo frame", 400, 45),
+    "hoodie": ("🧥", "Hoodie", 1000, 105),
+    "headphones": ("🎧", "Headphones", 2200, 160),
+    "watch": ("⌚", "Watch", 3000, 175),
+    "voucher": ("🎟️", "Gift voucher", 750, 85),
 }
 HOUSES = {  # key: (emoji, name, price, rent per day)  (~2% per day)
     "tent": ("⛺", "Tent", 2_000, 40),

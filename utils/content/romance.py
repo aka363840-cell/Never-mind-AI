@@ -56,6 +56,16 @@ GIFT_REACTIONS = {
     "chocolate": ["Sweet, smooth and gone in five minutes.", "A box of chocolates, half of it already missing.", "Dark, milk or both? Both."],
     "teddy": ["A huge, fluffy teddy bear with a tiny bow tie.", "It hugs back, which is more than most people do.", "The teddy has already been given a name."],
     "cake": ["A three-layer cake with candles and a very wobbly 'Congrats'.", "Cake! Nobody is sharing this one.", "Frosting everywhere, happiness everywhere."],
+    "book": ["A new book for many cosy reading hours.", "The kind of story you can enjoy together.", "A bookmark, a good story and a little love."],
+    "mug": ["A gift mug for tea, coffee or hot chocolate.", "Every sip comes with a little thought for you.", "Big enough for the biggest craving."],
+    "plant": ["A potted plant to keep the good vibes growing.", "A little green gift that deserves a sunny spot.", "New leaves, fresh starts and a gift that grows."],
+    "photo_frame": ["A frame waiting for your favourite memory.", "One photo can hold a whole thousand-word story.", "Put your best moment in this little frame."],
+    "perfume": ["A lovely fragrance for special days.", "A scent to remember this moment.", "Packed with a little extra elegance."],
+    "hoodie": ["A cosy hoodie for your favourite person.", "Soft, warm and chosen with care.", "Perfect for long calls and lazy evenings."],
+    "jewellery": ["A sparkling keepsake for someone special.", "Something precious for a precious person.", "A little shine to make the day brighter."],
+    "headphones": ["Headphones for music, calls and peaceful moments.", "A whole soundtrack, picked just for them.", "For all the songs they love to repeat."],
+    "watch": ["A watch to mark every moment together.", "A timeless gift for a special person.", "Because every good moment is worth keeping."],
+    "voucher": ["A gift voucher lets them choose exactly what they want.", "One little card, plenty of happy choices.", "No guessing: this gift is made for their wish list."],
 }
 
 LETTER_OPENERS = ["With all my heart", "Written just for you", "A little note from me", "Sealed with a kiss"]

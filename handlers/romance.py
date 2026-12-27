@@ -211,7 +211,7 @@ async def sendgift_cmd(m: Message, command: CommandObject, db_user: User):
             row = []
     if row:
         rows.append(row)
-    await m.reply(f"🎁 <b>Gift shop</b> — for {mention(target, tname)} ({'partner' if kind == 'partner' else 'family'})\n"
+    await m.reply(f"🎁 <b>Gift shop</b> — for {mention(target, tname)} ({'partner' if kind == 'partner' else 'family / friend'})\n"
                   f"Gifts raise your {'love' if kind == 'partner' else 'bond'} points. "
                   f"You can still add <b>{left}</b> points today (limit {R.gift_daily_cap_points} per day).", reply_markup=kb(rows))
 

@@ -282,6 +282,16 @@ class Rules:
         ("chocolate", "🍫", "Chocolate", 120, 14),
         ("teddy", "🧸", "Teddy bear", 300, 35),
         ("cake", "🎂", "Cake", 600, 75),
+        ("book", "📚", "Book", 180, 22),
+        ("mug", "☕", "Gift mug", 220, 26),
+        ("plant", "🪴", "Potted plant", 250, 30),
+        ("photo_frame", "🖼️", "Photo frame", 400, 48),
+        ("perfume", "🧴", "Perfume", 800, 95),
+        ("hoodie", "🧥", "Hoodie", 1000, 110),
+        ("jewellery", "💎", "Jewellery", 1500, 120),
+        ("headphones", "🎧", "Headphones", 2200, 120),
+        ("watch", "⌚", "Watch", 3000, 120),
+        ("voucher", "🎟️", "Gift voucher", 750, 90),
     )
     gift_daily_cap_points: int = 120      # love / bond points one SENDER can create per UTC day (gifts + letters together)
     letter_max_chars: int = 300

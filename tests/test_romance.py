@@ -838,7 +838,7 @@ def test_part_b_and_c_texts_wiring_and_callbacks():
         strings += [n, finale, *chapters]
     strings += [x[2] for x in t.COUPLE_TASKS]
     assert not any(bad.search(x) for x in strings)
-    assert set(t.GIFT_REACTIONS) == {g[0] for g in R.gift_shop} == {"flowers", "chocolate", "teddy", "cake"}
+    assert set(t.GIFT_REACTIONS) == {g[0] for g in R.gift_shop}
     assert {x[3] for x in t.COUPLE_TASKS} <= {"both", "either"}
     assert all(p > 0 and pts > 0 for _, _, _, p, pts in R.gift_shop) and R.letter_max_chars == 300
     assert [title for _need, title, _e in R.bond_titles][::-1] == ["Friendly", "Close", "Inseparable"] and R.streak_milestones[0][0] == 7

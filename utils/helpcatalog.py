@@ -219,7 +219,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('engage', '💍 Get engaged (reply/@user) · /engage break'),
     ('wedding', '💒 Plan your wedding: venue, card & gift'),
     ('anniversary', '🎂 Days together, milestones & yearly bonus'),
-    ('sendgift', '🎁 Gift shop: flowers, chocolate, teddy, cake (partner/family)'),
+    ('sendgift', '🎁 Gift shop with flowers, books, mugs, plants, jewellery and more (partner/family/friend)'),
     ('loveletter', '💌 Send a styled love letter (max 300 chars)'),
     ('honeymoon', '🏝 6-hour honeymoon trip after your wedding'),
     ('couplequest', '💞 Two shared daily tasks for you and your partner'),

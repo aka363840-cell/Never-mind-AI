@@ -258,7 +258,7 @@ def family_help() -> tuple[str, InlineKeyboardMarkup]:
     return (f"{brand.line()}\n👨‍👩‍👧‍👦 <b>Love &amp; Family</b>\n{DIV}\n"
             "💍 <b>Getting married</b>\n/marry <i>(reply)</i> — propose · /engage <i>(reply)</i> — get engaged first, /engage break to call it off\n"
             "/wedding — plan the venue, card &amp; gift · /marriage — your marriage · /divorce — end it\n\n"
-            "💞 <b>Keeping it alive</b>\n/date — go on a date · /gift /gifts — gift your partner (flowers, chocolate, teddy, cake…)\n"
+            "💞 <b>Keeping it alive</b>\n/date — go on a date · /gift /gifts — gift your partner\n"
             "/sendgift — the full gift shop · /loveletter — send a styled love letter (max 300 chars)\n"
             "/anniversary — days together, milestones &amp; yearly bonus · /honeymoon — a 6h trip after your wedding\n"
             "/couplequest — two shared daily tasks · /lovestreak — daily check-in streak (rewards at 7/30/100 days)\n"
