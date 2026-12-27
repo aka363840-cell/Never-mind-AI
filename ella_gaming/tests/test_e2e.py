@@ -536,6 +536,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".q-row .q-act[aria-label='Remove from queue']").last.click()      # a queued song can be taken out
     expect(page.locator(".q-row")).to_have_count(n - 1)
     expect(page.locator(".fp-tab .fp-badge")).to_be_visible()
+    page.wait_for_timeout(800)                                                  # rows finished sliding in
     first = page.locator(".q-row[data-p]").nth(2).locator(".m-meta b").inner_text()
     g = page.locator(".q-row[data-p]").nth(2).locator(".q-grip").bounding_box()
     page.mouse.move(g["x"] + 10, g["y"] + 10); page.mouse.down(); page.mouse.move(g["x"] + 10, g["y"] + 10 - 140, steps=8); page.mouse.up()   # drag it up
