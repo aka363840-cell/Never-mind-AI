@@ -529,7 +529,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".fp .fp-btn[aria-label=Next]").click()
     expect(page.locator(".fp .fp-info h2")).to_have_text("Song 2")
     page.locator(".fp .fp-btn[aria-label=Previous]").click()                              # back to the first song: two songs are left to drag
-    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()                              # queue
+    page.locator(".fp .fp-tab[aria-label=Queue]").click()                              # queue
     expect(page.locator(".q-sep")).to_have_text(re.compile("Autoplay"), timeout=5000)   # only 1 song was left, so similar songs were added and are shown
     assert page.locator(".q-row").count() > 3
     n = page.locator(".q-row").count()
@@ -543,7 +543,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".fp-room")).to_be_visible()                                  # "Listen together" lives in the top bar, behind a confirmation
     expect(page.locator(".fp-tab.is-auto span:not(.mu-ripple)")).to_have_text("Autoplay on")
     expect(page.locator(".fp-by")).to_have_text(re.compile("Added by you|Autoplay"))
-    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
+    page.locator(".fp .fp-tab[aria-label=Queue]").click()
     page.evaluate("""() => {
       document.documentElement.style.setProperty("--safe-t", "16px");
       document.documentElement.style.setProperty("--safe-b", "16px");
@@ -582,7 +582,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".m-row-main:visible", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
-    page.locator(".fp .p-bar .ib[aria-label=Queue]").click()
+    page.locator(".fp .fp-tab[aria-label=Queue]").click()
     expect(page.locator(".q-row").first).to_be_visible()
     expect(page.locator(".q-row.on")).to_have_count(1)
     expect(page.locator(".q-row", has_text="Unified Song")).to_have_count(1)

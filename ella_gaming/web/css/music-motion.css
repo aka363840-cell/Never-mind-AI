@@ -6,7 +6,7 @@
    ========================================================================== */
 
 :root {
-  --mm-bg: #08050e;
+  --mm-bg: #09090a;
   --mm-glass: rgba(255, 240, 248, 0.058);
   --mm-glass-2: rgba(255, 240, 248, 0.105);
   --mm-glass-3: rgba(255, 240, 248, 0.16);
@@ -17,7 +17,7 @@
   --mm-gold: #f6d79a;
   --mm-lilac: #cbb8ff;
   --mm-mint: #6ef0b7;
-  --mm-ink: #220d19;
+  --mm-ink: #161719;
   --mm-grad: linear-gradient(135deg, #ff85ad 0%, #ffad96 52%, #ffd79e 100%);
   --mm-grad-gold: linear-gradient(135deg, #ffe7b5 0%, #f5c36b 55%, #ff9bb8 100%);
   --mm-grad-cool: linear-gradient(135deg, #cbb8ff 0%, #ff8fb1 100%);
@@ -52,7 +52,7 @@ body.mu-playing:has(.mu-page) .aurora i:nth-child(1) {
   opacity: 0.22;
 }
 body:has(.mu-page) .nav {
-  background: rgba(16, 10, 24, 0.84);
+  background: rgba(16,17,18, 0.84);
   border-color: var(--mm-edge-hi);
   box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
@@ -372,7 +372,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   margin: 0 0 18px;
   padding: 5px;
   border-radius: 99px;
-  background: rgba(18, 11, 26, 0.82);
+  background: rgba(17,18,20, 0.82);
   border: 1px solid var(--mm-edge-hi);
   backdrop-filter: blur(22px) saturate(1.45);
   -webkit-backdrop-filter: blur(22px) saturate(1.45);
@@ -532,12 +532,12 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .hm-room.mine {
   background:
     radial-gradient(120% 100% at 15% 0%, rgba(255, 184, 210, 0.42), transparent 55%),
-    linear-gradient(145deg, #c64279 0%, #6b265f 56%, #24133a 100%);
+    linear-gradient(145deg, #c64279 0%, #44474d 56%, #242629 100%);
 }
 .mu-page .hm-room.pub {
   background:
     radial-gradient(120% 100% at 85% 0%, rgba(255, 232, 168, 0.45), transparent 55%),
-    linear-gradient(145deg, #e2804c 0%, #a93b60 58%, #34173c 100%);
+    linear-gradient(145deg, #e2804c 0%, #a93b60 58%, #27292c 100%);
 }
 .mu-page .hm-room:active {
   transform: scale(0.955);
@@ -662,7 +662,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   }
 }
 .mu-page .mu-spot-shade {
-  background: linear-gradient(180deg, rgba(8, 5, 14, 0.08) 12%, rgba(8, 5, 14, 0.42) 52%, rgba(8, 5, 14, 0.94) 98%);
+  background: linear-gradient(180deg, rgba(9,9,10, 0.08) 12%, rgba(9,9,10, 0.42) 52%, rgba(9,9,10, 0.94) 98%);
 }
 .mu-page .mu-spot-copy small {
   display: inline-flex;
@@ -1099,7 +1099,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   animation: emoHeart 2.4s ease-in-out infinite;
 }
 .mu-page .lb-page .lb-ic.red {
-  background: linear-gradient(135deg, #b83b5e, #6a2c70);
+  background: linear-gradient(135deg, #b83b5e, #494c53);
   box-shadow: 0 10px 24px -10px rgba(184, 59, 94, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .mu-page .lb-page .lb-go {
@@ -1137,13 +1137,13 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 
 /* ---------- Library Bottom Sheets ---------- */
 .lb-scrim {
-  background: rgba(6, 3, 12, 0.68);
+  background: rgba(7,7,8, 0.68);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 .lb-sheet {
   border-radius: 30px 30px 0 0;
-  background: linear-gradient(180deg, rgba(44, 26, 56, 0.98), rgba(18, 11, 26, 0.99));
+  background: linear-gradient(180deg, rgba(39,40,43, 0.98), rgba(17,18,20, 0.99));
   border-color: var(--mm-edge-hi);
   box-shadow: 0 -24px 60px -20px rgba(0, 0, 0, 0.85);
   animation: sheetUp 0.4s var(--mm-spring);
@@ -1189,7 +1189,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 /* ---------- Mini Player Capsule ---------- */
 .mini {
   border-radius: 22px;
-  background: linear-gradient(115deg, rgba(46, 26, 58, 0.94), rgba(22, 14, 34, 0.96));
+  background: linear-gradient(115deg, rgba(39,41,45, 0.94), rgba(23,24,25, 0.96));
   border: 1px solid rgba(255, 210, 228, 0.24);
   box-shadow: 0 22px 48px -18px #000, 0 0 0 1px rgba(255, 143, 177, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(22px) saturate(1.45);
@@ -1233,7 +1233,7 @@ body.mu-playing .mini {
 /* ---------- Full Player Cinematic Experience ---------- */
 .fp {
   animation: mu-sheet 0.38s var(--mm-silk) both;
-  background: #0a0611;
+  background: #0b0b0c;
 }
 .fp.is-closing {
   animation: mmSlideOut 0.24s ease-in forwards;
@@ -1434,7 +1434,7 @@ body.mu-playing .fp .fp-btn.big::before {
 .fp .q-row.drag {
   transform: translateY(var(--dy, 0)) scale(1.03);
   border-color: rgba(255, 143, 177, 0.65);
-  background: rgba(54, 32, 68, 0.96);
+  background: rgba(47,49,53, 0.96);
   box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85), 0 0 22px -10px rgba(255, 143, 177, 0.6);
   transition: none;
 }
@@ -1471,7 +1471,7 @@ body.mu-playing .fp .fp-btn.big::before {
   background:
     radial-gradient(120% 120% at 0% 0%, rgba(255, 133, 173, 0.35), transparent 55%),
     radial-gradient(120% 120% at 100% 100%, rgba(162, 118, 255, 0.38), transparent 55%),
-    linear-gradient(155deg, #2b163e 0%, #140c24 100%);
+    linear-gradient(155deg, #27292d 0%, #171819 100%);
   box-shadow: 0 24px 52px -26px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   animation: mmRise 0.45s var(--mm-silk) both;
 }
@@ -1633,7 +1633,7 @@ body.mu-playing .fp .fp-btn.big::before {
   }
 
   body:has(.mu-page) .nav {
-    background: rgba(16, 10, 24, 0.98);
+    background: rgba(16,17,18, 0.98);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }

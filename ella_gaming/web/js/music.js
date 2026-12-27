@@ -483,7 +483,7 @@ export function renderListen(ctx) {
   const subNav = h("nav", { class: "ln", role: "tablist", "aria-label": "Listen sections" }, h("i", { class: "ln-pill" }), ...subBtns);
   const lnHead = (title) => h("div", { class: "ln-head" }, h("h1", { class: "ln-h1" }, title),
     ctx.openProfile ? h("button", { class: "ln-me", type: "button", "aria-label": "Profile", onclick: () => ctx.openProfile() }, ctx.avatar ? ctx.avatar({ ...(ctx.me || {}) }) : null) : null);
-  const homeHead = lnHead("Home");
+  const homeHead = lnHead("Listen Now");
   const panes = { home, search: searchPane, library: libPane };
   let sec = "home";
   function setSec(k) {
@@ -722,12 +722,10 @@ function openFull(ctx) {
   const mk = (label, fn, cls = "") => h("button", { class: "fp-btn " + cls, "aria-label": label, onclick: fn });
   const bShuf = mk("Shuffle", setShuffle), bPrev = mk("Previous", prev), bPlay = mk("Play / pause", toggle, "big"), bNext = mk("Next", () => next(false)), bRep = mk("Repeat", setRepeat);
   bShuf.replaceChildren(icon("shuffle")); bPrev.replaceChildren(icon("previous")); bNext.replaceChildren(icon("next"));
-  const toggleQueue = () => { showQueue = !showQueue; paint(); };
-  const queueBtn = h("button", { class: "ib", "aria-label": "Queue", onclick: toggleQueue }, icon("queue"));
-  const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => { const s = cur(); if (!s) return; const willLike = !isLiked(s); toggleLike(s); if (willLike) spawnBurst(heartBtn); } }, icon("heart"));
+    const heartBtn = h("button", { class: "ib fp-heart", "aria-label": "Like", onclick: () => { const s = cur(); if (!s) return; const willLike = !isLiked(s); toggleLike(s); if (willLike) spawnBurst(heartBtn); } }, icon("heart"));
   const queueEl = h("div", { class: "fp-queue", hidden: true });
   const lyrEl = h("div", { class: "fp-lyrics", hidden: true, "aria-live": "off" });
-  const tab = (ic, label, fn) => h("button", { class: "fp-tab", type: "button", onclick: () => { tg.haptic("light"); fn(); } }, icon(ic), h("span", {}, label));
+  const tab = (ic, label, fn) => h("button", { class: "fp-tab", type: "button", "aria-label": label, onclick: () => { tg.haptic("light"); fn(); } }, icon(ic), h("span", {}, label));
   const bLyr = tab("lyrics", "Lyrics", () => { showLyr = !showLyr; if (showLyr) showQueue = false; paint(); if (showLyr) loadLyrics(); });
   const bAuto = tab("infinity", "Autoplay", setAuto);
   bAuto.classList.add("is-auto");
@@ -739,13 +737,23 @@ function openFull(ctx) {
     const songs = Q.order.map((i) => Q.songs[i]).slice(Q.pos);
     confirmSheet("Listen together", `Start a Music room with this queue (${songs.length} song${songs.length === 1 ? "" : "s"})? You become the host and can invite friends with a link.`, "Start room", () => { close(); hooks.startRoom(ctx, songs); });
   };
-  const roomBtn = hooks.startRoom ? h("button", { class: "ib fp-room", type: "button", "aria-label": "Listen together", onclick: startTogether }, icon("listen")) : null;
-  const tabs = h("div", { class: "fp-tabs", role: "toolbar", "aria-label": "Player sections" }, bLyr, bAuto, bQ);
-  const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-info" }, title, artist, addedBy, srcPill),
-    h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bShuf, bPrev, bPlay, bNext, bRep),
+  const roomBtn = hooks.startRoom ? h("button", { class: "fp-tab fp-room", type: "button", "aria-label": "Listen together", onclick: () => { tg.haptic("light"); startTogether(); } }, icon("listen"), h("span", {}, "Together")) : null;
+  const moreBtn = h("button", { class: "fp-more", type: "button", "aria-label": "More options", onclick: () => { const s = cur(); if (s) { tg.haptic("light"); songMenu(s); } } }, icon("more"));
+  const tabs = h("div", { class: "fp-tabs", role: "toolbar", "aria-label": "Player sections" }, bLyr, bAuto, roomBtn, bQ);
+  // volume: the phone's own buttons control it on iOS (the page cannot), so the slider only shows where the page can set it
+  const canVol = (() => { try { const v = audio.volume; audio.volume = v > 0.5 ? 0.4 : 0.9; const ok = audio.volume !== v; audio.volume = v; return ok; } catch { return false; } })();
+  let savedVol = 1; try { savedVol = Number(localStorage.getItem("ella.vol")); if (!(savedVol >= 0 && savedVol <= 1) || localStorage.getItem("ella.vol") == null) savedVol = 1; } catch {}
+  const vol = h("input", { type: "range", min: "0", max: "100", value: String(Math.round(savedVol * 100)), class: "fp-seek fp-vol", "aria-label": "Volume" });
+  const volRow = canVol ? h("div", { class: "fp-volrow" }, icon("volLow"), vol, icon("volHigh")) : null;
+  if (canVol) {
+    audio.volume = savedVol; vol.style.setProperty("--p", vol.value + "%");
+    vol.addEventListener("input", () => { audio.volume = vol.value / 100; vol.style.setProperty("--p", vol.value + "%"); try { localStorage.setItem("ella.vol", String(vol.value / 100)); } catch {} });
+  }
+  const main = h("div", { class: "fp-main" }, cover, lyrEl, h("div", { class: "fp-titlerow" }, h("div", { class: "fp-info" }, title, artist, addedBy, srcPill), h("div", { class: "fp-acts" }, heartBtn, moreBtn)),
+    h("div", { class: "fp-seekrow" }, seek, h("div", {}, t0, t1)), h("div", { class: "fp-ctrl" }, bPrev, bPlay, bNext), volRow,
     null);
   const el = h("div", { class: "player fp", role: "dialog", "aria-modal": "true", "aria-label": "Now playing" },
-    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing"), roomBtn, heartBtn, queueBtn), main, queueEl, tabs);
+    bg, h("div", { class: "p-bar" }, h("button", { class: "back", "aria-label": "Close", onclick: close }, icon("back")), h("div", { class: "p-title" }, "Now playing")), main, queueEl, tabs);
   swipe(cover, { left: () => next(false), right: prev, down: close });
   // Live spring-tilt feedback while dragging the cover art
   {
@@ -785,7 +793,7 @@ function openFull(ctx) {
     bRep.replaceChildren(icon("repeat"), ...(Q.repeat === "one" ? [h("sup", {}, "1")] : []));
     bRep.setAttribute("aria-label", Q.repeat === "off" ? "Repeat off" : Q.repeat === "one" ? "Repeat one" : "Repeat all");
     bRep.classList.toggle("on", Q.repeat !== "off");
-    queueBtn.setAttribute("aria-expanded", String(showQueue));
+    el.classList.toggle("is-paused", !Q.playing);
     main.hidden = showQueue; queueEl.hidden = !showQueue;
     cover.hidden = showLyr; bLyr.setAttribute("aria-pressed", String(showLyr)); bLyr.classList.toggle("on", showLyr);
     lyrEl.hidden = !showLyr; main.classList.toggle("with-lyrics", showLyr);
@@ -802,9 +810,9 @@ function openFull(ctx) {
           p > Q.pos ? grip(p) : null);
         rows.push(row);
       });
-      queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
-        Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null,
-        Q.auto && Q.autoPage > 0 && Q.autoMore && !Q.pending ? h("button", { class: "q-more", type: "button", onclick: () => { tg.haptic("light"); fillAuto(true); } }, "More similar songs") : null);
+      queueEl.replaceChildren(h("div", { class: "q-head" }, h("h3", {}, "Up next"), bShuf, bRep, h("button", { class: "fp-pill" + (Q.auto ? " on" : ""), "aria-pressed": String(Q.auto), onclick: setAuto }, Q.auto ? "Autoplay on" : "Autoplay off")), ...rows,
+        ...[Q.pending ? h("div", { class: "fp-lyr-note" }, "Finding similar songs…") : null,
+          Q.auto && Q.autoPage > 0 && Q.autoMore && !Q.pending ? h("button", { class: "q-more", type: "button", onclick: () => { tg.haptic("light"); fillAuto(true); } }, "More similar songs") : null].filter(Boolean));
     }
   }
   async function loadLyrics() {
