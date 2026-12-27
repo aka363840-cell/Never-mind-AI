@@ -4,7 +4,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { call, getToken, login, ApiError } from "./api.js";
 import { API_BASE } from "./config.js";
-import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=59";
+import { audio, hooks, art, fmt, srcOf, sourceOf, spawnBurst } from "./music.js?v=60";
 
 const W = () => window.Telegram && window.Telegram.WebApp;
 const errText = (e) => (e instanceof ApiError ? (e.code === "network" ? "No connection. Check your internet." : e.message) : "Something went wrong.");
@@ -16,15 +16,27 @@ export function bedroomParam() {
   return m[1].startsWith("G") ? { group: m[1].slice(1) } : { code: m[1] };
 }
 
-function overlay(ctx, titleText, build) {
-  let closed = false, onClose = null;
+function overlay(ctx, titleText, build, keep = false) {
+  // keep: Back / the app's back button / switching tab only MINIMIZE this page (it keeps running); `close` really closes it
+  let closed = false, onClose = null, min = false;
   const body = h("div", { class: "m-ov-body" });
+  const layer = () => (keep ? minimize() : close());
   const el = h("div", { class: "player m-ov", role: "dialog", "aria-modal": "true", "aria-label": titleText },
-    h("div", { class: "p-bar" }, h("button", { class: "back", onclick: () => close() }, icon("back"), "Back"), h("div", { class: "p-title" }, titleText)), body);
-  function close() { if (closed) return; closed = true; ctx.popLayer(close); el.classList.add("is-closing"); setTimeout(() => { el.remove(); if (onClose) onClose(); }, 210); }
-  document.querySelector("#overlay-root").append(el); ctx.pushLayer(close);
-  build(body, close, (f) => { onClose = f; });
-  return { el, body, close };
+    h("div", { class: "p-bar" }, h("button", { class: "back", onclick: layer }, icon("back"), keep ? "Minimize" : "Back"), h("div", { class: "p-title" }, titleText)), body);
+  function close() { if (closed) return; closed = true; ctx.popLayer(layer); el.classList.add("is-closing"); setTimeout(() => { el.remove(); if (onClose) onClose(); }, 210); }
+  function minimize() { if (closed || min) return; min = true; ctx.popLayer(layer); el.classList.add("is-min"); if (keep) keep.onMin && keep.onMin(true); }
+  function restore() { if (closed || !min) return; min = false; el.classList.remove("is-min"); ctx.pushLayer(layer); if (keep) keep.onMin && keep.onMin(false); }
+  document.querySelector("#overlay-root").append(el); ctx.pushLayer(layer);
+  build(body, close, (f) => { onClose = f; }, { minimize, restore, isMin: () => min });
+  return { el, body, close, minimize, restore };
+}
+
+let activeRoom = null;                                                // the music room this phone is in (it keeps running while minimized)
+function inRoomAlready(ctx, code) {
+  if (!activeRoom) return false;
+  activeRoom.restore();
+  if (!code || code !== activeRoom.code) ctx.toast("You are in a music room already. Leave it first.");
+  return true;
 }
 
 // ------------------------------------------------------------------ Listen tab -> "Together": create / join / live rooms
@@ -32,6 +44,7 @@ export function togetherHub(ctx) {
   const list = h("div", { class: "br-list" });
   const codeIn = h("input", { type: "text", placeholder: "Room code", maxlength: "6", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-label": "Room code" });
   const create = async () => {
+    if (inRoomAlready(ctx)) return;
     try { const r = await call("POST", "/api/bedroom/rooms", {}); openBedroom(ctx, { code: r.code, link: r.link, fresh: true }); }
     catch (e) { ctx.toast(errText(e)); }
   };
@@ -79,6 +92,7 @@ function roomCard(ctx, r, join) {
 const EMOJI = ["💎", "👑", "❤️", "🔥", "😂", "😮", "🎶", "😍"];
 // Solo player -> "Listen together": create a room that starts with the songs of the queue
 hooks.startRoom = async (ctx, songs) => {
+  if (inRoomAlready(ctx)) return;
   try { const r = await call("POST", "/api/bedroom/rooms", {}); openBedroom(ctx, { code: r.code, link: r.link, fresh: true, seed: songs }); }
   catch (e) { ctx.toast(errText(e)); }
 };
@@ -91,7 +105,26 @@ export async function openBedroom(ctx, opt) {
   } else if (!link) {
     try { link = (await call("GET", "/api/bedroom/rooms/" + code)).link || ""; } catch (e) { ctx.toast(e instanceof ApiError && e.status === 404 ? "This music room is closed." : errText(e)); return; }
   }
-  overlay(ctx, "💎 Music room", (body, close, setOnClose) => {
+  if (inRoomAlready(ctx, code)) return;
+  const miniKeep = { onMin: (m) => { if (roomMini) { roomMini.hidden = !m; document.body.classList.toggle("has-mini", m); } } };
+  let roomMini = null;
+  overlay(ctx, "💎 Music room", (body, close, setOnClose, ovApi) => {
+    activeRoom = { code, restore: () => ovApi.restore() };
+    // the little bar that stays on every tab while the room is minimized
+    const miniArt = h("span", { class: "mini-art" }), miniT = h("b", {}), miniS = h("small", {});
+    const miniPlay = h("button", { class: "ib", type: "button", "aria-label": "Play / pause", onclick: (e) => { e.stopPropagation(); ctl({ t: room && room.playing ? "pause" : "play" })(); } }, icon("play"));
+    roomMini = h("div", { class: "mini room-mini", hidden: true }, h("div", { class: "mini-bar" }),
+      h("div", { class: "mini-main", role: "button", tabindex: "0", "aria-label": "Open music room", onclick: () => { tg.haptic("light"); ovApi.restore(); } }, miniArt, h("span", { class: "m-meta" }, miniT, miniS), miniPlay));
+    document.body.append(roomMini);
+    let miniImg = "";
+    const paintMini = () => {
+      if (!room) return;
+      const c = cur();
+      miniT.textContent = c ? c.title : "Music room"; miniS.textContent = `💎 ${room.title || "Music room"} · ${room.members.length} listening`;
+      const img = (c && c.image) || "";
+      if (img !== miniImg) { miniImg = img; miniArt.replaceChildren(art(img, "xs", (c && c.title) || "")); }
+      miniPlay.replaceChildren(room.playing ? icon("pause") : icon("play"));
+    };
     let ws = null, room = null, off = 0, bestRtt = 1e9, stopped = false, retry = 0, hbt = null, driftT = null, lastSrc = "", lastIdx = -2, me = null, tab = "queue";
     let qSig = "", mSig = "", unread = 0, feed = [], lyr = null, lyrFor = "", lyrIdx = -2, tickT = null, rafT = 0;
     hooks.room = true;
@@ -371,6 +404,7 @@ export async function openBedroom(ctx, opt) {
       const img = (s && s.image) || "";
       if (img !== lastCover) { lastCover = img; const t = (room && room.queue && room.queue[room.idx] && room.queue[room.idx].title) || ""; cover.replaceChildren(art(img, "lg", t)); bg.style.backgroundImage = img ? `url("${img.replace(/"/g, "%22")}")` : ""; }
       bPlay.replaceChildren(room.playing ? icon("pause") : icon("play"));
+      paintMini();
       bRep.replaceChildren(icon("repeat"), ...(room.repeat === "one" ? [h("sup", {}, "1")] : [])); bRep.classList.toggle("on", room.repeat !== "off"); bRep.setAttribute("aria-pressed", String(room.repeat !== "off"));
       autoTxt.textContent = room.auto ? "Autoplay on" : "Autoplay off"; autoBtn.classList.toggle("on", !!room.auto); autoBtn.setAttribute("aria-pressed", String(!!room.auto));
       const ok = canCtl();
@@ -454,8 +488,9 @@ export async function openBedroom(ctx, opt) {
       audio.removeEventListener("ended", onEnded); audio.removeEventListener("error", onErr);
       try { if (ws) ws.close(); } catch {}
       audio.pause(); audio.removeAttribute("src"); audio.load();
-      hooks.room = false;
+      hooks.room = false; activeRoom = null;
+      if (roomMini) { roomMini.remove(); roomMini = null; document.body.classList.remove("has-mini"); }
       setTimeout(() => window.dispatchEvent(new Event("ella:room-left")), 600);
     });
-  });
+  }, miniKeep);
 }

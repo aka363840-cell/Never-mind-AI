@@ -153,3 +153,5 @@
 .br-auto.on svg{stroke:#2a0f1c}
 .lb-cancel{display:block;width:100%;margin-top:8px;height:44px;border-radius:13px;color:var(--muted);font-weight:700}
 .fp-room{margin-left:auto}
+.m-ov.is-min{display:none!important}
+.room-mini .mini-main small{color:#ffc3a0}

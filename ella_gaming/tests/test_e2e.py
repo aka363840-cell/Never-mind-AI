@@ -503,7 +503,11 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".hm-room")).to_have_count(1)
     expect(page.locator(".hm-room-start")).to_contain_text("Start a Music room")
     assert page.locator(".hm-room-start").evaluate("(e) => Math.abs(e.getBoundingClientRect().width - e.parentElement.getBoundingClientRect().width) < 1")
+    page.evaluate("document.documentElement.classList.remove('lite')")                 # the sandbox has few CPU cores, so perf.js started in lite mode
     assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
+    page.evaluate("document.documentElement.classList.add('lite')")
+    assert page.locator(".hm-room-start .hm-room-ico").evaluate("(e) => getComputedStyle(e).animationName") == "none"      # lite mode: decorative loops are off
+    page.evaluate("document.documentElement.classList.remove('lite')")
     assert page.locator(".hm-room-start .hm-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationIterationCount") == "infinite"

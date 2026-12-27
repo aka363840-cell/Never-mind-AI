@@ -523,11 +523,14 @@ export function renderListen(ctx) {
       livePill), seg, solo, tog));
   // the section bar folds into a compact pill while you scroll down and opens again when you scroll up; it hides under the keyboard
   let lastY = window.scrollY;
-  const onScroll = () => {
+  let tick = 0;
+  const paintScroll = () => {
+    tick = 0;
     const y = window.scrollY, d = y - lastY;
     if (Math.abs(d) > 6) { subNav.classList.toggle("compact", d > 0 && y > 80); lastY = y; }
     bar.classList.toggle("on", y > 90 && !subNav.hidden);
   };
+  const onScroll = () => { if (!tick) tick = requestAnimationFrame(paintScroll); };         // at most one style update per frame
   const cleanup = () => { window.removeEventListener("scroll", onScroll); document.removeEventListener("pointerdown", outside, true); clearInterval(poll); subNav.remove(); bar.remove(); document.body.classList.remove("has-lnav", "kb-open"); };
   const poll = setInterval(() => { if (!solo.isConnected && !tog.isConnected) cleanup(); }, 400);
   window.addEventListener("scroll", onScroll, { passive: true });
