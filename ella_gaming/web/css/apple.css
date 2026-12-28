@@ -249,3 +249,10 @@ html.lite .fp-bg,html.lite .br-bg{filter:blur(26px) saturate(.3)!important}
 .fp.fp .fp-info p{color:rgba(255,255,255,.72)!important;-webkit-text-fill-color:rgba(255,255,255,.72)!important;opacity:1!important}
 .br-song b,.br-player .br-song b{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;opacity:1!important}
 .br-song small{color:rgba(255,255,255,.72)!important;-webkit-text-fill-color:rgba(255,255,255,.72)!important;opacity:1!important}
+/* the cover's big dark shadow was painted OVER the song name/artist: lift the text above it and give it a soft glow */
+.fp.fp .fp-info,.fp.fp .fp-titlerow{position:relative;z-index:3}
+.br-song{position:relative!important;z-index:3;align-items:center;text-align:center;max-width:94%;width:100%}
+.br-song b{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;text-shadow:0 0 18px rgba(255,255,255,.38),0 1px 2px rgba(0,0,0,.5)}
+.br-song small{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;text-shadow:0 0 12px rgba(255,255,255,.25)}
+.fp.fp .fp-info h2{text-shadow:0 0 18px rgba(255,255,255,.38),0 1px 2px rgba(0,0,0,.5)!important}
+.fp.fp .fp-info p{text-shadow:0 0 12px rgba(255,255,255,.25)}
