@@ -231,13 +231,21 @@ def parse_horoscope_ganesha(raw) -> str | None:
 
 
 def parse_wyr(d) -> tuple[str, str] | None:
+    if isinstance(d, list) and d:
+        d = d[0]
     if not isinstance(d, dict):
         return None
-    s = _clean(d.get("question"), 400)
-    s = re.sub(r"^(?:would you rather|what would you rather)\s+", "", s, flags=re.I).strip().rstrip(" ?")
-    a, sep, b = s.partition(" or ")
-    a, b = a.strip(" ,"), b.strip(" ,")
-    return (a, b) if sep and 4 <= len(a) <= 180 and 4 <= len(b) <= 180 else None
+    q = d.get("question") or d.get("text") or d.get("wyr") or d.get("prompt")      # the API also sends a "translations" block: ignored
+    s = _clean(q, 400)
+    s = re.sub(r"^(?:would you rather|what would you rather|do you rather)[,:]?\s+", "", s, flags=re.I).strip().rstrip(" ?.!")
+    parts = re.split(r",?\s+or\s+", s, flags=re.I)
+    if len(parts) < 2:
+        return None
+    for cut in range(1, len(parts)):                                               # split at the first " or " that leaves two usable halves
+        a, b = (" or ".join(parts[:cut])).strip(" ,"), (" or ".join(parts[cut:])).strip(" ,")
+        if 2 <= len(a) <= 180 and 2 <= len(b) <= 180:
+            return a, b
+    return None
 
 
 def parse_trivia_opentdb(d) -> tuple[str, list[str], int] | None:

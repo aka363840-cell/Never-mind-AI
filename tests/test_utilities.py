@@ -118,6 +118,7 @@ def test_live_trivia_and_wyr_parsers():
     assert F.parse_trivia_alt(alt) == ("Which planet is closest to the Sun?", ["Mercury", "Venus", "Earth", "Mars"], 0)
     assert F.parse_trivia_alt([]) is None
     assert F.parse_wyr({"question": "Would you rather be able to fly or turn invisible?"}) == ("be able to fly", "turn invisible")
+    assert F.parse_wyr({"question": "Would you rather be able to breathe underwater or fly?", "translations": {"de": "x"}}) == ("be able to breathe underwater", "fly")
     assert F.parse_wyr({"question": "No choice here"}) is None
     assert F.parse_wyr({}) is None
 

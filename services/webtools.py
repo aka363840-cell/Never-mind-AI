@@ -861,7 +861,7 @@ async def probe_live() -> list[tuple[str, str]]:
         ("domain (rdap)", "json", "https://rdap.org/domain/example.com", lambda d: d.get("ldhName") if isinstance(d, dict) else None),
         ("pincode", "json", "https://api.postalpincode.in/pincode/110001", lambda d: "ok" if isinstance(d, list) and d and d[0].get("Status") == "Success" else None),
         ("ifsc", "json", "https://ifsc.razorpay.com/SBIN0000691", lambda d: d.get("BANK") if isinstance(d, dict) else None),
-        ("holidays", "json", "https://date.nager.at/api/v3/PublicHolidays/2026/IN", lambda d: f"{len(d)} days" if isinstance(d, list) and d else None),
+        ("holidays", "json", "https://date.nager.at/api/v3/PublicHolidays/2026/US", lambda d: f"{len(d)} days" if isinstance(d, list) and d else None),
         ("color name", "json", "https://www.thecolorapi.com/id?hex=ff5733", lambda d: ((d or {}).get("name") or {}).get("value") if isinstance(d, dict) else None),
         ("tv show", "json", "https://api.tvmaze.com/singlesearch/shows?q=lost", lambda d: d.get("name") if isinstance(d, dict) else None),
         ("cocktail", "json", "https://www.thecocktaildb.com/api/json/v1/1/search.php?s=margarita", lambda d: "ok" if isinstance(d, dict) and d.get("drinks") else None),
