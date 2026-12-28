@@ -1,5 +1,5 @@
 /* Apple Music-style Now Playing + mini player. Loaded last; only the Listen player / mini bar are touched. */
-:root{--am-red:#fa2d48;--am-font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
+:root{--am-red:#3ea6ff;--am-font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif}
 
 /* ---------- Now Playing ---------- */
 .fp.fp{font-family:var(--am-font);background:#0b0b0d}
@@ -145,14 +145,14 @@ html.lite .mini.mini{background:rgba(40,40,44,.97)!important}
    Apple-style type, cards and lists. Pink-peach gradients make way for white + Apple red.
    ===================================================================== */
 body:has(.mu-page){--display:var(--am-font);background:
-  radial-gradient(110% 70% at 90% -8%,rgba(255,107,87,.16),transparent 56%),
+  radial-gradient(110% 70% at 90% -8%,rgba(62,130,255,.16),transparent 56%),
   radial-gradient(90% 60% at -14% 32%,rgba(62,166,255,.11),transparent 62%),
-  radial-gradient(100% 70% at 50% 120%,rgba(255,196,110,.09),transparent 62%),#0b0b0e}
+  radial-gradient(100% 70% at 50% 120%,rgba(120,200,255,.09),transparent 62%),#0b0b0e}
 body:has(.mu-page)::before{display:none}
-body:has(.mu-page) .aurora i:nth-child(1){background:#ff6b57;opacity:.07}
+body:has(.mu-page) .aurora i:nth-child(1){background:#2f6bff;opacity:.07}
 body:has(.mu-page) .aurora i:nth-child(2){background:#3ea6ff;opacity:.06}
-body:has(.mu-page) .aurora i:nth-child(3){background:#ffd9a0;opacity:.03}
-.m-ov:not(.fp){background:radial-gradient(100% 50% at 90% -6%,rgba(255,107,87,.13),transparent 60%),radial-gradient(80% 50% at -10% 40%,rgba(62,166,255,.09),transparent 62%),#0b0b0e}
+body:has(.mu-page) .aurora i:nth-child(3){background:#bfe3ff;opacity:.03}
+.m-ov:not(.fp){background:radial-gradient(100% 50% at 90% -6%,rgba(62,130,255,.13),transparent 60%),radial-gradient(80% 50% at -10% 40%,rgba(62,166,255,.09),transparent 62%),#0b0b0e}
 .m-ov:not(.fp) .p-bar{background:rgba(11,11,14,.9)}
 
 /* header */

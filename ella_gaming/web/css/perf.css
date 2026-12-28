@@ -15,7 +15,7 @@ body:has(.lb-sheet) .aurora i{animation-play-state:paused}
 html.lite *,html.lite *::before,html.lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.lite .aurora{display:none}
 html.lite .fp-bg,html.lite .br-bg{filter:blur(26px) saturate(1.1)!important;transform:scale(1.25)!important}
-html.lite .mini,html.lite .ln,html.lite .ln-bar,html.lite .lb-sheet,html.lite .nav,html.lite .p-bar{background-color:rgba(20,13,28,.97)!important}
+html.lite .mini,html.lite .ln,html.lite .ln-bar,html.lite .lb-sheet,html.lite .nav,html.lite .p-bar{background-color:rgba(13,19,28,.97)!important}
 html.lite .lb-scrim,html.lite .backdrop{background:rgba(6,3,10,.82)!important}
 /* decorative loops off; spinners, equalisers and loading skeletons keep moving */
 html.lite :is(.mu-page,.fp,.mini,.m-ov,.br-hub,.br-card) *:not(.eq):not(.eq i):not(.br-eq i):not(.mu-skel i):not(.m-skel):not(.skel):not(.spinner):not(.m-intro-wave i):not(.mu-live-eq i):not(.hm-room-start):not(.hm-room-start *):not(.fp-room):not(.fp-room *),

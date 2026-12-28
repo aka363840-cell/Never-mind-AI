@@ -7,20 +7,20 @@
 
 :root {
   --mm-bg: #09090a;
-  --mm-glass: rgba(255, 240, 248, 0.058);
-  --mm-glass-2: rgba(255, 240, 248, 0.105);
-  --mm-glass-3: rgba(255, 240, 248, 0.16);
-  --mm-edge: rgba(255, 234, 244, 0.11);
-  --mm-edge-hi: rgba(255, 214, 228, 0.24);
-  --mm-rose: #ff8fb1;
+  --mm-glass: rgba(244,248,251, 0.058);
+  --mm-glass-2: rgba(244,248,251, 0.105);
+  --mm-glass-3: rgba(244,248,251, 0.16);
+  --mm-edge: rgba(240,245,249, 0.11);
+  --mm-edge-hi: rgba(226,235,243, 0.24);
+  --mm-rose: #97ccf7;
   --mm-peach: #ffc799;
   --mm-gold: #f6d79a;
-  --mm-lilac: #cbb8ff;
+  --mm-lilac: #cdd9ea;
   --mm-mint: #6ef0b7;
   --mm-ink: #161719;
-  --mm-grad: linear-gradient(135deg, #ff85ad 0%, #ffad96 52%, #ffd79e 100%);
-  --mm-grad-gold: linear-gradient(135deg, #ffe7b5 0%, #f5c36b 55%, #ff9bb8 100%);
-  --mm-grad-cool: linear-gradient(135deg, #cbb8ff 0%, #ff8fb1 100%);
+  --mm-grad: linear-gradient(135deg, #8ec7f6 0%, #ffad96 52%, #ffd79e 100%);
+  --mm-grad-gold: linear-gradient(135deg, #ffe7b5 0%, #f5c36b 55%, #a3d1f7 100%);
+  --mm-grad-cool: linear-gradient(135deg, #cdd9ea 0%, #97ccf7 100%);
   --mm-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --mm-silk: cubic-bezier(0.22, 1, 0.36, 1);
   --mm-bounce: cubic-bezier(0.18, 1.45, 0.42, 1);
@@ -29,8 +29,8 @@
 /* ---------- Listen-only ambient stage & nav accent ---------- */
 body:has(.mu-page) {
   background:
-    radial-gradient(110% 70% at 88% -8%, rgba(255, 133, 173, 0.16), transparent 58%),
-    radial-gradient(85% 60% at -12% 35%, rgba(162, 118, 255, 0.13), transparent 62%),
+    radial-gradient(110% 70% at 88% -8%, rgba(142,199,246, 0.16), transparent 58%),
+    radial-gradient(85% 60% at -12% 35%, rgba(128,175,245, 0.13), transparent 62%),
     radial-gradient(75% 55% at 50% 108%, rgba(246, 215, 154, 0.09), transparent 64%),
     var(--mm-bg);
 }
@@ -59,7 +59,7 @@ body:has(.mu-page) .nav {
 body:has(.mu-page) .nav-btn[aria-current=page] {
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 10px 26px -10px rgba(255, 143, 177, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 10px 26px -10px rgba(151,204,247, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.55);
   transition: transform 0.35s var(--mm-spring), background 0.25s, color 0.25s, box-shadow 0.3s;
 }
 body:has(.mu-page) .nav-btn:active {
@@ -193,7 +193,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   width: var(--rs, 160px);
   height: var(--rs, 160px);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 232, 240, 0.55) 0%, rgba(255, 143, 177, 0.22) 45%, transparent 72%);
+  background: radial-gradient(circle, rgba(239,244,248, 0.55) 0%, rgba(151,204,247, 0.22) 45%, transparent 72%);
   pointer-events: none;
   z-index: 6;
   animation: mmRipple 0.62s var(--mm-silk) forwards;
@@ -275,10 +275,10 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #ffe8f0;
-  background: linear-gradient(135deg, rgba(255, 143, 177, 0.16), rgba(246, 215, 154, 0.11));
-  border: 1px solid rgba(255, 200, 215, 0.24);
-  box-shadow: 0 8px 20px -12px rgba(255, 143, 177, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #eff4f8;
+  background: linear-gradient(135deg, rgba(151,204,247, 0.16), rgba(246, 215, 154, 0.11));
+  border: 1px solid rgba(217,229,238, 0.24);
+  box-shadow: 0 8px 20px -12px rgba(151,204,247, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .mu-live-eq {
   display: inline-flex;
@@ -307,7 +307,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   padding: 4px;
   margin: 0 0 14px;
   border-radius: 99px;
-  background: rgba(255, 240, 248, 0.055);
+  background: rgba(244,248,251, 0.055);
   border: 1px solid var(--mm-edge);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -323,7 +323,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   width: calc((100% - 8px) / 2);
   border-radius: 99px;
   background: var(--mm-grad);
-  box-shadow: 0 8px 24px -10px rgba(255, 143, 177, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 24px -10px rgba(151,204,247, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.55);
   transform: translate3d(calc(var(--mi, 0) * 100%), 0, 0);
   transition: transform 0.42s var(--mm-spring);
   pointer-events: none;
@@ -339,7 +339,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   padding: 0 14px;
   border-radius: 99px;
   background: transparent;
-  color: rgba(255, 242, 248, 0.74);
+  color: rgba(246,249,251, 0.74);
   font-size: 13px;
   font-weight: 800;
   transition: color 0.25s, transform 0.2s var(--mm-spring);
@@ -387,8 +387,8 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   left: 5px;
   width: calc((100% - 10px) / 3);
   border-radius: 99px;
-  background: linear-gradient(135deg, #fff6f9 0%, #ffe6ee 55%, #ffdfc4 100%);
-  box-shadow: 0 8px 22px -10px rgba(255, 160, 190, 0.65), inset 0 1px 0 #fff;
+  background: linear-gradient(135deg, #f9fbfc 0%, #edf3f8 55%, #ffdfc4 100%);
+  box-shadow: 0 8px 22px -10px rgba(167,212,248, 0.65), inset 0 1px 0 #fff;
   transform: translate3d(calc(var(--i, 0) * 100%), 0, 0);
   transition: transform 0.44s var(--mm-spring);
 }
@@ -403,7 +403,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   border-radius: 99px;
   font-size: 13px;
   font-weight: 800;
-  color: rgba(242, 226, 236, 0.66);
+  color: rgba(226,235,242, 0.66);
   transition: color 0.25s, transform 0.22s var(--mm-spring);
 }
 .mu-page .ln-b:active {
@@ -531,13 +531,13 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 }
 .mu-page .hm-room.mine {
   background:
-    radial-gradient(120% 100% at 15% 0%, rgba(255, 184, 210, 0.42), transparent 55%),
-    linear-gradient(145deg, #c64279 0%, #44474d 56%, #242629 100%);
+    radial-gradient(120% 100% at 15% 0%, rgba(205,221,234, 0.42), transparent 55%),
+    linear-gradient(145deg, #428bc6 0%, #44474d 56%, #242629 100%);
 }
 .mu-page .hm-room.pub {
   background:
     radial-gradient(120% 100% at 85% 0%, rgba(255, 232, 168, 0.45), transparent 55%),
-    linear-gradient(145deg, #e2804c 0%, #a93b60 58%, #27292c 100%);
+    linear-gradient(145deg, #e2804c 0%, #3b78a9 58%, #27292c 100%);
 }
 .mu-page .hm-room:active {
   transform: scale(0.955);
@@ -606,7 +606,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 246, 250, 0.86);
+  color: rgba(249,251,252, 0.86);
 }
 .mu-page .hm-room b {
   font-family: var(--display);
@@ -619,7 +619,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .hm-room em {
   font-size: 11.5px;
   line-height: 1.3;
-  color: rgba(255, 242, 248, 0.8);
+  color: rgba(246,249,251, 0.8);
 }
 .mu-page .hm-room-start {
   min-height: 118px;
@@ -641,8 +641,8 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 /* ---------- Spotlight Hero Card ---------- */
 .mu-page .mu-spot {
   border-radius: 28px;
-  border: 1px solid rgba(255, 232, 244, 0.16);
-  box-shadow: 0 28px 58px -28px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 143, 177, 0.08);
+  border: 1px solid rgba(239,244,248, 0.16);
+  box-shadow: 0 28px 58px -28px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(151,204,247, 0.08);
   transition: transform 0.34s var(--mm-spring), box-shadow 0.35s, border-color 0.35s;
   animation: mmRise 0.54s var(--mm-silk) 0.06s both;
 }
@@ -650,8 +650,8 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   transform: scale(0.968);
 }
 .mu-page .mu-spot.on {
-  border-color: rgba(255, 143, 177, 0.55);
-  box-shadow: 0 30px 64px -26px rgba(255, 143, 177, 0.5), 0 0 0 1px rgba(255, 143, 177, 0.28);
+  border-color: rgba(151,204,247, 0.55);
+  box-shadow: 0 30px 64px -26px rgba(151,204,247, 0.5), 0 0 0 1px rgba(151,204,247, 0.28);
 }
 .mu-page .mu-spot > .m-art img {
   transition: transform 0.8s var(--mm-silk);
@@ -693,7 +693,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .mu-spot-copy em {
   margin-top: 2px;
   font-size: 12.5px;
-  color: rgba(255, 240, 246, 0.8);
+  color: rgba(244,248,251, 0.8);
 }
 .mu-page .mu-spot-play {
   position: absolute;
@@ -703,7 +703,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   height: 56px;
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 14px 30px -10px rgba(255, 143, 177, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  box-shadow: 0 14px 30px -10px rgba(151,204,247, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   transition: transform 0.32s var(--mm-spring), box-shadow 0.3s;
   overflow: visible;
 }
@@ -712,7 +712,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 165, 194, 0.6);
+  border: 2px solid rgba(172,214,248, 0.6);
   opacity: 0;
   pointer-events: none;
 }
@@ -735,7 +735,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   font-weight: 600;
   font-size: 21px;
   letter-spacing: -0.02em;
-  color: #fff6fa;
+  color: #f9fbfc;
 }
 .mu-page .sec-head .more {
   padding: 6px 12px;
@@ -756,8 +756,8 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   overflow: hidden;
   height: 60px;
   border-radius: 15px;
-  background: linear-gradient(135deg, rgba(255, 240, 248, 0.075), rgba(255, 240, 248, 0.03));
-  border: 1px solid rgba(255, 232, 244, 0.09);
+  background: linear-gradient(135deg, rgba(244,248,251, 0.075), rgba(244,248,251, 0.03));
+  border: 1px solid rgba(239,244,248, 0.09);
   box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition: transform 0.3s var(--mm-spring), background 0.25s, border-color 0.25s, box-shadow 0.25s;
   animation: mmRise 0.45s var(--mm-silk) both;
@@ -767,9 +767,9 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   transform: scale(0.945);
 }
 .mu-page .mu-tile.on {
-  background: linear-gradient(135deg, rgba(255, 143, 177, 0.22), rgba(246, 215, 154, 0.12));
-  border-color: rgba(255, 143, 177, 0.42);
-  box-shadow: 0 12px 26px -14px rgba(255, 143, 177, 0.45);
+  background: linear-gradient(135deg, rgba(151,204,247, 0.22), rgba(246, 215, 154, 0.12));
+  border-color: rgba(151,204,247, 0.42);
+  box-shadow: 0 12px 26px -14px rgba(151,204,247, 0.45);
 }
 .mu-page .mu-tile .m-art.xs {
   width: 60px;
@@ -795,19 +795,19 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .m-card .m-art.md,
 .m-ov .m-card .m-art.md {
   border-radius: 18px;
-  border: 1px solid rgba(255, 232, 244, 0.12);
+  border: 1px solid rgba(239,244,248, 0.12);
   box-shadow: 0 18px 34px -20px #000, inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: transform 0.38s var(--mm-spring), box-shadow 0.35s, border-color 0.3s;
 }
 .mu-page .m-card.on .m-art.md {
-  border-color: rgba(255, 143, 177, 0.62);
-  box-shadow: 0 18px 36px -16px rgba(255, 143, 177, 0.52);
+  border-color: rgba(151,204,247, 0.62);
+  box-shadow: 0 18px 36px -16px rgba(151,204,247, 0.52);
 }
 @media (hover: hover) {
   .mu-page .m-card:hover .m-art.md,
   .m-ov .m-card:hover .m-art.md {
     transform: translateY(-4px) scale(1.02);
-    box-shadow: 0 24px 44px -18px rgba(0, 0, 0, 0.9), 0 0 28px -12px rgba(255, 143, 177, 0.45);
+    box-shadow: 0 24px 44px -18px rgba(0, 0, 0, 0.9), 0 0 28px -12px rgba(151,204,247, 0.45);
   }
 }
 .mu-page .m-fab,
@@ -816,7 +816,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   height: 40px;
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 12px 24px -8px rgba(255, 143, 177, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  box-shadow: 0 12px 24px -8px rgba(151,204,247, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   transition: opacity 0.25s, transform 0.36s var(--mm-spring);
 }
 .mu-page .m-card.on .m-fab {
@@ -837,7 +837,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid transparent;
-  background: linear-gradient(100deg, rgba(255, 240, 248, 0.025), transparent 72%);
+  background: linear-gradient(100deg, rgba(244,248,251, 0.025), transparent 72%);
   transition: transform 0.28s var(--mm-spring), background 0.24s, border-color 0.24s, box-shadow 0.24s;
   animation: mmRise 0.4s var(--mm-silk) both;
   animation-delay: calc(var(--st, 0) * 32ms);
@@ -853,9 +853,9 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 }
 .mu-page .m-list .m-row.on,
 .m-ov .m-list .m-row.on {
-  background: linear-gradient(95deg, rgba(255, 143, 177, 0.17), rgba(246, 215, 154, 0.07) 65%, transparent);
-  border-color: rgba(255, 143, 177, 0.28);
-  box-shadow: 0 10px 26px -18px rgba(255, 143, 177, 0.55);
+  background: linear-gradient(95deg, rgba(151,204,247, 0.17), rgba(246, 215, 154, 0.07) 65%, transparent);
+  border-color: rgba(151,204,247, 0.28);
+  box-shadow: 0 10px 26px -18px rgba(151,204,247, 0.55);
 }
 .mu-page .m-plus,
 .m-ov .m-plus {
@@ -867,7 +867,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .m-plus:active,
 .m-ov .m-plus:active {
   transform: scale(0.84) rotate(90deg);
-  background: rgba(255, 143, 177, 0.18);
+  background: rgba(151,204,247, 0.18);
   color: var(--mm-rose);
 }
 .eq i {
@@ -887,7 +887,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   border-radius: 99px;
   background: var(--mm-glass);
   border: 1px solid var(--mm-edge);
-  color: rgba(246, 232, 242, 0.78);
+  color: rgba(233,240,245, 0.78);
   transition: transform 0.3s var(--mm-spring), background 0.25s, color 0.22s, border-color 0.25s, box-shadow 0.28s;
 }
 .mu-page .m-chip:active,
@@ -899,21 +899,21 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   background: var(--mm-grad);
   color: var(--mm-ink);
   border-color: transparent;
-  box-shadow: 0 8px 22px -10px rgba(255, 143, 177, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 22px -10px rgba(151,204,247, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.55);
   animation: mmPopIn 0.28s var(--mm-spring);
 }
 .mu-page .m-src-tabs .m-chip.on,
 .m-ov .m-src-tabs .m-chip.on {
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 8px 22px -10px rgba(255, 143, 177, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 22px -10px rgba(151,204,247, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 /* ---------- Search Bar ---------- */
 .mu-page .m-search,
 .m-ov .m-search {
   border-radius: 18px;
-  background: linear-gradient(125deg, rgba(255, 240, 248, 0.085), rgba(255, 240, 248, 0.04));
+  background: linear-gradient(125deg, rgba(244,248,251, 0.085), rgba(244,248,251, 0.04));
   border: 1px solid var(--mm-edge);
   box-shadow: 0 12px 28px -20px #000, inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition: border-color 0.25s, box-shadow 0.28s, transform 0.28s var(--mm-spring), background 0.25s;
@@ -924,9 +924,9 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 }
 .mu-page .m-search:focus-within,
 .m-ov .m-search:focus-within {
-  background: rgba(255, 240, 248, 0.11);
-  border-color: rgba(255, 143, 177, 0.72);
-  box-shadow: 0 0 0 4px rgba(255, 143, 177, 0.15), 0 14px 34px -18px rgba(255, 143, 177, 0.45);
+  background: rgba(244,248,251, 0.11);
+  border-color: rgba(151,204,247, 0.72);
+  box-shadow: 0 0 0 4px rgba(151,204,247, 0.15), 0 14px 34px -18px rgba(151,204,247, 0.45);
   transform: translateY(-1px);
 }
 .mu-page .m-search:focus-within svg,
@@ -1014,7 +1014,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .m-ov .cat-feat {
   position: relative;
   border-radius: 24px;
-  border: 1px solid rgba(255, 232, 244, 0.16);
+  border: 1px solid rgba(239,244,248, 0.16);
   box-shadow: 0 24px 52px -26px rgba(0, 0, 0, 0.9);
   transition: transform 0.34s var(--mm-spring);
   animation: mmRise 0.45s var(--mm-silk) both;
@@ -1056,7 +1056,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   border-radius: 16px;
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 12px 26px -12px rgba(255, 143, 177, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow: 0 12px 26px -12px rgba(151,204,247, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 .mu-page .lb-page .lb-new .plus {
   transition: transform 0.38s var(--mm-spring);
@@ -1067,7 +1067,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .lb-page .lb-new.ghost {
   background: var(--mm-glass);
   border: 1px solid var(--mm-edge);
-  color: #fff6fa;
+  color: #f9fbfc;
   box-shadow: none;
 }
 .mu-page .lb-page .lb-new.ghost:active svg {
@@ -1079,7 +1079,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   padding: 11px 12px;
   margin-bottom: 9px;
   border-radius: 18px;
-  background: linear-gradient(135deg, rgba(255, 240, 248, 0.068), rgba(255, 240, 248, 0.024));
+  background: linear-gradient(135deg, rgba(244,248,251, 0.068), rgba(244,248,251, 0.024));
   border: 1px solid var(--mm-edge);
   box-shadow: 0 12px 28px -22px #000;
   transition: transform 0.3s var(--mm-spring), background 0.25s, border-color 0.25s;
@@ -1093,14 +1093,14 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
   width: 50px;
   height: 50px;
   border-radius: 15px;
-  box-shadow: 0 10px 24px -10px rgba(255, 95, 147, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  box-shadow: 0 10px 24px -10px rgba(107,182,243, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.38);
 }
 .mu-page .lb-page .lb-ic.pink svg {
   animation: emoHeart 2.4s ease-in-out infinite;
 }
 .mu-page .lb-page .lb-ic.red {
-  background: linear-gradient(135deg, #b83b5e, #494c53);
-  box-shadow: 0 10px 24px -10px rgba(184, 59, 94, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, #3b80b8, #494c53);
+  box-shadow: 0 10px 24px -10px rgba(59,128,184, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .mu-page .lb-page .lb-go {
   transition: transform 0.28s var(--mm-spring), color 0.22s;
@@ -1124,8 +1124,8 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mu-page .lb-page .lb-empty {
   padding: 28px 16px;
   border-radius: 22px;
-  background: linear-gradient(155deg, rgba(255, 143, 177, 0.08), rgba(203, 184, 255, 0.05));
-  border: 1px dashed rgba(255, 210, 228, 0.24);
+  background: linear-gradient(155deg, rgba(151,204,247, 0.08), rgba(205,217,234, 0.05));
+  border: 1px dashed rgba(224,233,242, 0.24);
   animation: mmRise 0.48s var(--mm-silk) both;
 }
 .mu-page .lb-page .lb-empty svg {
@@ -1155,7 +1155,7 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 }
 .lb-act:active {
   transform: scale(0.965);
-  background: rgba(255, 143, 177, 0.12);
+  background: rgba(151,204,247, 0.12);
 }
 .lb-act.on svg {
   animation: mmIconPop 0.42s var(--mm-spring);
@@ -1190,16 +1190,16 @@ body:has(.mu-page) .nav-btn[aria-current=page] svg {
 .mini {
   border-radius: 22px;
   background: linear-gradient(115deg, rgba(39,41,45, 0.94), rgba(23,24,25, 0.96));
-  border: 1px solid rgba(255, 210, 228, 0.24);
-  box-shadow: 0 22px 48px -18px #000, 0 0 0 1px rgba(255, 143, 177, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(224,233,242, 0.24);
+  box-shadow: 0 22px 48px -18px #000, 0 0 0 1px rgba(151,204,247, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(22px) saturate(1.45);
   -webkit-backdrop-filter: blur(22px) saturate(1.45);
   transition: transform 0.34s var(--mm-spring), box-shadow 0.35s, border-color 0.3s;
   animation: mmRise 0.44s var(--mm-spring) both;
 }
 body.mu-playing .mini {
-  border-color: rgba(255, 143, 177, 0.42);
-  box-shadow: 0 22px 50px -16px rgba(0, 0, 0, 0.92), 0 0 32px -12px rgba(255, 143, 177, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border-color: rgba(151,204,247, 0.42);
+  box-shadow: 0 22px 50px -16px rgba(0, 0, 0, 0.92), 0 0 32px -12px rgba(151,204,247, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 .mini:active {
   transform: scale(0.975);
@@ -1214,7 +1214,7 @@ body.mu-playing .mini {
 }
 .mini .mini-bar i {
   background: linear-gradient(90deg, var(--mm-rose), var(--mm-peach), var(--mm-gold));
-  box-shadow: 0 0 12px rgba(255, 143, 177, 0.85);
+  box-shadow: 0 0 12px rgba(151,204,247, 0.85);
 }
 .mini .ib {
   position: relative;
@@ -1227,7 +1227,7 @@ body.mu-playing .mini {
 .mini .ib:first-of-type {
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 8px 20px -8px rgba(255, 143, 177, 0.78);
+  box-shadow: 0 8px 20px -8px rgba(151,204,247, 0.78);
 }
 
 /* ---------- Full Player Cinematic Experience ---------- */
@@ -1249,7 +1249,7 @@ body.mu-playing .fp .fp-bg {
 .fp .fp-cover {
   position: relative;
   border-radius: 26px;
-  border: 1px solid rgba(255, 232, 244, 0.16);
+  border: 1px solid rgba(239,244,248, 0.16);
   box-shadow: 0 38px 72px -26px #000, 0 0 0 1px rgba(255, 255, 255, 0.08);
   transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) rotate(var(--sr, 0deg)) scale(0.92);
   transition: transform 0.48s var(--mm-spring), box-shadow 0.5s, border-color 0.4s;
@@ -1257,8 +1257,8 @@ body.mu-playing .fp .fp-bg {
 }
 .fp .fp-cover.spin {
   transform: translate3d(var(--sx, 0px), var(--sy, 0px), 0) rotate(var(--sr, 0deg)) scale(1);
-  border-color: rgba(255, 190, 214, 0.32);
-  box-shadow: 0 42px 78px -26px rgba(0, 0, 0, 0.96), 0 0 68px -24px rgba(255, 143, 177, 0.62);
+  border-color: rgba(210,224,235, 0.32);
+  box-shadow: 0 42px 78px -26px rgba(0, 0, 0, 0.96), 0 0 68px -24px rgba(151,204,247, 0.62);
 }
 .fp .fp-cover.dragging {
   transition: none;
@@ -1279,7 +1279,7 @@ body.mu-playing .fp .fp-bg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: rgba(255, 232, 244, 0.62);
+  color: rgba(239,244,248, 0.62);
 }
 .fp .fp-by::before {
   content: "";
@@ -1290,12 +1290,12 @@ body.mu-playing .fp .fp-bg {
   box-shadow: 0 0 8px var(--mm-gold);
 }
 .fp .fp-heart.on {
-  color: #ff6b9d;
-  background: rgba(255, 107, 157, 0.18);
-  border: 1px solid rgba(255, 107, 157, 0.35);
+  color: #76bbf4;
+  background: rgba(118,187,244, 0.18);
+  border: 1px solid rgba(118,187,244, 0.35);
 }
 .fp .fp-heart.on svg {
-  fill: #ff6b9d;
+  fill: #76bbf4;
   animation: mmIconPop 0.46s var(--mm-spring);
 }
 .fp .fp-seek::-webkit-slider-runnable-track {
@@ -1308,12 +1308,12 @@ body.mu-playing .fp .fp-bg {
   height: 15px;
   margin-top: -4.5px;
   background: #fff;
-  box-shadow: 0 0 0 5px rgba(255, 143, 177, 0.22), 0 4px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 5px rgba(151,204,247, 0.22), 0 4px 12px rgba(0, 0, 0, 0.45);
   transition: transform 0.24s var(--mm-spring), box-shadow 0.24s;
 }
 .fp .fp-seek:active::-webkit-slider-thumb {
   transform: scale(1.38);
-  box-shadow: 0 0 0 8px rgba(255, 143, 177, 0.32), 0 6px 16px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 8px rgba(151,204,247, 0.32), 0 6px 16px rgba(0, 0, 0, 0.55);
 }
 .fp .fp-btn {
   transition: transform 0.3s var(--mm-spring), color 0.22s, background 0.22s;
@@ -1334,14 +1334,14 @@ body.mu-playing .fp .fp-bg {
   background: var(--mm-grad);
   color: var(--mm-ink);
   overflow: visible;
-  box-shadow: 0 18px 40px -12px rgba(255, 143, 177, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow: 0 18px 40px -12px rgba(151,204,247, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .fp .fp-btn.big::before {
   content: "";
   position: absolute;
   inset: -6px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 170, 200, 0.5);
+  border: 2px solid rgba(176,216,249, 0.5);
   opacity: 0;
   pointer-events: none;
 }
@@ -1357,8 +1357,8 @@ body.mu-playing .fp .fp-btn.big::before {
 
 /* ---------- Full Player Listen Together Bar ---------- */
 .fp .fp-roombar {
-  background: linear-gradient(115deg, rgba(255, 143, 177, 0.14), rgba(203, 184, 255, 0.12) 60%, rgba(255, 240, 248, 0.06));
-  border: 1px solid rgba(255, 208, 224, 0.24);
+  background: linear-gradient(115deg, rgba(151,204,247, 0.14), rgba(205,217,234, 0.12) 60%, rgba(244,248,251, 0.06));
+  border: 1px solid rgba(222,232,241, 0.24);
   border-radius: 20px;
   box-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
@@ -1371,7 +1371,7 @@ body.mu-playing .fp .fp-btn.big::before {
   border-radius: 13px;
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 8px 20px -8px rgba(255, 143, 177, 0.8);
+  box-shadow: 0 8px 20px -8px rgba(151,204,247, 0.8);
 }
 .fp .fp-rb-ic svg {
   animation: mmFloatSoft 3.2s ease-in-out infinite;
@@ -1401,10 +1401,10 @@ body.mu-playing .fp .fp-btn.big::before {
   transform: scale(0.9);
 }
 .fp .fp-tab.on {
-  background: linear-gradient(145deg, rgba(255, 143, 177, 0.24), rgba(246, 215, 154, 0.14));
-  border-color: rgba(255, 184, 206, 0.34);
+  background: linear-gradient(145deg, rgba(151,204,247, 0.24), rgba(246, 215, 154, 0.14));
+  border-color: rgba(205,221,234, 0.34);
   color: #fff;
-  box-shadow: 0 8px 22px -12px rgba(255, 143, 177, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 22px -12px rgba(151,204,247, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 .fp .fp-tab.on svg {
   animation: mmIconPop 0.38s var(--mm-spring);
@@ -1415,7 +1415,7 @@ body.mu-playing .fp .fp-btn.big::before {
 .fp .fp-badge {
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 4px 12px -4px rgba(255, 143, 177, 0.9);
+  box-shadow: 0 4px 12px -4px rgba(151,204,247, 0.9);
 }
 .fp .fp-badge.pop {
   animation: mmBadgePop 0.38s var(--mm-spring);
@@ -1428,14 +1428,14 @@ body.mu-playing .fp .fp-btn.big::before {
   transition: transform 0.28s var(--mm-spring), background 0.22s, border-color 0.22s, box-shadow 0.25s;
 }
 .fp .q-row.on {
-  background: linear-gradient(95deg, rgba(255, 143, 177, 0.2), rgba(246, 215, 154, 0.08));
-  border-color: rgba(255, 143, 177, 0.32);
+  background: linear-gradient(95deg, rgba(151,204,247, 0.2), rgba(246, 215, 154, 0.08));
+  border-color: rgba(151,204,247, 0.32);
 }
 .fp .q-row.drag {
   transform: translateY(var(--dy, 0)) scale(1.03);
-  border-color: rgba(255, 143, 177, 0.65);
+  border-color: rgba(151,204,247, 0.65);
   background: rgba(47,49,53, 0.96);
-  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85), 0 0 22px -10px rgba(255, 143, 177, 0.6);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.85), 0 0 22px -10px rgba(151,204,247, 0.6);
   transition: none;
 }
 .fp .q-act {
@@ -1443,7 +1443,7 @@ body.mu-playing .fp .fp-btn.big::before {
 }
 .fp .q-act:active {
   transform: scale(0.84);
-  background: rgba(255, 143, 177, 0.22);
+  background: rgba(151,204,247, 0.22);
   color: #fff;
 }
 .fp .fp-line {
@@ -1456,10 +1456,10 @@ body.mu-playing .fp .fp-btn.big::before {
 .fp .fp-line.now {
   color: #fff;
   transform: scale(1.06);
-  text-shadow: 0 0 26px rgba(255, 143, 177, 0.65), 0 2px 12px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 0 26px rgba(151,204,247, 0.65), 0 2px 12px rgba(0, 0, 0, 0.4);
 }
 .fp .fp-line.past {
-  color: rgba(255, 228, 240, 0.46);
+  color: rgba(236,242,247, 0.46);
 }
 
 /* ---------- Music Rooms (Hub + Active Room Stage) ---------- */
@@ -1467,10 +1467,10 @@ body.mu-playing .fp .fp-btn.big::before {
   position: relative;
   overflow: hidden;
   border-radius: 26px;
-  border: 1px solid rgba(255, 212, 228, 0.22);
+  border: 1px solid rgba(225,234,242, 0.22);
   background:
-    radial-gradient(120% 120% at 0% 0%, rgba(255, 133, 173, 0.35), transparent 55%),
-    radial-gradient(120% 120% at 100% 100%, rgba(162, 118, 255, 0.38), transparent 55%),
+    radial-gradient(120% 120% at 0% 0%, rgba(142,199,246, 0.35), transparent 55%),
+    radial-gradient(120% 120% at 100% 100%, rgba(128,175,245, 0.38), transparent 55%),
     linear-gradient(155deg, #27292d 0%, #171819 100%);
   box-shadow: 0 24px 52px -26px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   animation: mmRise 0.45s var(--mm-silk) both;
@@ -1478,15 +1478,15 @@ body.mu-playing .fp .fp-btn.big::before {
 .br-hub .br-hero .br-ico.big {
   background: var(--mm-grad);
   color: var(--mm-ink);
-  box-shadow: 0 12px 28px -10px rgba(255, 143, 177, 0.85);
+  box-shadow: 0 12px 28px -10px rgba(151,204,247, 0.85);
   animation: mmFloatSoft 3.8s ease-in-out infinite;
 }
 .br-hub .br-card {
   position: relative;
   overflow: hidden;
   border-radius: 22px;
-  border: 1px solid rgba(255, 232, 244, 0.13);
-  background: linear-gradient(145deg, rgba(255, 240, 248, 0.085), rgba(255, 240, 248, 0.028));
+  border: 1px solid rgba(239,244,248, 0.13);
+  background: linear-gradient(145deg, rgba(244,248,251, 0.085), rgba(244,248,251, 0.028));
   box-shadow: 0 16px 36px -22px #000, inset 0 1px 0 rgba(255, 255, 255, 0.1);
   transition: transform 0.32s var(--mm-spring), border-color 0.25s;
   animation: mmRise 0.45s var(--mm-silk) both;
@@ -1517,7 +1517,7 @@ body.mu-playing .fp .fp-btn.big::before {
 .m-ov .br-reacts {
   padding: 6px 8px;
   border-radius: 99px;
-  background: rgba(255, 240, 248, 0.07);
+  background: rgba(244,248,251, 0.07);
   border: 1px solid var(--mm-edge);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -1544,20 +1544,20 @@ body.mu-playing .fp .fp-btn.big::before {
   transition: transform 0.48s var(--mm-spring), box-shadow 0.48s;
 }
 .m-ov .br-disc.spin {
-  box-shadow: 0 34px 72px -24px rgba(0, 0, 0, 0.92), 0 0 58px -20px rgba(255, 143, 177, 0.6);
+  box-shadow: 0 34px 72px -24px rgba(0, 0, 0, 0.92), 0 0 58px -20px rgba(151,204,247, 0.6);
   transform: scale(1.02);
 }
 .m-ov .br-badge {
-  background: linear-gradient(135deg, #ff6b8b, #ff9966);
-  box-shadow: 0 4px 12px -4px rgba(255, 107, 139, 0.85);
+  background: linear-gradient(135deg, #76bbf4, #ff9966);
+  box-shadow: 0 4px 12px -4px rgba(118,187,244, 0.85);
   animation: mmBeat 1.8s ease-in-out infinite;
 }
 .m-ov .br-msg {
   animation: mmMsgInL 0.3s var(--mm-spring) both;
 }
 .m-ov .br-msg.mine {
-  background: linear-gradient(135deg, rgba(255, 143, 177, 0.22), rgba(246, 215, 154, 0.16));
-  border: 1px solid rgba(255, 184, 206, 0.22);
+  background: linear-gradient(135deg, rgba(151,204,247, 0.22), rgba(246, 215, 154, 0.16));
+  border: 1px solid rgba(205,221,234, 0.22);
   animation: mmMsgInR 0.3s var(--mm-spring) both;
 }
 .m-ov .br-chat-in .m-play:active {
@@ -1570,7 +1570,7 @@ body.mu-playing .fp .fp-btn.big::before {
 .m-ov .m-skel {
   position: relative;
   overflow: hidden;
-  background: rgba(255, 240, 248, 0.055);
+  background: rgba(244,248,251, 0.055);
   animation: none;
 }
 .mu-page .mu-skel i::after,
@@ -1579,7 +1579,7 @@ body.mu-playing .fp .fp-btn.big::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 22%, rgba(255, 214, 228, 0.12) 50%, transparent 78%);
+  background: linear-gradient(100deg, transparent 22%, rgba(226,235,243, 0.12) 50%, transparent 78%);
   animation: mmShimmer 1.35s ease-in-out infinite;
 }
 

@@ -29,7 +29,7 @@ function burst(x, y, colors = UNO_COLORS.w, n = 18) {
 function confetti(n = 90) {
   if (!animOn()) return;
   const host = document.createElement("div"); host.className = "confetti";
-  const colors = ["#ffd23f", "#ff4b55", "#2fbf71", "#5b98ff", "#c77dff", "#fff"];
+  const colors = ["#ffd23f", "#ff4b55", "#2fbf71", "#5b98ff", "#87b3f5", "#fff"];
   for (let i = 0; i < n; i++) {
     const p = document.createElement("i");
     p.style.left = Math.random() * 100 + "%";

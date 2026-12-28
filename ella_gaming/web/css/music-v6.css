@@ -1,5 +1,5 @@
 /* Music redesign: artwork first, one accent, calm surfaces. No scroll animations or endless effects (they made phones lag). */
-:root{--mu-grad:linear-gradient(135deg,#ff8fb1,#ffc59a);--mu-ink:#17181a;--mu-card:rgba(255,255,255,.055);--mu-edge:rgba(255,255,255,.08);--mu-ease:cubic-bezier(.2,.8,.2,1)}
+:root{--mu-grad:linear-gradient(135deg,#97ccf7,#ffc59a);--mu-ink:#17181a;--mu-card:rgba(255,255,255,.055);--mu-edge:rgba(255,255,255,.08);--mu-ease:cubic-bezier(.2,.8,.2,1)}
 body:has(.mu-page) .aurora i,body:has(.fp) .aurora i,body:has(.m-ov) .aurora i{animation:none}
 body:has(.mu-page)::before{display:none}
 
@@ -11,7 +11,7 @@ body:has(.mu-page)::before{display:none}
 .mu-page .lt-b{height:38px;padding:0 18px;border-radius:99px;background:var(--mu-card);color:var(--text);font-size:13px;font-weight:700}
 .mu-page .lt-b.on{background:var(--text);color:#101011;box-shadow:none}
 .mu-page .m-search,.m-ov .m-search{height:50px;margin:0 0 16px;border-radius:14px;background:rgba(255,255,255,.075);border:1px solid transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
-.mu-page .m-search:focus-within,.m-ov .m-search:focus-within{border-color:rgba(255,143,177,.65);box-shadow:none}
+.mu-page .m-search:focus-within,.m-ov .m-search:focus-within{border-color:rgba(151,204,247,.65);box-shadow:none}
 
 /* ---------- home */
 .mu-page .section{margin-top:28px;content-visibility:visible}
@@ -35,7 +35,7 @@ body:has(.mu-page)::before{display:none}
 .mu-tile:active{transform:scale(.97)}
 .mu-tile .m-art.xs{width:58px;height:58px;border-radius:0;box-shadow:none}
 .mu-tile .m-meta b{font-size:12px}.mu-tile .m-meta small{font-size:10.5px}
-.mu-tile.on{background:rgba(255,143,177,.18)}
+.mu-tile.on{background:rgba(151,204,247,.18)}
 .mu-tile.on b,.m-card.on b{color:var(--rose)}
 .mu-moods{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,68px);grid-auto-columns:136px;gap:8px;overflow-x:auto;margin:0 -18px;padding:0 18px;scrollbar-width:none}
 .mu-moods::-webkit-scrollbar{display:none}
@@ -59,7 +59,7 @@ body:has(.mu-page)::before{display:none}
 .m-art img{animation:mu-in .25s ease both}
 @keyframes mu-in{from{opacity:0}}
 .m-list .m-row{animation:none;background:none;border:0;border-radius:12px;content-visibility:auto;contain-intrinsic-size:auto 66px}
-.m-list .m-row.on{background:rgba(255,143,177,.11)}
+.m-list .m-row.on{background:rgba(151,204,247,.11)}
 .m-list .m-row .m-art.sm{border-radius:9px;box-shadow:none}
 .m-plus{background:none;border:0;color:var(--muted)}
 .m-src-tabs{background:none;border:0;padding:0;gap:8px}
@@ -114,7 +114,7 @@ body:has(.mu-page)::before{display:none}
 .fp-btn.big svg{width:30px;height:30px}
 .fp-extra{display:flex;gap:8px;width:100%;justify-content:center}
 .fp-extra .fp-pill{flex:1;max-width:140px;backdrop-filter:none;-webkit-backdrop-filter:none}
-.fp-extra .fp-pill.on{background:rgba(255,143,177,.2);border-color:rgba(255,143,177,.45);color:#ffd3df;box-shadow:none}
+.fp-extra .fp-pill.on{background:rgba(151,204,247,.2);border-color:rgba(151,204,247,.45);color:#e0eaf2;box-shadow:none}
 .fp-main.with-lyrics{justify-content:flex-start}
 .fp-line{font:800 23px/1.35 var(--body);letter-spacing:-.02em}
 .fp-line.now{transform:none;text-shadow:none}
