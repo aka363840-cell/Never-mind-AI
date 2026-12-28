@@ -411,6 +411,80 @@ async def _source_page(q: str, src: str, page: int, limit: int = SEARCH_PAGE) ->
     return rows[:limit], len(rows) >= limit
 
 
+BLEND = "SUYSUYSUYS"        # one batch = 10 songs: 4 JioSaavn : 3 unified API (incl. PagalWorld) : 3 YT Music
+
+
+def _blend(pools: dict) -> list[list[dict]]:
+    """Batches of 10 in the ratio 4:3:3. A source that runs dry hands its slots to the next (S -> U -> Y)."""
+    ptr, batches = {k: 0 for k in pools}, []
+    while any(ptr[k] < len(pools[k]) for k in pools):
+        batch = []
+        for k in BLEND:
+            kk = next((x for x in (k, "S", "U", "Y") if ptr[x] < len(pools[x])), None)
+            if kk is None:
+                break
+            batch.append(pools[kk][ptr[kk]])
+            ptr[kk] += 1
+        batches.append(batch)
+    return batches
+
+
+def _weave(rows: list[dict]) -> list[dict]:
+    """Unified rows with PagalWorld woven in (2 others : 1 PagalWorld) so Pagal is part of the unified share."""
+    pg = [x for x in rows if x.get("via") == "PagalWorld"]
+    ot = [x for x in rows if x.get("via") != "PagalWorld"]
+    out = []
+    while ot or pg:
+        out += ot[:2]
+        ot = ot[2:]
+        out += pg[:1]
+        pg = pg[1:]
+    return out
+
+
+_blend_cache: dict = {}
+
+
+async def _blended_search(q: str, page: int) -> tuple[list[dict], bool]:
+    """Search as ONE list: 4 JioSaavn, 3 unified, 3 YT Music per page (kept 3 minutes so 'More songs' continues the same list)."""
+    import time as _t
+    hit = _blend_cache.get(q.lower())
+    if hit and _t.time() - hit[0] < 180:
+        batches = hit[1]
+    else:
+        async def safe(coro):
+            try:
+                return await coro
+            except Exception as e:  # noqa: BLE001
+                log.warning("search part failed: %s", str(e)[:100])
+                return []
+        saavn = await safe(music.deep_songs(q, 40, 1))
+        uni, yt = await asyncio.gather(
+            safe(unified.mix(q, saavn, 30)) if unified.enabled() else asyncio.sleep(0, []),
+            safe(asyncio.wait_for(ytmusic.search(q, 20), 12)) if ytmusic.enabled() else asyncio.sleep(0, []))
+        if not (saavn or uni or yt):
+            raise RuntimeError("music source returned no songs")
+        for part, trust in ((saavn, 5), (uni, 3), (yt, 1)):
+            for row in part:
+                row["rel"] = music.relevance(row, q, trust)
+        seen = set()
+
+        def pick(rows):
+            out = []
+            for x in sorted((r for r in rows if r), key=lambda r: (_official_rank(r), -(r.get("rel") or 0))):
+                k = _row_key(x)
+                if k and k in seen:
+                    continue
+                seen.add(k)
+                out.append(x)
+            return out
+        batches = _blend({"S": pick(saavn), "U": pick(_weave([x for x in uni if x.get("via") != "JioSaavn"])), "Y": pick(yt)})
+        if len(_blend_cache) > 100:
+            _blend_cache.clear()
+        _blend_cache[q.lower()] = (_t.time(), batches)
+    return (batches[page - 1] if page <= len(batches) else []), page < len(batches)
+
+
 async def music_related(request: Request):
     """Autoplay: songs with the same vibe as the playing one. JioSaavn's own suggestions first, then the same film/album and the same artist,
     plus the unified API; mostly JioSaavn + unified, PagalWorld only as a small share. Official tracks only (unless the playing song is an edit)."""
@@ -454,20 +528,8 @@ async def music_related(request: Request):
             seen.add(k)
             out.append(x)
         return out
-    pools = {"S": pick(saavn), "U": pick([x for x in uni if x.get("via") != "PagalWorld"]),
-             "P": pick([x for x in uni if x.get("via") == "PagalWorld"]), "Y": pick(yt)}
-    # 12 songs per press of "More": 4 JioSaavn, 4 unified (Gaana, iTunes, Spotify, Wynk ...), 2 YT Music, 2 PagalWorld; a source that runs dry hands its slots to the next one
-    slots = "SUSUYSUSPUYP"
-    ptr, batches = {k: 0 for k in pools}, []
-    while any(ptr[k] < len(pools[k]) for k in pools):
-        batch = []
-        for k in slots:
-            kk = next((x for x in (k, "S", "U", "Y", "P") if ptr[x] < len(pools[x])), None)
-            if kk is None:
-                break
-            batch.append(pools[kk][ptr[kk]])
-            ptr[kk] += 1
-        batches.append(batch)
+    pools = {"S": pick(saavn), "U": pick(_weave([x for x in uni if x.get("via") != "JioSaavn"])), "Y": pick(yt)}
+    batches = _blend(pools)
     page = int_param(request, "page", 1, 1, 20)
     return JSONResponse({"songs": batches[page - 1] if page <= len(batches) else [], "more": page < len(batches)},
                         headers={"Cache-Control": "private, max-age=600"})
@@ -488,8 +550,8 @@ async def music_search(request: Request):
                 songs, more = await _source_page(q, src, page)
                 return JSONResponse({"songs": songs, "more": more, "albums": []},
                                     headers={"Cache-Control": "private, no-store"})
-            songs, albums = await _mixed(q, page), []
-            return JSONResponse({"songs": songs, "albums": albums},
+            songs, more = await _blended_search(q, page)
+            return JSONResponse({"songs": songs, "more": more, "albums": []},
                                 headers={"Cache-Control": "private, no-store"})
         if kind in ("playlist", "album"):
             items = await music.collections_for(q, kind, 20)

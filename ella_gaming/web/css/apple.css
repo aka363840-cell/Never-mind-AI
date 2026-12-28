@@ -238,7 +238,7 @@ html.lite .fp-bg,html.lite .br-bg{filter:blur(26px) saturate(.3)!important}
 
 /* "Listen together": always alive (kept even in lite mode, it is tiny) */
 .mu-page .hm-room-start{position:relative;overflow:hidden}
-.mu-page .hm-room-start::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 32%,rgba(255,255,255,.13) 50%,transparent 68%)!important;transform:translateX(-120%);animation:amSheen 3.4s ease-in-out infinite}
+.mu-page .hm-room-start::before{content:none!important;animation:none!important}
 .mu-page .hm-room-start .hm-room-ico{position:relative;animation:amRing 2.4s ease-out infinite}
 @keyframes amSheen{0%{transform:translateX(-120%)}55%,100%{transform:translateX(120%)}}
 @keyframes amRing{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}70%,100%{box-shadow:0 0 0 16px rgba(255,255,255,0)}}

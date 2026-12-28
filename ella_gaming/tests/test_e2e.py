@@ -577,9 +577,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.locator(".ln-b", has_text="Search").click()
     page.locator(".m-search input").fill("kes")                         # search -> three source tabs
     expect(page.locator(".m-list .m-row:visible").first).to_be_visible(timeout=5000)
-    expect(page.locator(".m-src-tabs .m-chip")).to_have_count(3)
+    expect(page.locator(".m-src-tabs")).to_have_count(0)                # one blended list, no source buttons
     expect(page.locator(".m-row:visible", has_text="Song 1")).to_have_count(1)
-    page.locator(".m-chip", has_text="Various Sources").click()
     expect(page.locator(".m-row:visible", has_text="Unified Song").locator(".m-via")).to_have_text("PagalWorld")
     page.locator(".m-row-main:visible", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")

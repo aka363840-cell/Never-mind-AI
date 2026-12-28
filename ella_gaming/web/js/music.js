@@ -292,7 +292,7 @@ const bars = () => h("span", { class: "eq", "aria-hidden": "true" }, h("i", {}),
 function songRow(s, list, i, single = false) {
   const row = h("div", { class: "m-row", dataset: { song: String(s.id) } },
     h("button", { class: "m-row-main", onclick: () => { tg.haptic("light"); if (single) playList([s], 0); else playList(list, i); } },       // a search result plays alone, autoplay then adds similar songs
-      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, sourceOf(s)) : null,
+      art(s.image, "sm", s.title, s.imageFallback), h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, sourceOf(s)) : null,
       h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
     h("button", { class: "m-plus", "aria-label": "More options", onclick: () => { tg.haptic("light"); songMenu(s); } }, "⋯"));
   setStagger(row, i || 0, 10);
@@ -321,7 +321,7 @@ const fab = () => h("span", { class: "m-fab", "aria-hidden": "true" }, icon("pla
 function songCard(s, list, i) {
   const cover = art(s.image, "md", s.title, s.imageFallback); cover.append(fab());
   return setStagger(h("button", { class: "m-card", dataset: { song: String(s.id) }, onclick: () => { tg.haptic("light"); playList(list, i); } }, cover, h("b", {}, s.title), h("small", {}, s.artist),
-    sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null), i || 0, 8);
+    sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null), i || 0, 8);
 }
 function collCard(c, ctx, i = 0) {
   const sub = [c.track && c.track !== c.title ? c.track : c.subtitle || (c.kind === "album" ? "Album" : "Playlist"), c.tracks ? `${c.tracks} songs` : ""].filter(Boolean).join(" · ");
@@ -410,66 +410,44 @@ export function renderListen(ctx) {
   let timer = null, seq = 0;
   const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
   const search = h("label", { class: "m-search" }, icon("search"), input);
-  const TABS = [
-    { key: "jio", label: "Saavn" },
-    { key: "yt", label: "YouTube" },
-    { key: "various", label: "Various Sources" },
-  ];
-  const sourceLabel = (k) => (TABS.find((t) => t.key === k) || TABS[0]).label;
   let state = null;
-  async function doSearch(q, first = "jio") {
+  async function doSearch(q) {
     const my = ++seq;
     if (q.length < 2) { state = null; results.replaceChildren(); cats.hidden = false; return; }
     cats.hidden = true;
-    const local = { q, active: TABS.some((t) => t.key === first) ? first : "jio", data: {} };
-    for (const t of TABS) local.data[t.key] = { songs: [], page: 0, more: true, loading: false };
+    const local = { q, songs: [], page: 0, more: true, loading: false };
     state = local;
     const head = h("div", { class: "sec-head" }, h("h2", {}, "Songs"));
-    const chips = h("div", { class: "m-chips m-src-tabs", role: "tablist", "aria-label": "Music source" });
     const list = h("div", { class: "m-list" });
     const foot = h("div", { class: "m-more-wrap" });
-    results.replaceChildren(h("section", { class: "section" }, head, chips, list, foot));
+    results.replaceChildren(h("section", { class: "section" }, head, list, foot));
     const paint = () => {
       if (state !== local || my !== seq) return;
-      head.replaceChildren(h("h2", {}, "Songs"), h("small", { class: "m-hint" }, sourceLabel(local.active)));
-      chips.replaceChildren(...TABS.map((t) => h("button", {
-        class: "m-chip" + (local.active === t.key ? " on" : ""), type: "button", role: "tab",
-        "aria-selected": String(local.active === t.key),
-        onclick: () => setTab(t.key),
-      }, t.label)));
-      const d = local.data[local.active];
-      if (d.loading && !d.songs.length) list.replaceChildren(skeleton(5));
-      else if (!d.songs.length) list.replaceChildren(h("div", { class: "state" }, h("h3", {}, "No songs in " + sourceLabel(local.active)), h("p", {}, "Try another source or check the spelling.")));
-      else list.replaceChildren(...d.songs.map((s, i) => songRow(s, d.songs, i, true)));
-      if (d.more && !d.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: () => load(local.active) }, "More songs"));
-      else if (d.loading && d.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
+      if (local.loading && !local.songs.length) list.replaceChildren(skeleton(5));
+      else if (!local.songs.length) list.replaceChildren(h("div", { class: "state" }, h("h3", {}, "No songs found"), h("p", {}, "Check the spelling or try another name.")));
+      else list.replaceChildren(...local.songs.map((s, i) => songRow(s, local.songs, i, true)));
+      if (local.more && !local.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: load }, "More songs"));
+      else if (local.loading && local.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
       else foot.replaceChildren();
     };
-    const load = async (key) => {
-      const d = local.data[key];
-      if (!d || d.loading || (d.page && !d.more)) return;
-      d.loading = true;
+    const load = async () => {
+      if (local.loading || (local.page && !local.more)) return;
+      local.loading = true;
       paint();
-      const page = d.page + 1;
+      const page = local.page + 1;
       try {
-        const r = await api.music(`search?type=songs&src=${key}&page=${page}&q=${encodeURIComponent(q)}`);
+        const r = await api.music(`search?type=songs&page=${page}&q=${encodeURIComponent(q)}`);
         if (state !== local || my !== seq) return;
-        const have = new Set(d.songs.map((x) => x.id || dupKey(x)));
+        const have = new Set(local.songs.map((x) => x.id || dupKey(x)));
         const add = (r.songs || []).filter((x) => { const k = x.id || dupKey(x); if (have.has(k)) return false; have.add(k); return true; });
-        d.songs.push(...add);
-        d.page = page;
-        d.more = !!r.more && add.length > 0;
-      } catch (e) { if (state === local && my === seq) { d.more = false; d.error = nameOf(e); } }
-      finally { d.loading = false; if (state === local && my === seq) paint(); }
-    };
-    const setTab = (key) => {
-      if (!local.data[key]) return;
-      local.active = key;
-      paint();
-      if (!local.data[key].songs.length && local.data[key].more) load(key);
+        local.songs.push(...add);
+        local.page = page;
+        local.more = !!r.more && add.length > 0;
+      } catch (e) { if (state === local && my === seq) { local.more = false; local.error = nameOf(e); } }
+      finally { local.loading = false; if (state === local && my === seq) paint(); }
     };
     paint();
-    if (local.data[local.active].more) load(local.active);
+    load();
   }
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => doSearch(input.value.trim()), 350); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); input.blur(); doSearch(input.value.trim()); } });
@@ -540,7 +518,7 @@ export function renderListen(ctx) {
   input.addEventListener("blur", () => document.body.classList.remove("kb-open"));
   setMode(mode); setSec("home");
 
-  const startSearch = (q, src) => { setSec("search"); input.value = q; doSearch(q, src); input.blur(); };
+  const startSearch = (q) => { setSec("search"); input.value = q; doSearch(q); input.blur(); };
   async function load() {
     home.replaceChildren(homeSkeleton());
     try {

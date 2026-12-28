@@ -345,23 +345,44 @@ async def _home_mixed(q: str) -> list[dict]:
 
 
 async def home() -> dict:
-    from . import ytmusic
-    yt_task = asyncio.ensure_future(ytmusic.search("new hindi songs", 20)) if ytmusic.enabled() else None
-    mixed = await _home_mixed("new hindi songs")
-    yt = []
+    """Home list in the same ratio as everywhere: 4 JioSaavn : 3 unified (iTunes, PagalWorld ...) : 3 YT Music."""
+    from . import unified, ytmusic
+    q = "new hindi songs"
+    yt_task = asyncio.ensure_future(ytmusic.search(q, 20)) if ytmusic.enabled() else None
+    uni_task = asyncio.ensure_future(unified.search_wait(q)) if unified.enabled() else None
+    try:
+        saavn = curate(await songs_for(q, 30), q, 8)
+    except Exception:  # noqa: BLE001
+        saavn = []
+    uni, yt = [], []
+    if uni_task:
+        try:
+            uni = curate([x for x in await uni_task if str(x.get("via") or "") != "JioSaavn"], q, 6)
+        except Exception:  # noqa: BLE001
+            uni = []
     if yt_task:
         try:
-            yt = curate(await yt_task, "new hindi songs", 10)
+            yt = curate(await yt_task, q, 6)
         except Exception:  # noqa: BLE001
             yt = []
-    rails = []
-    if yt:
-        rails.append({"id": "ytmusic", "title": "YT Music", "emoji": "▶️", "songs": yt, "seeAll": True, "query": "new hindi songs", "source": "yt"})
-    if mixed:
-        rails.append({"id": "mixed", "title": "Saavn · iTunes · PagalWorld", "emoji": "✨", "songs": mixed, "seeAll": True, "query": "new hindi songs", "source": "various"})
-    if not rails:
+    out, seen = [], set()
+    pools = {"S": saavn, "U": uni, "Y": yt}
+    ptr = {k: 0 for k in pools}
+    for k in "SUYSUYSUYS":
+        kk = next((x for x in (k, "S", "U", "Y") if ptr[x] < len(pools[x])), None)
+        if kk is None:
+            break
+        row = pools[kk][ptr[kk]]
+        ptr[kk] += 1
+        key = re.sub(r"[^a-z0-9]+", "", (row.get("title") or "").lower().split("(")[0])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    if not out:
         raise RuntimeError("music source returned no songs")
-    return {"categories": [], "rails": rails, "playlists": [], "albums": []}
+    return {"categories": [], "rails": [{"id": "mixed", "title": "Top songs", "emoji": "✨", "songs": out, "seeAll": True, "query": q}], "playlists": [], "albums": []}
+
 
 async def _safe(coro):
     try:

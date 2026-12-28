@@ -95,11 +95,11 @@ def test_related_autoplay_mix(ella, monkeypatch):
     assert s == 200 and titles[0] == "Similar One" and "Uni Track" in titles
     assert "Playing Song (Remix)" not in titles and "Lofi Slowed Track" not in titles       # the same song and edits stay out
     assert titles.count("Similar One") == 1 and {"YT One", "YT Two", "Pagal One", "Pagal Two"} <= set(titles)
-    assert d["more"] is False                                                               # everything fitted into the first 12
+    assert d["more"] is False                                                               # everything fitted into the first 10
 
 
 def test_related_twelve_per_press(ella, monkeypatch):
-    """12 per page: 4 JioSaavn, 4 unified, 2 YT Music, 2 PagalWorld; "More" (page 2) brings the next 12."""
+    """10 per page: 4 JioSaavn, 3 unified (PagalWorld inside), 3 YT Music; "More" (page 2) brings the next 10."""
     from ella_server import music, unified, ytmusic
     img = "https://c.saavncdn.com/x.jpg"
 
@@ -127,11 +127,14 @@ def test_related_twelve_per_press(ella, monkeypatch):
     t = login(ella)
     q = "/api/music/related?title=Now&artist=Arijit&id=abc123&page="
     d1 = call(ella, "GET", q + "1", token=t)[1]
-    kinds = lambda d: [x["id"][:2] for x in d["songs"]]
-    assert len(d1["songs"]) == 12 and d1["more"] is True
-    assert [kinds(d1).count(k) for k in ("Sv", "Un", "Yt", "Pg")] == [4, 4, 2, 2]
+    kinds = lambda d: ["Un" if x["id"][:2] in ("Un", "Pg") else x["id"][:2] for x in d["songs"]]
+    assert len(d1["songs"]) == 10 and d1["more"] is True
+    assert [kinds(d1).count(k) for k in ("Sv", "Un", "Yt")] == [4, 3, 3]
+    assert any(x["id"].startswith("Pg") for x in d1["songs"])
     d2 = call(ella, "GET", q + "2", token=t)[1]
-    assert len(d2["songs"]) == 12 and not {x["id"] for x in d1["songs"]} & {x["id"] for x in d2["songs"]}
-    assert [kinds(d2).count(k) for k in ("Sv", "Un", "Yt", "Pg")] == [4, 4, 2, 2]
+    assert len(d2["songs"]) == 10 and not {x["id"] for x in d1["songs"]} & {x["id"] for x in d2["songs"]}
+    assert [kinds(d2).count(k) for k in ("Sv", "Un", "Yt")] == [4, 3, 3]
     d3 = call(ella, "GET", q + "3", token=t)[1]
-    assert d3["more"] is False and 0 < len(d3["songs"]) < 12 and call(ella, "GET", q + "9", token=t)[1]["songs"] == []
+    d4 = call(ella, "GET", q + "4", token=t)[1]
+    assert d3["more"] is True and len(d3["songs"]) == 10                                  # a dry source (YT) hands its slots on
+    assert d4["more"] is False and 0 < len(d4["songs"]) < 10 and call(ella, "GET", q + "9", token=t)[1]["songs"] == []
