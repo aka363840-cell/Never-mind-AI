@@ -511,8 +511,8 @@ def test_listen_tab(browser, stack, monkeypatch):
     page.evaluate("document.documentElement.classList.remove('lite')")
     assert page.locator(".hm-room-start .hm-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
-    assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationIterationCount") == "infinite"
-    expect(page.locator(".m-chips .m-chip", has_text="Punjabi").first).to_be_visible(timeout=8000)    # Top songs chips
+    assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationName") == "none"      # the sheen is off
+    expect(page.locator(".m-genre-tabs")).to_have_count(0)                                           # no category chips
     page.locator(".mu-spot").click()                                    # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
     expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
@@ -580,6 +580,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-src-tabs")).to_have_count(0)                # one blended list, no source buttons
     expect(page.locator(".m-row:visible", has_text="Song 1")).to_have_count(1)
     expect(page.locator(".m-row:visible", has_text="Unified Song").locator(".m-via")).to_have_text("PagalWorld")
+    page.evaluate("window.scrollBy(0, 300)")                                    # short landscape screen: lift the row above the bars
     page.locator(".m-row-main:visible", has_text="Unified Song").click()        # a search result plays ALONE; autoplay adds similar songs after it
     expect(page.locator(".mini .m-meta b")).to_have_text("Unified Song")
     page.locator(".mini-main").click()
@@ -605,10 +606,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-ov .p-title")).to_have_text("Road trip", timeout=5000)
     page.locator(".m-ov .back").click()
     page.locator(".ln-b", has_text="Search").click()
-    page.locator(".m-search input").fill("")                            # empty search -> the colourful categories
+    page.locator(".m-search input").fill("")                            # empty search -> no categories
     page.locator(".m-search input").blur()                              # keyboard closed: the section pill is back
     expect(page.locator(".kb-open")).to_have_count(0)
-    expect(page.locator(".m-cats .m-cat").first).to_be_visible()
+    expect(page.locator(".m-cats")).to_have_count(0)                  # categories are gone
     page.locator(".ln-b", has_text="Library").click()
     expect(page.locator(".lb-pcard", has_text="Road trip")).to_have_count(1, timeout=5000)
     tab(page, "games")
