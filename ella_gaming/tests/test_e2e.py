@@ -512,7 +512,7 @@ def test_listen_tab(browser, stack, monkeypatch):
     assert page.locator(".hm-room-start .hm-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".mu-live-eq i").first.evaluate("(e) => getComputedStyle(e).animationIterationCount") == "infinite"
     assert page.locator(".hm-room-start").evaluate("(e) => getComputedStyle(e, '::before').animationName") == "none"      # the sheen is off
-    expect(page.locator(".m-genre-tabs")).to_have_count(0)                                           # no category chips
+    expect(page.locator(".m-chips .m-chip", has_text="Punjabi").first).to_be_visible(timeout=8000)    # Top songs chips
     page.locator(".mu-spot").click()                                    # plays, mini player appears
     expect(page.locator(".mini")).to_be_visible()
     expect(page.locator(".mini .m-meta b")).to_have_text("Song 1")
@@ -606,10 +606,10 @@ def test_listen_tab(browser, stack, monkeypatch):
     expect(page.locator(".m-ov .p-title")).to_have_text("Road trip", timeout=5000)
     page.locator(".m-ov .back").click()
     page.locator(".ln-b", has_text="Search").click()
-    page.locator(".m-search input").fill("")                            # empty search -> no categories
+    page.locator(".m-search input").fill("")                            # empty search -> the colourful categories
     page.locator(".m-search input").blur()                              # keyboard closed: the section pill is back
     expect(page.locator(".kb-open")).to_have_count(0)
-    expect(page.locator(".m-cats")).to_have_count(0)                  # categories are gone
+    expect(page.locator(".m-cats .m-cat").first).to_be_visible()
     page.locator(".ln-b", has_text="Library").click()
     expect(page.locator(".lb-pcard", has_text="Road trip")).to_have_count(1, timeout=5000)
     tab(page, "games")

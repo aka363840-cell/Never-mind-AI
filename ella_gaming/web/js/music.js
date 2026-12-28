@@ -405,7 +405,7 @@ export function renderListen(ctx) {
   const view = ctx.view, alive = ctx.alive;
   const results = h("div", {});
   const home = h("div", { class: "mu-home" }, homeSkeleton());
-  const cats = h("div", { hidden: true });                       // categories were removed: search is one blended list
+  const cats = h("section", { class: "section m-cats-sec" }, h("div", { class: "sec-head" }, h("h2", {}, "Browse categories")), h("div", { class: "m-cats" }, MOODS.map((m, i) => moodTile(ctx, m, i))));
   const libPane = h("div", {});
   let timer = null, seq = 0;
   const input = h("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", enterkeyhint: "search", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
@@ -455,7 +455,7 @@ export function renderListen(ctx) {
   // Solo = search + browse, Together = rooms (create / join / live). The last choice is remembered.
   const lsGet = () => { try { return localStorage.getItem("ella.lmode"); } catch { return null; } };
   let mode = hooks.together && lsGet() === "together" ? "together" : "solo";
-  const searchPane = h("div", {}, search, results);
+  const searchPane = h("div", {}, search, cats, results);
   const SECS = [["home", "Home", "home"], ["search", "Search", "search"], ["library", "Library", "queue"]];
   const subBtns = SECS.map(([k, label, ic]) => h("button", { class: "ln-b", type: "button", role: "tab", onclick: () => setSec(k) }, icon(ic), h("span", {}, label)));
   const subNav = h("nav", { class: "ln", role: "tablist", "aria-label": "Listen sections" }, h("i", { class: "ln-pill" }), ...subBtns);
@@ -616,13 +616,22 @@ function homeExtras(ctx, rail, setMode) {
     albums.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Albums for you")),
       h("div", { class: "m-rail" }, items.map((c, i) => { const card = collCard(c, ctx, i); card.classList.add("is-new"); return card; }))));
   }).catch(() => {});
-  const list = h("div", { class: "m-list" });
-  list.replaceChildren(skeleton(5));
-  top.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Top songs this week")), list));
-  api.music("search?type=songs&page=1&q=" + encodeURIComponent("top hindi songs")).then((d) => {      // one list, Saavn 4 : unified 3 : YT 3
-    const songs = (d.songs || []).slice(0, 10);
+  const CHIPS = [["trending", "All"], ["punjabi", "Punjabi"], ["bollywood", "Hindi"], ["english", "English"], ["sad", "Sad"], ["party", "Party"]];
+  const cache = {}, chips = h("div", { class: "m-chips m-genre-tabs" }), list = h("div", { class: "m-list" });
+  let active = "trending";
+  const show = async (id) => {
+    active = id;
+    chips.replaceChildren(...CHIPS.map(([k, l]) => h("button", { class: "m-chip" + (k === id ? " on" : ""), type: "button", onclick: () => show(k) }, l)));
+    if (!cache[id]) {
+      list.replaceChildren(skeleton(5));
+      try { cache[id] = ((await api.music("category/" + id)).songs || []).slice(0, 10); } catch { cache[id] = []; }
+    }
+    if (active !== id) return;
+    const songs = cache[id];
     list.replaceChildren(...(songs.length ? songs.map((s, i) => songRow(s, songs, i)) : [h("div", { class: "state" }, h("p", {}, "Nothing right now."))]));
-  }).catch(() => list.replaceChildren(h("div", { class: "state" }, h("p", {}, "Nothing right now."))));
+  };
+  top.replaceChildren(h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Top songs this week")), chips, list));
+  show("trending");
   return { rooms, made, albums, top };
 }
 const RAIL_NAMES = { ytmusic: "From YouTube Music", mixed: "Fresh for you" };
