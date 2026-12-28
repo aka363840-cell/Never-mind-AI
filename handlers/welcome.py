@@ -1,9 +1,11 @@
 """Welcome / goodbye messages for groups (on by default, switchable per group)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.filters import ChatMemberUpdatedFilter, Command, CommandObject, JOIN_TRANSITION, LEAVE_TRANSITION
 from aiogram.types import CallbackQuery, ChatJoinRequest, ChatMemberUpdated, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
 
@@ -271,7 +273,18 @@ async def on_join_request(ev: ChatJoinRequest, bot: Bot) -> None:
     group's admins. Nothing here can crash the dispatcher; a failed DM is just logged, never raised."""
     if not await kv.set_nx(f"jr:{ev.chat.id}:{ev.from_user.id}", 300):
         return   # Telegram can redeliver the same update; don't double-DM for one request.
-    msg = await safe_send(bot, ev.user_chat_id, JOIN_REQUEST_DM)
+    msg, why = None, ""
+    for _ in range(2):
+        try:
+            msg = await bot.send_message(ev.user_chat_id, JOIN_REQUEST_DM)
+            break
+        except TelegramRetryAfter as e:
+            await asyncio.sleep(min(e.retry_after, 10))
+        except (TelegramForbiddenError, TelegramBadRequest) as e:
+            why = f"{type(e).__name__}: {str(e)[:140]}"      # the real reason (e.g. the bot lacks 'Invite users' admin right in that group)
+            break
+        except Exception as e:  # noqa: BLE001
+            why = f"{type(e).__name__}: {str(e)[:140]}"
+            break
     if msg is None:
-        log.info("join-request DM to %s (chat %s) not delivered (blocked, no admin right, or window expired)",
-                  ev.from_user.id, ev.chat.id)
+        log.warning("join-request DM to %s (chat %s) not delivered: %s", ev.from_user.id, ev.chat.id, why or "unknown")
