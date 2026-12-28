@@ -73,6 +73,7 @@ def build_dispatcher(ai=None) -> Dispatcher:
     from handlers import admin, ai_chat, casino, combat, economy, events as events_h, fun, pets as pets_h, rank, shop as shop_h, market as market_h, season as season_h, birthday as birthday_h, giveaway as giveaway_h, start, welcome, extras as extras_h, life as life_h, realm as realm_h, family as family_h, arcade as arcade_h, romance as romance_h, waifu as waifu_h, afk as afk_h, consent as consent_h, tagall as tagall_h, members as members_h, quote as quote_h, whois as whois_h, selftest as selftest_h, stickers as stickers_h, couple as couple_h, rosefilters as rosefilters_h, tools as tools_h, utilities as utilities_h, freeapis as freeapis_h, cal as cal_h, wordseek as wordseek_h, wordgames as wordgames_h, wordchain as wordchain_h, charades as charades_h, jumble as jumble_h, dick as dick_h, ella_app as ella_app_h, premium_games as premium_h, worddrop as worddrop_h, academy_routers
     dp = Dispatcher()
     dp.workflow_data["ai"] = ai
+    dp.update.outer_middleware(welcome.JoinDmFirst())      # join request: the DM goes out first of all (Telegram closes the DM window once it is handled)
     from services.academy_seen import GroupSeenMiddleware      # Academy Part 6: notes group activity (one write per group per 6 h)
     dp.update.outer_middleware(GroupSeenMiddleware())
     dp.message.outer_middleware(DmCommandGate())      # DM: every command except /start /help /about /rules does nothing (owner exempt)
