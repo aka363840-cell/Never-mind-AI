@@ -580,7 +580,8 @@ async def music_category(request: Request):
         raise ApiError(404, "not_found")
     page = int_param(request, "page", 1, 1, 20)
     try:
-        out = {"title": c[1], "emoji": c[2], "songs": music.curate(await _mixed(c[3], page, 40), c[3], 30, allow_edits=(c[0] == "lofi")), "q": c[3]}
+        songs, more = await _blended_search(c[3], page)                  # same 4:3:3 blend as everywhere
+        out = {"title": c[1], "emoji": c[2], "songs": songs, "more": more, "q": c[3]}
         if page == 1:                                   # playlists of this category (a failure here never breaks the songs)
             try:
                 out["playlists"] = (await music.collections_for(c[3], "playlist", 10))[:10]
