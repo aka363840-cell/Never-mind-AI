@@ -109,13 +109,17 @@ class EditEnforcer(MessageEnforcer):
 
 
 class JoinRequestWatcher(BaseMiddleware):
-    """Join request -> card with Accept / Decline in the group (when /request is on). Never blocks the other handlers (the old DM still goes out)."""
+    """Join request -> card with Accept / Decline in the group (when /request is on). Never blocks the other handlers (the old DM still goes out).
+    The DM handler runs FIRST: Telegram only lets the bot DM the user until the request is handled (another bot may approve it within a second),
+    so nothing slower (database, admin-right check, the group card) may come before it."""
     async def __call__(self, handler, ev: ChatJoinRequest, data):
         try:
-            await on_join_request(data["bot"], ev)
-        except Exception:
-            log.exception("moderation join-request error (ignored)")
-        return await handler(ev, data)
+            return await handler(ev, data)
+        finally:
+            try:
+                await on_join_request(data["bot"], ev)
+            except Exception:
+                log.exception("moderation join-request error (ignored)")
 
 
 async def on_join_request(bot: Bot, ev: ChatJoinRequest) -> None:
