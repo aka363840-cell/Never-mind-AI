@@ -152,7 +152,7 @@ function fillAuto(more = false) {
     } catch (e) { if (more && CTX) CTX.toast(nameOf(e)); } finally { Q.pending = null; emit(); }
   })();
 }
-const relQ = (s, page = 1) => `related?page=${page}&title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}&album=${encodeURIComponent(s.album || "")}&id=${/^[\w-]{3,20}$/.test(String(s.id || "")) ? encodeURIComponent(s.id) : ""}`;
+const relQ = (s, page = 1) => `related?page=${page}&title=${encodeURIComponent(s.title)}&artist=${encodeURIComponent(s.artist || "")}&album=${encodeURIComponent(s.album || "")}&id=${/^[\w-]{3,20}$/.test(String(s.id || "")) ? encodeURIComponent(s.id) : ""}&yt=${/^[\w-]{11}$/.test(String(s.y || "")) ? encodeURIComponent(s.y) : ""}`;
 function setAuto() {
   Q.auto = !Q.auto; try { localStorage.setItem("ella.autoplay", Q.auto ? "1" : "0"); } catch {}
   if (Q.auto) { Q.seed = ""; fillAuto(); }
@@ -386,10 +386,29 @@ function openCategory(ctx, c) {
         const hero = feat ? h("button", { class: "cat-feat", type: "button", onclick: () => { tg.haptic("light"); openCollection(ctx, feat); } },
           art(feat.image || (songs[0] && songs[0].image), "xl", feat.title), h("span", { class: "cat-feat-shade" }),
           h("span", { class: "cat-feat-copy" }, h("small", {}, "Featured playlist"), h("b", {}, feat.title), h("em", {}, feat.tracks ? feat.tracks + " songs" : (feat.subtitle || "Playlist")))) : null;
+        // the list grows with "More songs": every page keeps the Saavn 4 : unified 3 : YT 3 blend of the category
+        const list = h("div", { class: "m-list" }), foot = h("div", { class: "m-more-wrap" });
+        const st = { page: 1, more: !!d.more, busy: false };
+        const paint = () => {
+          list.replaceChildren(...songs.map((s, i) => songRow(s, songs, i)));
+          foot.replaceChildren(st.more ? h("button", { class: "m-more", type: "button", disabled: st.busy, onclick: more }, st.busy ? "Loading…" : "More songs") : null);
+        };
+        const more = async () => {
+          if (st.busy || !st.more) return;
+          st.busy = true; paint();
+          try {
+            const r = await api.music(`category/${encodeURIComponent(c.id)}?page=${st.page + 1}`);
+            const have = new Set(songs.map((x) => x.id || dupKey(x)));
+            const add = (r.songs || []).filter((x) => { const k = x.id || dupKey(x); if (have.has(k)) return false; have.add(k); return true; });
+            songs.push(...add); st.page++; st.more = !!r.more && add.length > 0;
+          } catch { st.more = false; }
+          st.busy = false; paint();
+        };
+        paint();
         body.replaceChildren(...[hero,
           songs.length ? playBar(() => songs) : null,
           pls.length > 1 ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Playlists")), h("div", { class: "m-rail" }, pls.slice(1).map((x) => collCard(x, ctx)))) : null,
-          songs.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, "Best new songs")), h("div", { class: "m-list" }, songs.map((s, i) => songRow(s, songs, i)))) : null].filter(Boolean));
+          songs.length ? h("section", { class: "section" }, h("div", { class: "sec-head" }, h("h2", {}, c.title)), list, foot) : null].filter(Boolean));
       } catch (e) { body.replaceChildren(errorBox(nameOf(e), run)); }
     };
     run();

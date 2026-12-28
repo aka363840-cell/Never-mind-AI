@@ -163,6 +163,57 @@ def _search_sync(q: str, n: int) -> list[dict]:
     return [x for x in out if x]
 
 
+def _radio_sync(seed: str, q: str, n: int) -> list[dict]:
+    """YT Music's own "radio" of a song = songs with the same vibe (any artist). The seed is a video id, or a text that is searched first."""
+    if not _ytm:
+        from ytmusicapi import YTMusic
+        _ytm.append(YTMusic())
+    yt = _ytm[0]
+    vid = seed if valid(seed) else ""
+    if not vid:
+        for r in yt.search(q, filter="songs", limit=3):
+            if valid(r.get("videoId")):
+                vid = r["videoId"]
+                break
+    if not vid:
+        return []
+    out = []
+    for r in (yt.get_watch_playlist(videoId=vid, radio=True, limit=n + 5).get("tracks") or []):
+        v = r.get("videoId")
+        if not valid(v) or v == vid:
+            continue
+        out.append(_song({"id": v, "title": r.get("title"), "artists": [a.get("name") for a in (r.get("artists") or []) if a.get("name")],
+                          "duration": r.get("length_seconds") or _secs(r.get("length")), "thumbnails": r.get("thumbnail") or r.get("thumbnails") or []}))
+    return [x for x in out if x]
+
+
+def _secs(t) -> int:
+    try:
+        n = 0
+        for part in str(t or "").split(":"):
+            n = n * 60 + int(part)
+        return n
+    except ValueError:
+        return 0
+
+
+async def radio(seed: str, q: str, limit: int = 15) -> list[dict]:
+    """Same-vibe songs from YT Music (never raises)."""
+    if not enabled():
+        return []
+    key = f"radio|{seed}|{q.lower().strip()}|{limit}"
+    hit = _cache.get(key)
+    if hit and time.time() - hit[0] < 1800:
+        return [dict(x) for x in hit[1]]
+    try:
+        rows = (await asyncio.wait_for(asyncio.to_thread(_radio_sync, seed, q, limit), 25))[:limit]
+    except Exception as e:  # noqa: BLE001
+        log.warning("yt music radio failed: %s: %s", type(e).__name__, str(e)[:140])
+        return []
+    _cache[key] = (time.time(), rows)
+    return [dict(x) for x in rows]
+
+
 async def search(q: str, limit: int = 12) -> list[dict]:
     """Songs of YouTube Music for a query. Never raises: a broken source just returns nothing (and marks the cookies as expired when that is why)."""
     if not enabled():

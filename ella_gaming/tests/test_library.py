@@ -90,7 +90,7 @@ def test_related_autoplay_mix(ella, monkeypatch):
     monkeypatch.setattr(ytmusic, "search", yt_search)
     monkeypatch.setattr(ytmusic, "enabled", lambda: True)
     t = login(ella)
-    s, d, _ = call(ella, "GET", "/api/music/related?title=Playing+Song&artist=Arijit&album=Film&id=abc123", token=t)
+    s, d, _ = call(ella, "GET", "/api/music/related?title=Playing+Song&artist=Someone&album=Film&id=abc123", token=t)
     titles = [x["title"] for x in d["songs"]]
     assert s == 200 and titles[0] == "Similar One" and "Uni Track" in titles
     assert "Playing Song (Remix)" not in titles and "Lofi Slowed Track" not in titles       # the same song and edits stay out
@@ -125,7 +125,7 @@ def test_related_twelve_per_press(ella, monkeypatch):
     monkeypatch.setattr(ytmusic, "search", yt_search)
     monkeypatch.setattr(ytmusic, "enabled", lambda: True)
     t = login(ella)
-    q = "/api/music/related?title=Now&artist=Arijit&id=abc123&page="
+    q = "/api/music/related?title=Now&artist=Someone&id=abc123&page="
     d1 = call(ella, "GET", q + "1", token=t)[1]
     kinds = lambda d: ["Un" if x["id"][:2] in ("Un", "Pg") else x["id"][:2] for x in d["songs"]]
     assert len(d1["songs"]) == 10 and d1["more"] is True
@@ -138,3 +138,23 @@ def test_related_twelve_per_press(ella, monkeypatch):
     d4 = call(ella, "GET", q + "4", token=t)[1]
     assert d3["more"] is True and len(d3["songs"]) == 10                                  # a dry source (YT) hands its slots on
     assert d4["more"] is False and 0 < len(d4["songs"]) < 10 and call(ella, "GET", q + "9", token=t)[1]["songs"] == []
+
+
+def test_related_same_artist_is_capped(ella, monkeypatch):
+    """Autoplay = same vibe, not same artist: the playing artist fills at most 4 slots, the rest are other artists."""
+    from ella_server import music, unified, ytmusic
+    img = "https://c.saavncdn.com/x.jpg"
+    row = lambda i, a: {"id": f"r{i}", "title": f"Track {i}", "artist": a, "image": img, "url": "https://aac.saavncdn.com/x.mp3", "duration": 200}
+
+    async def sugg(sid, limit=20):
+        return [row(i, "Arijit") for i in range(8)] + [row(20 + i, "Other") for i in range(4)]
+
+    async def none(*a, **k):
+        return []
+    monkeypatch.setattr(music, "suggestions", sugg)
+    monkeypatch.setattr(music, "songs_for", none)
+    monkeypatch.setattr(unified, "enabled", lambda: False)
+    monkeypatch.setattr(ytmusic, "enabled", lambda: False)
+    t = login(ella)
+    d = call(ella, "GET", "/api/music/related?title=Now&artist=Arijit&id=abc123", token=t)[1]
+    assert sum(1 for x in d["songs"] if x["artist"] == "Arijit") == 4 and sum(1 for x in d["songs"] if x["artist"] == "Other") == 4

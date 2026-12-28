@@ -3,7 +3,7 @@ import { h, icon } from "./dom.js?v=5";
 import { tg } from "./tg.js";
 import { api, login, ApiError } from "./api.js";
 import { premiumEntry, openPremium, startParam, resumeParam } from "./premium.js?v=8";
-import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=66";
+import { renderListen, initMini, hooks as musicHooks } from "./music.js?v=67";
 import { togetherHub, openBedroom, bedroomParam } from "./bedroom.js?v=37";
 musicHooks.together = togetherHub;
 import { playIntro } from "./intro.js?v=2";

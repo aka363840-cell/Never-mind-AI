@@ -485,6 +485,12 @@ async def _blended_search(q: str, page: int) -> tuple[list[dict], bool]:
     return (batches[page - 1] if page <= len(batches) else []), page < len(batches)
 
 
+async def _yt_vibe(vid: str, q: str) -> list[dict]:
+    """YT Music's radio of the playing song (same vibe, any artist); a plain search only when the radio is empty."""
+    rows = await ytmusic.radio(vid, q, 20)
+    return rows or await asyncio.wait_for(ytmusic.search(q, 10), 12)
+
+
 async def music_related(request: Request):
     """Autoplay: songs with the same vibe as the playing one. JioSaavn's own suggestions first, then the same film/album and the same artist,
     plus the unified API; mostly JioSaavn + unified, PagalWorld only as a small share. Official tracks only (unless the playing song is an edit)."""
@@ -510,16 +516,23 @@ async def music_related(request: Request):
         safe(music.suggestions(sid, 20)),
         safe(music.songs_for(album, 20) if len(album) > 2 and album.lower() != title.lower() else asyncio.sleep(0, [])),
         safe(music.songs_for(artist or title, 30)))
-    saavn = [x for part in (sugg, by_album, by_artist) for x in part]
+    saavn = [x for part in (sugg, by_album, by_artist) for x in part]       # Saavn's own suggestions = same vibe come first
     uni, yt = await asyncio.gather(
-        safe(unified.mix(artist or title, saavn, 20)) if unified.enabled() else asyncio.sleep(0, []),
-        safe(asyncio.wait_for(ytmusic.search(f"{artist} {title}".strip(), 10), 12)) if ytmusic.enabled() else asyncio.sleep(0, []))
+        safe(unified.mix(album if len(album) > 2 else (title or artist), saavn, 20)) if unified.enabled() else asyncio.sleep(0, []),
+        safe(_yt_vibe(qp.get("yt", "").strip()[:16], f"{artist} {title}".strip())) if ytmusic.enabled() else asyncio.sleep(0, []))
     same = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", title).lower())
     seen = {same}
+
+    same_artist = {"n": 0}                                                  # autoplay = same VIBE: the playing artist may appear, but only a few times
+    me = re.sub(r"\W+", "", artist.lower())
 
     def pick(rows):
         out = []
         for x in rows:
+            if me and re.sub(r"\W+", "", str(x.get("artist", "").split(",")[0]).lower()) == me:
+                if same_artist["n"] >= 4:
+                    continue
+                same_artist["n"] += 1
             k = re.sub(r"\W+", "", re.sub(r"\s*[\(\[].*?[\)\]]", "", x["title"]).lower())
             if k in seen:
                 continue
