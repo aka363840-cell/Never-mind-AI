@@ -559,7 +559,7 @@ def build_routes(m):
             if len(q) < 2:
                 return
             from . import unified
-            songs = await asyncio.wait_for(m._mixed(q, 1, 25), 40)
+            songs = (await asyncio.wait_for(m._blended_search(q, 1), 40))[0]       # same 4:3:3 blend as everywhere (10 songs)
             have = {unified.dkey(x["title"], x["artist"]) for x in r.queue}
             add = []
             for sg in songs:
@@ -568,7 +568,7 @@ def build_routes(m):
                 if cs:
                     have.add(k)
                     add.append(cs)
-                if len(add) >= 12 or len(r.queue) + len(add) >= MAX_QUEUE:
+                if len(add) >= 10 or len(r.queue) + len(add) >= MAX_QUEUE:
                     break
             if add and not r.closed and r.auto:
                 done = r.finished()

@@ -276,63 +276,46 @@ export async function openBedroom(ctx, opt) {
         const res = h("div", {});
         let tm = null, seq = 0;
         const adder = (m) => () => { if (!canAdd()) { ctx.toast("Only the host can add songs."); return; } send(m); ctx.toast(m.now ? "Playing now" : "Added to the room"); };
-        const TABS = [
-          { key: "jio", label: "Saavn" },
-          { key: "yt", label: "YouTube" },
-          { key: "various", label: "Various Sources" },
-        ];
-        const labelOf = (k) => (TABS.find((t) => t.key === k) || TABS[0]).label;
         let state = null;
-        const run = async (q, first = "jio") => {
+        const run = async (q) => {
           const my = ++seq;
           if (q.length < 2) { state = null; res.replaceChildren(); return; }
-          const local = { q, active: TABS.some((t) => t.key === first) ? first : "jio", data: {} };
-          for (const t of TABS) local.data[t.key] = { songs: [], page: 0, more: true, loading: false };
+          const local = { q, songs: [], page: 0, more: true, loading: false };
           state = local;
-          const chips = h("div", { class: "m-chips m-src-tabs", role: "tablist", "aria-label": "Music source" });
           const list = h("div", { class: "m-list" });
           const foot = h("div", { class: "m-more-wrap" });
-          res.replaceChildren(chips, list, foot);
+          res.replaceChildren(list, foot);
           const rowOf = (s) => h("div", { class: "m-row" },
             h("button", { class: "m-row-main", onclick: adder({ t: "add", song: s }) }, art(s.image, "sm", s.title, s.imageFallback),
-              h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) && sourceOf(s) !== "JioSaavn" ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
+              h("span", { class: "m-meta" }, h("b", {}, s.title), h("small", {}, s.artist)), sourceOf(s) ? h("i", { class: "m-via", title: "Source" }, "✦ " + sourceOf(s)) : null, h("span", { class: "m-dur" }, s.duration ? fmt(s.duration) : "")),
             h("button", { class: "m-plus", "aria-label": "Play now", title: "Play now", onclick: adder({ t: "add", song: s, now: true }) }, "▶"));
           const paint = () => {
             if (state !== local || my !== seq) return;
-            chips.replaceChildren(...TABS.map((t) => h("button", { class: "m-chip" + (local.active === t.key ? " on" : ""), type: "button", role: "tab", "aria-selected": String(local.active === t.key), onclick: () => setTab(t.key) }, t.label)));
-            const d = local.data[local.active];
-            if (d.loading && !d.songs.length) list.replaceChildren(h("div", { class: "m-skels" }, [...Array(4)].map(() => h("div", { class: "m-skel" }))));
-            else if (!d.songs.length) list.replaceChildren(h("div", { class: "state" }, h("p", {}, "No songs in " + labelOf(local.active))));
-            else list.replaceChildren(...d.songs.map(rowOf));
-            if (d.more && !d.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: () => load(local.active) }, "More songs"));
-            else if (d.loading && d.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
+            if (local.loading && !local.songs.length) list.replaceChildren(h("div", { class: "m-skels" }, [...Array(4)].map(() => h("div", { class: "m-skel" }))));
+            else if (!local.songs.length) list.replaceChildren(h("div", { class: "state" }, h("p", {}, "No songs found")));
+            else list.replaceChildren(...local.songs.map(rowOf));
+            if (local.more && !local.loading) foot.replaceChildren(h("button", { class: "m-more", type: "button", onclick: load }, "More songs"));
+            else if (local.loading && local.songs.length) foot.replaceChildren(h("button", { class: "m-more", type: "button", disabled: true }, "Loading…"));
             else foot.replaceChildren();
           };
-          const load = async (key) => {
-            const d = local.data[key];
-            if (!d || d.loading || (d.page && !d.more)) return;
-            d.loading = true;
+          const load = async () => {
+            if (local.loading || (local.page && !local.more)) return;
+            local.loading = true;
             paint();
-            const page = d.page + 1;
+            const page = local.page + 1;
             try {
-              const r = await call("GET", `/api/music/search?type=songs&src=${key}&page=${page}&q=${encodeURIComponent(q)}`);
+              const r = await call("GET", `/api/music/search?type=songs&page=${page}&q=${encodeURIComponent(q)}`);
               if (state !== local || my !== seq) return;
-              const have = new Set(d.songs.map((x) => x.id || x.url));
+              const have = new Set(local.songs.map((x) => x.id || x.url));
               const add = (r.songs || []).filter((x) => { const k = x.id || x.url; if (have.has(k)) return false; have.add(k); return true; });
-              d.songs.push(...add);
-              d.page = page;
-              d.more = !!r.more && add.length > 0;
-            } catch { d.more = false; }
-            finally { d.loading = false; if (state === local && my === seq) paint(); }
-          };
-          const setTab = (key) => {
-            if (!local.data[key]) return;
-            local.active = key;
-            paint();
-            if (!local.data[key].songs.length && local.data[key].more) load(key);
+              local.songs.push(...add);
+              local.page = page;
+              local.more = !!r.more && add.length > 0;
+            } catch { local.more = false; }
+            finally { local.loading = false; if (state === local && my === seq) paint(); }
           };
           paint();
-          if (local.data[local.active].more) load(local.active);
+          load();
         };
         input.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => run(input.value.trim()), 400); });
         input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(tm); input.blur(); run(input.value.trim()); } });

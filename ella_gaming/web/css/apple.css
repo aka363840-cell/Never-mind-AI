@@ -244,3 +244,8 @@ html.lite .fp-bg,html.lite .br-bg{filter:blur(26px) saturate(.3)!important}
 @keyframes amRing{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}70%,100%{box-shadow:0 0 0 16px rgba(255,255,255,0)}}
 .fp.fp .fp-room svg{animation:amNote 2.2s ease-in-out infinite}
 @keyframes amNote{0%,100%{transform:translateY(0) rotate(0)}30%{transform:translateY(-3px) rotate(-6deg)}60%{transform:translateY(1px) rotate(5deg)}}
+/* song name + artist under the cover: always bright, never dark (solo player and music room) */
+.fp.fp .fp-info h2,.fp.fp .fp-main.with-lyrics .fp-info h2{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;opacity:1!important;filter:none!important}
+.fp.fp .fp-info p{color:rgba(255,255,255,.72)!important;-webkit-text-fill-color:rgba(255,255,255,.72)!important;opacity:1!important}
+.br-song b,.br-player .br-song b{color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important;opacity:1!important}
+.br-song small{color:rgba(255,255,255,.72)!important;-webkit-text-fill-color:rgba(255,255,255,.72)!important;opacity:1!important}
