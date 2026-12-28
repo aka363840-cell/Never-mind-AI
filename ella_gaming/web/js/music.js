@@ -123,6 +123,15 @@ export function playList(songs, index = 0, shuffle = false) {
   Q.pos = shuffle ? 0 : index;
   load(true);
 }
+// Some phones start a YT song with a running clock but NO sound until pause + play. Right after it starts, do that pause + play once ourselves.
+let kick = 0;
+audio.addEventListener("playing", () => {
+  const s = cur();
+  if (!s || !s.y || kick === s.y + "|" + audio.src) return;
+  kick = s.y + "|" + audio.src;
+  const src = audio.src;
+  setTimeout(() => { if (audio.src === src && !audio.paused && audio.currentTime < 6) { audio.pause(); audio.play().catch(() => {}); } }, 450);
+});
 function load(autoplay) {
   const s = cur();
   if (!s) return;
