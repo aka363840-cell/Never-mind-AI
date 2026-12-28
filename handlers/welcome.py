@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from datetime import datetime, timezone
 
-from aiogram import Bot, F, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.filters import ChatMemberUpdatedFilter, Command, CommandObject, JOIN_TRANSITION, LEAVE_TRANSITION
 from aiogram.types import CallbackQuery, ChatJoinRequest, ChatMemberUpdated, InlineKeyboardButton as B, InlineKeyboardMarkup, Message
@@ -264,14 +266,27 @@ JOIN_REQUEST_DM = (
 )
 
 
-@router.chat_join_request()
-async def on_join_request(ev: ChatJoinRequest, bot: Bot) -> None:
+_JR_DONE: dict[tuple[int, int], float] = {}      # (chat, user) -> monotonic time of the DM attempt; in-memory so the check costs nothing
+
+
+def _jr_first(key: tuple[int, int]) -> bool:
+    now = time.monotonic()
+    for k in [k for k, t in _JR_DONE.items() if now - t > 300]:
+        _JR_DONE.pop(k, None)
+    if key in _JR_DONE:
+        return False
+    _JR_DONE[key] = now
+    return True
+
+
+async def send_join_dm(bot: Bot, ev: ChatJoinRequest) -> None:
     """A user submitted a join request to a group we're in. Telegram grants a one-time private-messaging
     privilege for this (Bot API 5.5+): we may DM the user via `ev.user_chat_id` for a short window after the
-    request, even if they never started the bot — but ONLY if the bot is a group admin with the
-    'can_invite_users' right. We never touch the request itself (no approve/decline): that stays with the
-    group's admins. Nothing here can crash the dispatcher; a failed DM is just logged, never raised."""
-    if not await kv.set_nx(f"jr:{ev.chat.id}:{ev.from_user.id}", 300):
+    request (it closes as soon as anyone approves/declines it), even if they never started the bot — but ONLY
+    if the bot is a group admin with the 'can_invite_users' right. We never touch the request itself.
+    Called from the very first update middleware (see JoinDmFirst) so nothing slower runs before it; the router
+    handler below calls it again as a safety net and the in-memory check makes the second call a no-op."""
+    if not _jr_first((ev.chat.id, ev.from_user.id)):
         return   # Telegram can redeliver the same update; don't double-DM for one request.
     msg, why = None, ""
     for _ in range(2):
@@ -280,11 +295,32 @@ async def on_join_request(ev: ChatJoinRequest, bot: Bot) -> None:
             break
         except TelegramRetryAfter as e:
             await asyncio.sleep(min(e.retry_after, 10))
-        except (TelegramForbiddenError, TelegramBadRequest) as e:
-            why = f"{type(e).__name__}: {str(e)[:140]}"      # the real reason (e.g. the bot lacks 'Invite users' admin right in that group)
-            break
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001  (Forbidden / BadRequest / network): a failed DM is only logged
             why = f"{type(e).__name__}: {str(e)[:140]}"
             break
+    try:
+        late = (datetime.now(timezone.utc) - ev.date.astimezone(timezone.utc)).total_seconds()
+    except Exception:
+        late = -1.0
     if msg is None:
-        log.warning("join-request DM to %s (chat %s) not delivered: %s", ev.from_user.id, ev.chat.id, why or "unknown")
+        log.warning("join-request DM to %s (chat %s) not delivered (%.1fs after the request): %s",
+                    ev.from_user.id, ev.chat.id, late, why or "unknown")
+    else:
+        log.warning("join-request DM to %s (chat %s) delivered (%.1fs after the request)", ev.from_user.id, ev.chat.id, late)
+
+
+class JoinDmFirst(BaseMiddleware):
+    """Outermost update middleware: a join request's DM goes out before anything else touches the update."""
+    async def __call__(self, handler, event, data):
+        jr = getattr(event, "chat_join_request", None)
+        if jr is not None and data.get("bot") is not None:
+            try:
+                await send_join_dm(data["bot"], jr)
+            except Exception:
+                log.exception("join-request DM crashed (ignored)")
+        return await handler(event, data)
+
+
+@router.chat_join_request()
+async def on_join_request(ev: ChatJoinRequest, bot: Bot) -> None:
+    await send_join_dm(bot, ev)
