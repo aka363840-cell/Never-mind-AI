@@ -469,8 +469,8 @@ async def _blended_search(q: str, page: int) -> tuple[list[dict], bool]:
                 row["rel"] = music.relevance(row, q, trust)
         seen = set()
 
-        def pick(rows):
-            out = []
+        def pick(rows):                                              # duplicates across sources are fine (each keeps its own badge), only repeats inside one source go
+            out, seen = [], set()
             for x in sorted((r for r in rows if r), key=lambda r: (_official_rank(r), -(r.get("rel") or 0))):
                 k = _row_key(x)
                 if k and k in seen:
