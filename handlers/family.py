@@ -78,7 +78,7 @@ async def tree_sections(uid: int, name: str) -> tuple[str, list[tuple[str, list[
     if v["houses"]:
         tail.append("\n🏠 <b>Property</b>  " + " ".join(life.HOUSES[k][0] + life.HOUSES[k][1] for k in v["houses"] if k in life.HOUSES))
     if rel:
-        tail.append("\n<i>Remove someone: /unfamily &lt;number&gt;, e.g. /unfamily 2</i>")
+        tail.append("\n<i>Remove someone: /unfamily &lt;number&gt;, e.g. /unfamily 2 (or /unfamily 2 3 5 for several)</i>")
     tail.append("\n<i>/addfamily · /unfamily · /familybonus · /date · /gift · /houses · /roles</i>")
     return head, sections, "\n".join(tail)
 
@@ -318,16 +318,23 @@ async def family_cb(cb: CallbackQuery):
 
 @router.message(Command("unfamily", "removefamily", "cutoff"))
 async def unfamily_cmd(m: Message, command: CommandObject, db_user: User):
-    args = (command.args or "").split()
-    if args and args[0].isdigit() and not m.reply_to_message:       # /unfamily 2 = the 2nd person of /family (also for deleted accounts)
-        rel = await family.relatives_of(db_user.id)
-        n = int(args[0])
-        if not 1 <= n <= len(rel):
-            raise GameError(f"❌ No relative with number {n}. See the numbers in /family" if rel else "❌ You have no relatives. See /family")
-        target = rel[n - 1]["other"]
-    else:
-        target, _ = await resolve_target(m, args)
+    args = (command.args or "").replace(",", " ").split()
+    if args and all(a.isdigit() for a in args) and not m.reply_to_message:       # /unfamily 2 3 5 = the 2nd, 3rd and 5th person of /family, all at once
+        rel = await family.relatives_of(db_user.id)                              # one snapshot: the numbers are the ones /family showed
+        if not rel:
+            raise GameError("❌ You have no relatives. See /family")
+        nums = list(dict.fromkeys(int(a) for a in args))
+        bad = [n for n in nums if not 1 <= n <= len(rel)]
+        if bad:
+            raise GameError("❌ No relative with number " + ", ".join(map(str, bad)) + ". See the numbers in /family")
+        done = []
+        for n in nums:
+            title, name = await family.remove(db_user.id, rel[n - 1]["other"])
+            done.append(f"💔 {n}. {esc(name)} is no longer your <b>{esc(title)}</b>.")
+        await m.reply("\n".join(done) + ("\n<i>The numbers in /family have changed now.</i>" if len(done) else ""))
+        return
+    target, _ = await resolve_target(m, args)
     if target is None:
-        raise GameError("Usage: /unfamily <number from /family> (e.g. /unfamily 2), or reply to the person / @user with /unfamily")
+        raise GameError("Usage: /unfamily <number(s) from /family> (e.g. /unfamily 2 3 5), or reply to the person / @user with /unfamily")
     title, name = await family.remove(db_user.id, target)
     await m.reply(f"💔 {esc(name)} is no longer your <b>{esc(title)}</b>.")
