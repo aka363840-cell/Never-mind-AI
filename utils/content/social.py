@@ -142,7 +142,7 @@ GOODBYE_MORE = _p.merge(GOODBYE_MORE, _p.GOODBYE)
 _CRAZY_WELCOME = [
     "🚨 BREAKING: {n} has entered <b>{g}</b>! Security level: ZERO. Chaos level: ∞ 🔥",
     "👽 Area 51 called, {n} escaped and landed in <b>{g}</b>. Welcome, earthling! 🛸",
-    "🌪 {n} crashed into <b>{g}</b> like a tornado. Hold your chai ☕ and your secrets!",
+    "🌪 {n} crashed into <b>{g}</b> like a tornado. Hold your tea ☕ and your secrets!",
     "🎰 JACKPOT! {n} just joined <b>{g}</b> — the group's IQ is unchanged but the vibes just went 📈",
     "🦖 RAWR! A wild {n} stomped into <b>{g}</b>. Nobody panic. Okay, everyone panic 😂",
     "💥 {n} kicked the door of <b>{g}</b> open. No refunds, no returns, only memes 🤡",
