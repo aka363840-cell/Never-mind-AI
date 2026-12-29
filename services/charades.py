@@ -21,10 +21,13 @@ class Game:
     scores: dict[int, list] = field(default_factory=dict)          # uid -> [name, points]
     timer: asyncio.Task | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    msg_id: int = 0                          # the round message that carries the host buttons
+    custom: bool = False                     # the host typed the word himself
     created: float = field(default_factory=time.time)
 
 
 GAMES: dict[int, Game] = {}
+WRITERS: dict[int, int] = {}                 # user id -> chat id: the host who tapped "Write word" and now types the word in DM
 
 
 def add_points(g: Game, uid: int, name: str, pts: int) -> None:

@@ -1,7 +1,7 @@
 """🎭 Charades (describe it!) - group game.
 
 /charades or /describe - start (you are the first host) · /endgame - end the game (host or group admin)
-The host gets a secret word in DM and describes it in the group with emojis, clues or text (never the word itself).
+The host sees the secret word with a button (a popup, like Crocodile) and describes it in the group with emojis, clues or text (never the word itself).
 Everybody else guesses by typing. After a correct guess a button lets anybody become the next host - and so it goes on.
 Listed in /help, deliberately NOT in Telegram's '/' menu (utils/helpcatalog.MENU).
 """
@@ -51,6 +51,8 @@ def _arm(g: cs.Game, seconds: float, coro_fn) -> None:
 def _drop(g: cs.Game) -> None:
     if g.timer is not None and not g.timer.done():
         g.timer.cancel()
+    for u in [u for u, c in cs.WRITERS.items() if c == g.chat_id]:
+        cs.WRITERS.pop(u, None)
     if cs.GAMES.get(g.chat_id) is g:
         del cs.GAMES[g.chat_id]
 
@@ -64,7 +66,7 @@ def _scores(g: cs.Game) -> str:
 
 
 def _host_kb(g: cs.Game) -> InlineKeyboardMarkup:
-    return _kb([B(text="🎤 Become the host", callback_data=f"ch:host:{g.chat_id}")])
+    return _kb([B(text="🎮 Start new game!", callback_data=f"ch:host:{g.chat_id}")])
 
 
 async def _end_game(bot: Bot, g: cs.Game, why: str) -> None:
@@ -77,7 +79,10 @@ async def _end_game(bot: Bot, g: cs.Game, why: str) -> None:
 
 async def _offer_host(bot: Bot, g: cs.Game, text: str) -> None:
     g.phase = "between"
-    await bot.send_message(g.chat_id, f"{text}\n\n👇 Tap to become the <b>next host</b> (first tap wins, {C.HOST_WAIT_S // 60} min)." + _scores(g),
+    for u in [u for u, c in cs.WRITERS.items() if c == g.chat_id]:
+        cs.WRITERS.pop(u, None)
+    await _close_round_msg(bot, g)
+    await bot.send_message(g.chat_id, f"{text}\n\n👇 Tap <b>Start new game!</b> to become the next host (first tap wins, {C.HOST_WAIT_S // 60} min)." + _scores(g),
                            reply_markup=_host_kb(g))
 
     async def nobody(gg: cs.Game, tok: int):
@@ -86,41 +91,35 @@ async def _offer_host(bot: Bot, g: cs.Game, text: str) -> None:
 
 
 # ------------------------------------------------------------------------------------------------------ a round
-def _dm_text(g: cs.Game) -> str:
-    return (f"🎭 <b>Your secret word:</b>\n\n<tg-spoiler>  {esc(g.word.upper())}  </tg-spoiler>\n\n"
-            f"Describe it in the group with emojis, clues or text - <b>never type the word itself</b>!\n"
-            f"The round lasts {C.ROUND_S // 60} min. Changes left: {C.MAX_CHANGES - g.changes}")
+def _round_kb(g: cs.Game) -> InlineKeyboardMarkup:
+    rows = [[B(text="👀 See word", callback_data=f"ch:see:{g.chat_id}"), B(text="✍️ Write word", callback_data=f"ch:write:{g.chat_id}")],
+            [B(text="🔄 Change word", callback_data=f"ch:new:{g.chat_id}"), B(text="❌ Drop lead", callback_data=f"ch:drop:{g.chat_id}")]]
+    return _kb(*rows)
 
 
-def _dm_kb(g: cs.Game) -> InlineKeyboardMarkup | None:
-    if g.changes >= C.MAX_CHANGES:
-        return None
-    return _kb([B(text="🔄 Change word", callback_data=f"ch:new:{g.chat_id}")])
+async def _close_round_msg(bot: Bot, g: cs.Game) -> None:
+    """Take the host buttons off the round message once the round is over."""
+    if g.msg_id:
+        try:
+            await bot.edit_message_reply_markup(chat_id=g.chat_id, message_id=g.msg_id, reply_markup=None)
+        except Exception:
+            pass
+        g.msg_id = 0
 
 
 async def begin_round(bot: Bot, g: cs.Game) -> None:
     g.word = C.pick(g.used)
     g.used.add(g.word)
-    g.changes = 0
-    g.phase = "prep"
-    try:
-        await bot.send_message(g.host_id, _dm_text(g), reply_markup=_dm_kb(g))
-    except Exception:
-        link = brand.link("start=charades") if brand.username() else None
-        rows = [[B(text="🤖 Open me in DM", url=link)]] if link else []
-        rows.append([B(text="✅ I started the bot - retry", callback_data=f"ch:retry:{g.chat_id}")])
-        await bot.send_message(g.chat_id, f"🎭 {mention(g.host_id, g.host_name)}, I can't send you the secret word yet!\n"
-                                          f"Open me in DM, press <b>Start</b>, then tap <b>retry</b> ({C.DM_WAIT_S // 60} min).", reply_markup=_kb(*rows))
-
-        async def too_slow(gg: cs.Game, tok: int):
-            await _end_game(bot, gg, f"{esc(gg.host_name)} never opened the bot in DM.")
-        _arm(g, C.DM_WAIT_S, too_slow)
-        return
-    g.phase, g.round = "live", g.round + 1
-    await bot.send_message(g.chat_id, f"🎭 <b>Charades - round {g.round}</b>\n\n{mention(g.host_id, g.host_name)} is the host and got a secret word in DM.\n"
-                                      f"They describe it with emojis, clues and text - <b>guess it by typing in the chat!</b> ⏱ {C.ROUND_S // 60} min")
+    g.changes, g.custom = 0, False
+    g.round += 1
+    g.phase = "live"
+    sent = await bot.send_message(g.chat_id, f"🎭 <b>Charades - round {g.round}</b>\n\n{mention(g.host_id, g.host_name)} is explaining the word!\n"
+                                             f"They describe it with emojis, clues and text - <b>guess it by typing in the chat!</b> ⏱ {C.ROUND_S // 60} min\n"
+                                             f"<i>Host: tap 👀 See word (only you see it) or ✍️ Write word to type your own.</i>", reply_markup=_round_kb(g))
+    g.msg_id = sent.message_id
 
     async def timeout(gg: cs.Game, tok: int):
+        await _close_round_msg(bot, gg)
         await _offer_host(bot, gg, f"⏰ Time's up! The word was <b>{esc(gg.word.upper())}</b>. Nobody got it.")
     _arm(g, C.ROUND_S, timeout)
 
@@ -167,39 +166,64 @@ async def end_cmd(m: Message, bot: Bot):
 
 
 # ------------------------------------------------------------------------------------------------------ buttons
-@router.callback_query(F.data.startswith("ch:retry:"))
-async def retry_cb(cb: CallbackQuery, bot: Bot):
-    g = cs.GAMES.get(int(cb.data.split(":")[2]))
-    if g is None or g.phase != "prep":
-        return await cb.answer("Nothing to retry.", show_alert=True)
+def _host_game(cb: CallbackQuery) -> cs.Game | None:
+    """The live game of this button, if the tapper is its host (answers the tap itself otherwise: returns None)."""
+    return cs.GAMES.get(int(cb.data.split(":")[2]))
+
+
+async def _only_host(cb: CallbackQuery, g: cs.Game | None) -> bool:
+    if g is None or g.phase != "live":
+        await cb.answer("This round is over.", show_alert=True)
+        return False
     if cb.from_user.id != g.host_id:
-        return await cb.answer("Only the host can do this.", show_alert=True)
-    async with g.lock:
-        if g.phase != "prep":
-            return await cb.answer()
-        await cb.answer()
-        try:
-            await cb.message.edit_reply_markup(reply_markup=None)
-        except Exception:
-            pass
-        await begin_round(bot, g)
+        await cb.answer("Only the host can use this.", show_alert=True)
+        return False
+    return True
+
+
+@router.callback_query(F.data.startswith("ch:see:"))
+async def see_cb(cb: CallbackQuery):
+    g = _host_game(cb)
+    if await _only_host(cb, g):
+        await cb.answer(f"🎭 Your word: {g.word.upper()}", show_alert=True)
 
 
 @router.callback_query(F.data.startswith("ch:new:"))
-async def change_cb(cb: CallbackQuery, bot: Bot):
-    g = cs.GAMES.get(int(cb.data.split(":")[2]))
-    if g is None or g.phase != "live" or cb.from_user.id != g.host_id:
-        return await cb.answer("This round is over.", show_alert=True)
+async def change_cb(cb: CallbackQuery):
+    g = _host_game(cb)
+    if not await _only_host(cb, g):
+        return
     if g.changes >= C.MAX_CHANGES:
         return await cb.answer("No changes left!", show_alert=True)
     g.changes += 1
-    g.word = C.pick(g.used)
+    g.word, g.custom = C.pick(g.used), False
     g.used.add(g.word)
-    await cb.answer("New word!")
-    try:
-        await cb.message.edit_text(_dm_text(g), reply_markup=_dm_kb(g))
-    except Exception:
-        pass
+    await cb.answer(f"🎭 New word: {g.word.upper()}\n({C.MAX_CHANGES - g.changes} changes left)", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("ch:write:"))
+async def write_cb(cb: CallbackQuery, bot: Bot):
+    g = _host_game(cb)
+    if not await _only_host(cb, g):
+        return
+    cs.WRITERS[cb.from_user.id] = g.chat_id
+    link = brand.link(f"start=chw_{abs(g.chat_id)}") if brand.username() else None
+    if link:
+        await cb.answer(url=link)                                  # opens the bot in DM (callback "url" answer) - there the host types the word
+    else:
+        await cb.answer("Open me in DM and send the word.", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("ch:drop:"))
+async def drop_cb(cb: CallbackQuery, bot: Bot):
+    g = _host_game(cb)
+    if not await _only_host(cb, g):
+        return
+    async with g.lock:
+        if g.phase != "live":
+            return await cb.answer()
+        await cb.answer("You dropped the lead.")
+        await _offer_host(bot, g, f"🙋 {mention(g.host_id, g.host_name)} dropped the lead - no points this round.")
 
 
 @router.callback_query(F.data.startswith("ch:host:"))
@@ -221,6 +245,15 @@ async def host_cb(cb: CallbackQuery, bot: Bot):
         await begin_round(bot, g)
 
 
+async def writer_start(m: Message, chat_id: int) -> None:
+    """DM /start chw_<chat>: arm the \"type your own word\" step for the host of that chat's live round."""
+    g = cs.GAMES.get(chat_id)
+    if g is None or g.phase != "live" or g.host_id != m.from_user.id:
+        return await m.answer("🎭 There is no Charades round of yours to write a word for.")
+    cs.WRITERS[m.from_user.id] = chat_id
+    await m.answer("✍️ <b>Write your word</b>\n\nSend the word (or short phrase) the group has to guess. The old word is replaced.")
+
+
 # ------------------------------------------------------------------------------------------------------ guesses
 class CharadesMiddleware(BaseMiddleware):
     """Plain group messages while a round runs: a correct guess wins, the host typing the word voids the round.
@@ -228,6 +261,10 @@ class CharadesMiddleware(BaseMiddleware):
 
     async def __call__(self, handler: Callable[[TelegramObject, dict], Awaitable[Any]], event: TelegramObject, data: dict[str, Any]) -> Any:
         try:
+            if (isinstance(event, Message) and event.chat.type == "private" and event.text and event.from_user
+                    and event.from_user.id in cs.WRITERS and not event.text.startswith("/")):
+                if await self._write(event, data["bot"]):
+                    return None                                    # the typed word is private: nobody else (AI chat ...) gets it
             if (isinstance(event, Message) and event.text and event.from_user and not event.from_user.is_bot
                     and event.chat.id in cs.GAMES and not event.text.startswith("/")):
                 g = cs.GAMES[event.chat.id]
@@ -236,6 +273,28 @@ class CharadesMiddleware(BaseMiddleware):
         except Exception:
             log.exception("charades guess failed")
         return await handler(event, data)
+
+    @staticmethod
+    async def _write(m: Message, bot: Bot) -> bool:
+        """The host typed his own word in DM. True = handled."""
+        chat_id = cs.WRITERS.get(m.from_user.id)
+        g = cs.GAMES.get(chat_id) if chat_id else None
+        if g is None or g.phase != "live" or g.host_id != m.from_user.id:
+            cs.WRITERS.pop(m.from_user.id, None)
+            return False
+        word = C.clean_custom(m.text)
+        if word is None:
+            await m.answer("✍️ Send one word or short phrase (2-40 letters, no symbols).")
+            return True
+        cs.WRITERS.pop(m.from_user.id, None)
+        g.word, g.custom = word, True
+        g.used.add(word)
+        await m.answer(f"✅ Your word is <b>{esc(word.upper())}</b>. Go back to the group and describe it!")
+        try:
+            await bot.send_message(g.chat_id, f"✍️ {mention(g.host_id, g.host_name)} wrote their own word - keep guessing!")
+        except Exception:
+            pass
+        return True
 
     @staticmethod
     async def _hit(m: Message, bot: Bot, g: cs.Game) -> None:

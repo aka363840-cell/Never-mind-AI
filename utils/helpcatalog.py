@@ -127,7 +127,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('join', '➕ Join the open Word Chain lobby (or tap the Join button)'),
     ('flee', '🚪 Leave the Word Chain lobby - or give up the running game'),
     ('forcejoin', '➕ Word Chain: add the person you reply to into the lobby (lobby starter or group admins)'),
-    ('charades', '🎭 Charades (groups): /charades or /describe - the host gets a secret word in DM and describes it with emojis, clues or text; everyone else guesses by typing. After each round a button lets anyone become the next host'),
+    ('charades', '🎭 Charades (groups): /charades or /describe - the host sees a secret word with a button (👀 See word, ✍️ Write word, 🔄 Change word, ❌ Drop lead) and describes it with emojis, clues or text; everyone else guesses by typing. After each round a button lets anyone become the next host'),
     ('uno', '🃏 UNO (2-6 players): open a table, invite friends by link or code, house rules (7-0, jump-in, UNO call, score matches), add computer players - in a group /uno posts a live join card'),
     ('ludo', '🎲 Ludo (2-4 players): open a table, invite friends, team mode, dice roll, add computer players - in a group /ludo posts a live join card'),
     ('chess', '♟ Chess (2 players): full rules, clocks (1-10 min), draw offers, takebacks, move list, play the computer - in a group /chess posts a live join card'),

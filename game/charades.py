@@ -50,3 +50,11 @@ def matches(text: str, word: str) -> bool:
 def pick(avoid: set[str] | None = None, rng: random.Random | None = None) -> str:
     pool = [w for w in WORDS if not avoid or w not in avoid] or list(WORDS)
     return (rng or random).choice(pool)
+
+
+def clean_custom(text: str) -> str | None:
+    """A word the host typed himself: 2-40 characters, letters / digits / spaces / hyphens. None = not usable."""
+    t = re.sub(r"\s+", " ", (text or "").strip())
+    if not 2 <= len(t) <= 40 or not norm(t) or re.search(r"[^\w \-]", t):
+        return None
+    return norm(t)

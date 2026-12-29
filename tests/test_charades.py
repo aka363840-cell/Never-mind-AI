@@ -19,3 +19,9 @@ def test_wordly_hack_endgame_filter_ignores_other_games():
     src = pathlib.Path(__file__).resolve().parent.parent.joinpath("handlers", "wordgames.py").read_text()
     cls = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ClassDef) and n.name == "_HasGame")
     assert '("wordly", "hack")' in ast.get_source_segment(src, cls)
+
+
+def test_custom_word_from_the_host():
+    assert C.clean_custom("  Ice   Cream ") == "ice cream" and C.clean_custom("Chhota Bheem") == "chhota bheem"
+    assert C.clean_custom("a") is None and C.clean_custom("hi!!") is None and C.clean_custom("x" * 41) is None and C.clean_custom("   ") is None
+    assert C.matches("it is ice cream!", C.clean_custom("Ice Cream"))
