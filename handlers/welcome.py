@@ -163,8 +163,7 @@ async def _announce_join(bot: Bot, chat, people) -> None:
             pass
     names = ", ".join(mention(u.id, u.full_name or u.first_name) for u in people[:5])
     text = deck.pick("welcome", WELCOME, chat.id).format(n=names, g=esc(chat.title or "the group"), e=brand.EMOJI)
-    await bot.send_message(chat.id, f"{text}\n<i>— {esc(brand.name())}</i>",
-                           reply_markup=kb([[B(text=f"{brand.EMOJI} Start me in DM", url=brand.link("start=menu"))]]) if brand.username() else None)
+    await bot.send_message(chat.id, text)                       # owner: no "— Ella" signature line and no "Start me in DM" button under the welcome
 
 
 async def _announce_leave(bot: Bot, chat, u) -> None:

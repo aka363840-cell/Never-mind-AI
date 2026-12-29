@@ -138,6 +138,41 @@ from . import pack2 as _p  # noqa: E402
 
 WELCOME_MORE = _p.merge(WELCOME_MORE, _p.WELCOME)
 GOODBYE_MORE = _p.merge(GOODBYE_MORE, _p.GOODBYE)
+
+_CRAZY_WELCOME = [
+    "🚨 BREAKING: {n} has entered <b>{g}</b>! Security level: ZERO. Chaos level: ∞ 🔥",
+    "👽 Area 51 called, {n} escaped and landed in <b>{g}</b>. Welcome, earthling! 🛸",
+    "🌪 {n} crashed into <b>{g}</b> like a tornado. Hold your chai ☕ and your secrets!",
+    "🎰 JACKPOT! {n} just joined <b>{g}</b> — the group's IQ is unchanged but the vibes just went 📈",
+    "🦖 RAWR! A wild {n} stomped into <b>{g}</b>. Nobody panic. Okay, everyone panic 😂",
+    "💥 {n} kicked the door of <b>{g}</b> open. No refunds, no returns, only memes 🤡",
+    "🧨 Boom! {n} dropped into <b>{g}</b>. The group chat is now 200% louder 🔊",
+    "🕺 {n} walked in with main-character energy. <b>{g}</b>, you were not ready! 💃",
+    "🍕 {n} joined <b>{g}</b>! Entry fee: one meme, two roasts and a slice of pizza 🍕",
+    "🛸 Take me to your leader! — {n}, probably, upon landing in <b>{g}</b> 👾",
+    "🔥 Warning: {n} is now in <b>{g}</b>. Side effects: random laughing, sleepless nights, zero productivity 😈",
+    "🐒 Another monkey joined the circus! Welcome {n}, <b>{g}</b> has no ringmaster 🎪",
+    "👑 Rise and shine, {n}! <b>{g}</b> has been waiting for its next legend (or its next victim) 😏",
+    "🎤 *mic drop* {n} has entered <b>{g}</b>. The crowd goes wild!! 🎉🎉🎉",
+    "🧟 {n} rose from the dead and joined <b>{g}</b>. Brainnnns... I mean, memes! 🧠",
+    "🚀 T-minus zero: {n} launched into <b>{g}</b>. Next stop: inside jokes 🌌",
+    "🐉 A dragon scroll said: '{n} will join <b>{g}</b> and ruin the peace.' Prophecy fulfilled 📜",
+    "😎 {n} didn't join <b>{g}</b>, <b>{g}</b> got upgraded with {n}. Facts only 💯",
+    "🥷 Ninja alert! {n} silently slid into <b>{g}</b>. Everyone say hi before they vanish 🌀",
+    "🎭 Plot twist: {n} is the new member of <b>{g}</b>. Season 2 just got interesting 🍿",
+    "🦄 Unicorn spotted! {n} just arrived in <b>{g}</b>. Make a wish ✨🌈",
+    "🤖 Beep boop. New human detected: {n}. Loading <b>{g}</b> madness... 100% 🧠💥",
+    "🏴‍☠️ Yo ho ho! {n} boarded the ship <b>{g}</b>. Hide the snacks, hide the treasure 💰",
+    "🌋 Eruption! {n} blasted into <b>{g}</b> with zero warning and full swag 🌋😎",
+    "🧙 Abracadabra! {n} appeared in <b>{g}</b>. Now pick: be a legend or be roasted 🔮",
+    "🎈 POP! {n} burst into <b>{g}</b>. Free hugs, free memes, no free lunch 🤗",
+    "👀 Everyone act normal... {n} just joined <b>{g}</b> and they are watching 👁👁",
+    "💣 {n} is the plot twist <b>{g}</b> never asked for but absolutely needed 🎬",
+    "⚡ Lightning struck and out stepped {n} into <b>{g}</b>. Respect the entrance! 🌩",
+    "🍿 Grab the popcorn! {n} just walked into <b>{g}</b> and drama is about to start 🎬",
+]
+WELCOME_MORE = WELCOME_MORE + _CRAZY_WELCOME
+
 TRUTH_MORE = _p.merge(TRUTH_MORE, _p.TRUTH)
 DARE_MORE = _p.merge(DARE_MORE, _p.DARE)
 JOKES_MORE = _p.merge(JOKES_MORE, _p.JOKES)
