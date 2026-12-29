@@ -92,7 +92,9 @@ async def _offer_host(bot: Bot, g: cs.Game, text: str) -> None:
 
 # ------------------------------------------------------------------------------------------------------ a round
 def _round_kb(g: cs.Game) -> InlineKeyboardMarkup:
-    rows = [[B(text="👀 See word", callback_data=f"ch:see:{g.chat_id}"), B(text="✍️ Write word", callback_data=f"ch:write:{g.chat_id}")],
+    write = (B(text="✍️ Write word", url=brand.link(f"start=chw_{abs(g.chat_id)}")) if brand.username()      # a link button, like Crocodile: opens the bot in DM
+             else B(text="✍️ Write word", callback_data=f"ch:write:{g.chat_id}"))
+    rows = [[B(text="👀 See word", callback_data=f"ch:see:{g.chat_id}"), write],
             [B(text="🔄 Change word", callback_data=f"ch:new:{g.chat_id}"), B(text="❌ Drop lead", callback_data=f"ch:drop:{g.chat_id}")]]
     return _kb(*rows)
 
