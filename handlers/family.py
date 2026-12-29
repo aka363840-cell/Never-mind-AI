@@ -61,8 +61,8 @@ async def tree_sections(uid: int, name: str) -> tuple[str, list[tuple[str, list[
     else:
         sections.append(("💍 <b>Partner</b>", ["<i>not married — /marry</i>"]))
     by_group: dict[str, list[str]] = {}
-    for r in rel:
-        by_group.setdefault(r["group"], []).append(f"{r['emoji']} <b>{esc(r['title'])}</b> — {mention(r['other'], r['name'])}"
+    for n, r in enumerate(rel, 1):                              # the number is what /unfamily <number> removes (works for deleted accounts too)
+        by_group.setdefault(r["group"], []).append(f"<b>{n}.</b> {r['emoji']} <b>{esc(r['title'])}</b> — {mention(r['other'], r['name'])}"
                                                  + (f" · {t}" if (t := gifting.bond_title(bonds.get(r['other'], 0))) else ""))
     kids = [f"{'👦' if g == 'b' else '👧'} {esc(n)} · {age}d old{' · adopted' if ad else ''}" for n, g, ad, age in v["kids"]]
     by_group["children"] = kids + by_group.get("children", [])
@@ -77,6 +77,8 @@ async def tree_sections(uid: int, name: str) -> tuple[str, list[tuple[str, list[
         tail.append("\n<i>Your family tree is empty. Reply to someone with</i> /father <i>·</i> /brother <i>·</i> /friend <i>…</i>")
     if v["houses"]:
         tail.append("\n🏠 <b>Property</b>  " + " ".join(life.HOUSES[k][0] + life.HOUSES[k][1] for k in v["houses"] if k in life.HOUSES))
+    if rel:
+        tail.append("\n<i>Remove someone: /unfamily &lt;number&gt;, e.g. /unfamily 2</i>")
     tail.append("\n<i>/addfamily · /unfamily · /familybonus · /date · /gift · /houses · /roles</i>")
     return head, sections, "\n".join(tail)
 
@@ -316,8 +318,16 @@ async def family_cb(cb: CallbackQuery):
 
 @router.message(Command("unfamily", "removefamily", "cutoff"))
 async def unfamily_cmd(m: Message, command: CommandObject, db_user: User):
-    target, _ = await resolve_target(m, (command.args or "").split())
+    args = (command.args or "").split()
+    if args and args[0].isdigit() and not m.reply_to_message:       # /unfamily 2 = the 2nd person of /family (also for deleted accounts)
+        rel = await family.relatives_of(db_user.id)
+        n = int(args[0])
+        if not 1 <= n <= len(rel):
+            raise GameError(f"❌ No relative with number {n}. See the numbers in /family" if rel else "❌ You have no relatives. See /family")
+        target = rel[n - 1]["other"]
+    else:
+        target, _ = await resolve_target(m, args)
     if target is None:
-        raise GameError("Usage: reply to the person (or @user) with /unfamily")
+        raise GameError("Usage: /unfamily <number from /family> (e.g. /unfamily 2), or reply to the person / @user with /unfamily")
     title, name = await family.remove(db_user.id, target)
     await m.reply(f"💔 {esc(name)} is no longer your <b>{esc(title)}</b>.")
