@@ -166,6 +166,10 @@ async def _feature(m: Message, command: CommandObject, bot: Bot, key: str, title
 def _feat(names, key, title, what, usage, desc):
     @command(*names, cat="security", usage=usage, desc=desc)
     async def handler(m: Message, command: CommandObject, bot: Bot):
+        first = (command.args or "").split()[:1]
+        if key == "captcha" and first and first[0].lower() in ("en", "dis", "enable", "disable"):      # "must have started the bot in DM" gate (handlers/captcha.py)
+            from handlers.captcha import toggle
+            return await toggle(m, bot, first[0])
         await _feature(m, command, bot, key, title, what)
     handler.__name__ = f"cmd_{names[0]}"
     return handler
@@ -184,7 +188,7 @@ _feat(("antilink",), "antilink", "🔗 <b>Anti-link</b>", "Links from non-admins
 _feat(("antiraid",), "antiraid", "🚨 <b>Anti-raid</b>", "Too many joins in a short time starts raid mode: new joiners are removed and admins are alerted.",
       "/antiraid on|off [joins=8 window=30 lockdown=10m action=kick|ban|mute]", "Detect join floods automatically")
 _feat(("captcha",), "captcha", "🧩 <b>Captcha</b>", "New members are muted until they pass a quick check.",
-      "/captcha on|off [mode=button|math timeout=120 fail=kick|ban|mute]", "Verify new members before they can talk")
+      "/captcha on|off [mode=button|math timeout=120 fail=kick|ban|mute] · /captcha EN|DIS", "Verify new members before they can talk · EN/DIS = only people who started the bot in DM may write")
 
 
 # ------------------------------------------------------------------------------------------------------------ approve

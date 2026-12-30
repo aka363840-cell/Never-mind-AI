@@ -11,7 +11,6 @@ import time
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware, Bot, Router
-from aiogram.filters import Command, CommandObject
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup, Message, TelegramObject
 
 from database.session import db
@@ -23,7 +22,7 @@ from utils import brand
 from utils.fmt import esc, mention
 
 log = logging.getLogger(__name__)
-router = Router()
+router = Router()          # (no commands here: /captcha belongs to the moderation module, which calls toggle())
 
 NOTICE_S = 45                                   # the "click to verify" note removes itself after this long
 _cache: dict[int, tuple[float, bool]] = {}      # chat id -> (checked at, captcha on); a flip clears it at once
@@ -65,24 +64,17 @@ async def _is_admin(bot: Bot, chat_id: int, uid: int) -> bool:
     return await adm(bot, chat_id, uid)
 
 
-@router.message(Command("captcha"))
-async def captcha_cmd(m: Message, bot: Bot, command: CommandObject):
+async def toggle(m: Message, bot: Bot, word: str) -> None:
+    """/captcha EN | DIS (called by the moderation module's /captcha command, which owns that name)."""
     if m.chat.type not in ("group", "supergroup") or m.from_user is None:
         raise GameError("🔐 /captcha works in groups.")
-    arg = (command.args or "").strip().lower()
-    if arg in ("en", "on", "enable"):
-        want = True
-    elif arg in ("dis", "off", "disable"):
-        want = False
-    else:
-        on = await captcha_on(m.chat.id)
-        return await m.reply(f"🔐 <b>Captcha is {'ON ✅' if on else 'OFF ⛔'}</b> in this group.\n\n"
-                             "<code>/captcha EN</code> - members who never started me in DM can't write here: their message is deleted and they get a "
-                             "<b>Click to verify</b> button (it opens me in DM).\n<code>/captcha DIS</code> - switch it off.\n<i>Group admins only. I need the right to delete messages.</i>")
     if admin_svc.role(m.from_user.id) == "none" and not await _is_admin(bot, m.chat.id, m.from_user.id):
         raise GameError("⛔ Only group admins can change the captcha.")
+    want = word.lower() in ("en", "enable")
     await set_captcha(m.chat.id, want)
-    await m.reply("🔐 Captcha is now <b>ON</b>. Members who never started me in DM must verify first." if want else "🔓 Captcha is now <b>OFF</b>.")
+    await m.reply("🔐 Captcha is now <b>ON</b>: people who never started me in DM can't write here until they tap <b>Click to verify</b> "
+                  "(their message is deleted).\n<i>I need the right to delete messages. Switch off: /captcha DIS</i>" if want
+                  else "🔓 Captcha is now <b>OFF</b>: everybody can write again.")
 
 
 class CaptchaMiddleware(BaseMiddleware):
