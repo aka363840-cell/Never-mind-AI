@@ -183,12 +183,12 @@ _feat(("antilink",), "antilink", "🔗 <b>Anti-link</b>", "Links from non-admins
       "/antilink on|off [action=delete duration=1h]", "Block links except whitelisted domains")
 _feat(("antiraid",), "antiraid", "🚨 <b>Anti-raid</b>", "Too many joins in a short time starts raid mode: new joiners are removed and admins are alerted.",
       "/antiraid on|off [joins=8 window=30 lockdown=10m action=kick|ban|mute]", "Detect join floods automatically")
-@command("captcha", cat="security", usage="/captcha EN|DIS", desc="EN: only people who started the bot in DM may write in this group (message deleted + Click to verify). DIS: off")
+@command("captcha", cat="security", usage="/captcha EN|DIS", desc="EN: switch the human check on (unverified people get their message deleted). DIS: off")
 async def cmd_captcha(m: Message, command: CommandObject, bot: Bot):
     from .api import dm_captcha
     first = (command.args or "").split()[:1]
     if not first or first[0].lower() not in ("en", "dis", "enable", "disable", "on", "off"):
-        return await reply(m, "🔐 <b>Captcha</b>\nOnly people who started me in DM can write here; others get their message deleted and a <b>Click to verify</b> button.\n\n"
+        return await reply(m, "🔐 <b>Captcha</b> (human check)\nUnverified people can't write here until they verify.\n\n"
                               "<code>/captcha EN</code> - switch on · <code>/captcha DIS</code> - switch off")
     word = {"on": "en", "off": "dis"}.get(first[0].lower(), first[0])
     await dm_captcha(m, bot, word)

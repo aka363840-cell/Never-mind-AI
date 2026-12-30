@@ -105,7 +105,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('tagall', '🔔 Admins: mention everyone I know here - /tagall <text> or @all <text> (reply to a message works too)'),
     ('etagall', '🎭 Admins: same, but with random emojis instead of names - /etagall <text> or @eall <text>'),
     ('welcomemsg', '👋 Admins: turn the welcome message on/off - /welcomemsg on · /welcomemsg off'),
-    ('captcha', '🔐 Admins: /captcha EN - people who never started me in DM can\'t write here (message deleted + Click to verify button) · /captcha DIS switches it off · /captcha on|off is the new-member check'),
+    ('captcha', '🔐 Admins: human check - /captcha EN switches it on, /captcha DIS off'),
     ('leavemsg', '🚪 Admins: turn the leaving message on/off - /leavemsg on · /leavemsg off'),
     ('cancel', '🛑 Admins: stop a running /tagall'),
     ('members', '👥 Admins: what I know about this group + /members scan to find everyone'),
