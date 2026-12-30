@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+import re
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware, Bot, F, Router
@@ -66,7 +68,7 @@ def _scores(g: cs.Game) -> str:
 
 
 def _host_kb(g: cs.Game) -> InlineKeyboardMarkup:
-    return _kb([B(text="🎮 Start new game!", callback_data=f"ch:host:{g.chat_id}")])
+    return _kb([B(text="🙋 I want to be host!", callback_data=f"ch:host:{g.chat_id}")])
 
 
 async def _end_game(bot: Bot, g: cs.Game, why: str) -> None:
@@ -82,8 +84,7 @@ async def _offer_host(bot: Bot, g: cs.Game, text: str) -> None:
     for u in [u for u, c in cs.WRITERS.items() if c == g.chat_id]:
         cs.WRITERS.pop(u, None)
     await _close_round_msg(bot, g)
-    await bot.send_message(g.chat_id, f"{text}\n\n👇 Tap <b>Start new game!</b> to become the next host (first tap wins, {C.HOST_WAIT_S // 60} min)." + _scores(g),
-                           reply_markup=_host_kb(g))
+    await bot.send_message(g.chat_id, text, reply_markup=_host_kb(g))
 
     async def nobody(gg: cs.Game, tok: int):
         await _end_game(bot, gg, "nobody wanted to host.")
@@ -112,12 +113,10 @@ async def _close_round_msg(bot: Bot, g: cs.Game) -> None:
 async def begin_round(bot: Bot, g: cs.Game) -> None:
     g.word = C.pick(g.used)
     g.used.add(g.word)
-    g.changes, g.custom = 0, False
+    g.changes, g.custom, g.clues = 0, False, []
     g.round += 1
     g.phase = "live"
-    sent = await bot.send_message(g.chat_id, f"🎭 <b>Charades - round {g.round}</b>\n\n{mention(g.host_id, g.host_name)} is explaining the word!\n"
-                                             f"They describe it with emojis, clues and text - <b>guess it by typing in the chat!</b> ⏱ {C.ROUND_S // 60} min\n"
-                                             f"<i>Host: tap 👀 See word (only you see it) or ✍️ Write word to type your own.</i>", reply_markup=_round_kb(g))
+    sent = await bot.send_message(g.chat_id, f"🎭 {mention(g.host_id, g.host_name)} is explaining the word!", reply_markup=_round_kb(g))
     g.msg_id = sent.message_id
 
     async def timeout(gg: cs.Game, tok: int):
@@ -243,7 +242,6 @@ async def host_cb(cb: CallbackQuery, bot: Bot):
             await cb.message.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
-        await bot.send_message(g.chat_id, f"🎤 {mention(g.host_id, g.host_name)} is now the <b>host</b>!")
         await begin_round(bot, g)
 
 
@@ -257,6 +255,9 @@ async def writer_start(m: Message, chat_id: int) -> None:
 
 
 # ------------------------------------------------------------------------------------------------------ guesses
+HINT_RE = re.compile(r"^/?hints?(\s+\w+){0,2}$", re.I)
+
+
 class CharadesMiddleware(BaseMiddleware):
     """Plain group messages while a round runs: a correct guess wins, the host typing the word voids the round.
     Never blocks anything - the message always continues down the chain."""
@@ -272,9 +273,24 @@ class CharadesMiddleware(BaseMiddleware):
                 g = cs.GAMES[event.chat.id]
                 if g.phase == "live" and C.matches(event.text, g.word):
                     await self._hit(event, data["bot"], g)
+                elif g.phase == "live" and event.from_user.id == g.host_id:
+                    g.clues.append(event.text.strip()[:120])                    # what the host writes = the clues a "hint" shows
+                    del g.clues[:-10]
+                elif g.phase == "live" and HINT_RE.match(event.text.strip()):
+                    await self._hint(event, g)
         except Exception:
             log.exception("charades guess failed")
         return await handler(event, data)
+
+    @staticmethod
+    async def _hint(m: Message, g: cs.Game) -> None:
+        """Somebody typed "hint": the host's last clues, numbered, as a reply (like the Crocodile bot). One answer per 15 s so it can't spam."""
+        if time.monotonic() - g.last_hint < 15:
+            return
+        g.last_hint = time.monotonic()
+        rows = [f"[{i}] {esc(c)}" for i, c in enumerate(g.clues[-7:], 1)]
+        body = "\n".join(rows) if rows else "<i>nothing yet</i>"
+        await m.reply(f"🎤 {mention(g.host_id, g.host_name)} explains:\n\n{body}")
 
     @staticmethod
     async def _write(m: Message, bot: Bot) -> bool:

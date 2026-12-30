@@ -21,6 +21,8 @@ class Game:
     scores: dict[int, list] = field(default_factory=dict)          # uid -> [name, points]
     timer: asyncio.Task | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    clues: list = field(default_factory=list)  # the host's own messages this round (what "hint" shows)
+    last_hint: float = 0.0
     msg_id: int = 0                          # the round message that carries the host buttons
     custom: bool = False                     # the host typed the word himself
     created: float = field(default_factory=time.time)
