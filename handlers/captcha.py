@@ -35,6 +35,8 @@ NOTES = [
     "⚡ Quick check, {n}: verify you're human and join the fun!",
     "🕵️ {n}, only verified humans can talk here. Tap below!",
 ]
+USER_CONTENT = frozenset({"text", "sticker", "photo", "video", "animation", "audio", "voice", "video_note", "document", "contact", "location",
+                          "venue", "poll", "dice", "game"})          # what a person SENDS - never the join / leave / pin service messages
 NOTICE_S = 45                                   # the "click to verify" note removes itself after this long
 _cache: dict[int, tuple[float, bool]] = {}      # chat id -> (checked at, captcha on); a flip clears it at once
 
@@ -92,7 +94,7 @@ class CaptchaMiddleware(BaseMiddleware):
     async def __call__(self, handler: Callable[[TelegramObject, dict], Awaitable[Any]], event: TelegramObject, data: dict[str, Any]) -> Any:
         try:
             if (isinstance(event, Message) and event.chat.type in ("group", "supergroup") and event.from_user and not event.from_user.is_bot
-                    and not event.sender_chat and await captcha_on(event.chat.id)):
+                    and not event.sender_chat and event.content_type in USER_CONTENT and await captcha_on(event.chat.id)):
                 uid = event.from_user.id
                 if admin_svc.role(uid) == "none" and not await _started(uid):
                     bot: Bot = data["bot"]
