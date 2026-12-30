@@ -64,23 +64,8 @@ async def ensure_scope(bot: Bot, chat_id: int, uid: int, group: bool) -> None:
         log.info("command menu for %s in %s not set yet: %s", uid, chat_id, e)
 
 
-BOT_SHORT_DESCRIPTION = "𝑬𝒍𝒍𝒂 ♡ — AI chat, voice & music, adventures, gaming, social & more ! \n\n~ @NotThatPiyush ❤️"
-BOT_DESCRIPTION = (
-    "𝑬𝒍𝒍𝒂 ♡ — Not your usual bot.\n\n"
-    "» AI Chat, voice and music. \n"
-    "» Games, chaos, connections & endless possibilities.\n"
-    "» Explore. Compete. Connect. Create your own world.\n"
-    "» One bot. Infinite vibes.\n\n"
-    "Queries?? –  @NotThatPiyush"
-)
-
-
 async def refresh_commands(bot: Bot) -> None:
-    """Re-publish every menu + the bot's 'About' texts (called at boot and whenever the bot is renamed in BotFather)."""
+    """Re-publish every command menu (called at boot and whenever the bot is renamed in BotFather).
+    The bot's bio / description / About texts are NOT touched any more: whatever the owner sets in BotFather stays."""
     _done.clear()
     await setup_commands(bot)
-    try:                                               # hardcoded on purpose: never changes with a redeploy or a rename
-        await bot.set_my_short_description(BOT_SHORT_DESCRIPTION)
-        await bot.set_my_description(BOT_DESCRIPTION)
-    except Exception:
-        log.exception("could not set the bot description")
