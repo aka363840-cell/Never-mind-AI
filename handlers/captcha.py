@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import time
 from typing import Any, Awaitable, Callable
 
@@ -24,6 +25,16 @@ from utils.fmt import esc, mention
 log = logging.getLogger(__name__)
 router = Router()          # (no commands here: /captcha belongs to the moderation module, which calls toggle())
 
+NOTES = [
+    "🤖 {n}, are you human? Prove it below!",
+    "🛂 Hold on {n}! Verify you're human to chat here.",
+    "🔐 {n}, one quick tap to verify you're human.",
+    "👀 Beep boop... {n}, human check needed before you can talk!",
+    "🚧 {n}, the chat is behind a human check. Tap below to pass!",
+    "🧑‍🚀 {n}, show us you're not a robot to unlock the chat.",
+    "⚡ Quick check, {n}: verify you're human and join the fun!",
+    "🕵️ {n}, only verified humans can talk here. Tap below!",
+]
 NOTICE_S = 45                                   # the "click to verify" note removes itself after this long
 _cache: dict[int, tuple[float, bool]] = {}      # chat id -> (checked at, captcha on); a flip clears it at once
 
@@ -101,9 +112,8 @@ class CaptchaMiddleware(BaseMiddleware):
         if not brand.username() or not await kv.set_nx(f"captcha:note:{m.chat.id}:{m.from_user.id}", 30):      # one note per person per 30 s
             return
         link = brand.link(f"start=verify_{abs(m.chat.id)}")
-        note = await bot.send_message(m.chat.id, f"🔐 {mention(m.from_user.id, m.from_user.full_name)}, verify first to chat in this group.\n"
-                                                 "Your message was deleted. Tap the button, then write again.",
-                                      reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="✅ Click to verify", url=link)]]))
+        note = await bot.send_message(m.chat.id, random.choice(NOTES).format(n=mention(m.from_user.id, m.from_user.full_name)),
+                                      reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="✅ Verify you're human", url=link)]]))
 
         async def gone():
             await asyncio.sleep(NOTICE_S)
