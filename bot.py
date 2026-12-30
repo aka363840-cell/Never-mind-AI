@@ -114,6 +114,7 @@ def build_dispatcher(ai=None) -> Dispatcher:
         moderation.set_rose_filters(rosefilters_h.add_filter, rosefilters_h.listing)
         from handlers.welcome import _switched_off as _greet_off
         from handlers.welcome import set_switched as _greet_set
+        moderation.set_dm_captcha(captcha_h.toggle)                           # /captcha EN|DIS (DM-start gate)
         moderation.set_greeting_gate(_greet_off, _greet_set)                  # /welcomemsg off, /leavemsg off also silence the custom moderation greeting
     except Exception:
         log.exception("moderation module failed to load - continuing without it")

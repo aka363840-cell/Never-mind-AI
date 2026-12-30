@@ -168,8 +168,9 @@ def _feat(names, key, title, what, usage, desc):
     async def handler(m: Message, command: CommandObject, bot: Bot):
         first = (command.args or "").split()[:1]
         if key == "captcha" and first and first[0].lower() in ("en", "dis", "enable", "disable"):      # "must have started the bot in DM" gate (handlers/captcha.py)
-            from handlers.captcha import toggle
-            return await toggle(m, bot, first[0])
+            from .api import dm_captcha
+            if await dm_captcha(m, bot, first[0]):
+                return
         await _feature(m, command, bot, key, title, what)
     handler.__name__ = f"cmd_{names[0]}"
     return handler

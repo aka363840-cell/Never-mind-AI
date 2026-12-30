@@ -43,6 +43,24 @@ async def greeting_switched_off(chat_id: int, kind: str) -> bool:
         return False
 
 
+# ---- /captcha EN|DIS (people who never started the bot can't write) lives in the host bot: injected, moderation never imports bot code
+_dm_captcha = None
+
+
+def set_dm_captcha(fn) -> None:
+    """fn(message, bot, word 'EN'|'DIS') -> awaitable that switches the DM-start gate of that group."""
+    global _dm_captcha
+    _dm_captcha = fn
+
+
+async def dm_captcha(m, bot, word: str) -> bool:
+    """True = handled by the host bot's gate."""
+    if _dm_captcha is None:
+        return False
+    await _dm_captcha(m, bot, word)
+    return True
+
+
 # ---- simple keyword-reply filters live in the host bot (/filter hello Hi!, /filters, /stop): injected, moderation never imports game code
 _rose = {"add": None, "listing": None}
 

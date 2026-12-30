@@ -35,6 +35,11 @@ def set_username_resolver(fn) -> None:
     _f(fn)
 
 
+def set_dm_captcha(fn) -> None:
+    from .api import set_dm_captcha as _f
+    _f(fn)
+
+
 def set_greeting_gate(fn, setter=None) -> None:
     from .api import set_greeting_gate as _f
     _f(fn, setter)
