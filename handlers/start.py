@@ -210,6 +210,9 @@ async def start(m: Message, command: CommandObject, bot: Bot, db_user: User):
     if payload == "inbox":                                           # the link under the group Academy announcements
         from handlers.academy_remind import show_inbox
         return await show_inbox(m, db_user.id)
+    if payload.startswith("verify_") and payload[7:].isdigit():       # Captcha: the "Click to verify" button of a group
+        from handlers.captcha import verified_in_dm
+        return await verified_in_dm(m, -int(payload[7:]))
     if payload.startswith("chw_") and payload[4:].isdigit():          # Charades: the host tapped "Write word" in the group
         from handlers.charades import writer_start
         return await writer_start(m, -int(payload[4:]))

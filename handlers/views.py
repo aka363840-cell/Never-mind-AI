@@ -609,7 +609,7 @@ def group_tools() -> tuple[str, InlineKeyboardMarkup]:
             "/book <i>title</i> — book search\n"
             "/recipe <i>dish</i> — recipe search\n"
             "/earthquake — latest earthquakes (past 24h)\n"
-            "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n\n"
+            "/welcomemsg · /leavemsg — admins: welcome / leaving message on or off\n/captcha EN|DIS — admins: only people who started me in DM can write\n\n"
             "🛡 Admins: moderation commands are under the <b>Moderation</b> button.\n🕹 Games: the <b>Games</b> button · /games"), kb([[B(text="👋 Welcome & Leave on/off", callback_data="wl:page")], back()])
 
 
