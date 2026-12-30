@@ -15,7 +15,7 @@ from .perms import ModError, esc
 from .util import fmt_duration
 
 FEATURES = (("flood", "🌊 Flood"), ("spam", "🧹 Spam"), ("antilink", "🔗 Links"), ("antiforward", "↪️ Forwards"),
-            ("antibot", "🤖 Bots"), ("antiraid", "🚨 Raid"), ("captcha", "🧩 Captcha"))
+            ("antibot", "🤖 Bots"), ("antiraid", "🚨 Raid"))
 DASH_LOCKS = ("text", "media", "photos", "videos", "stickers", "gifs", "documents", "links", "polls", "voice", "videonotes", "forwarded", "contact", "location")
 
 
@@ -56,9 +56,8 @@ async def render(page: str, chat_id: int, bot: Bot) -> tuple[str, InlineKeyboard
         rows.append(_nav(c))
         a = st["antiraid"]
         return (f"🛡 <b>Security</b>\nTap a protection to switch it. Presets: low / medium / high.\n"
-                f"Captcha: {st['captcha']['mode']} / {st['captcha']['timeout']}s → {st['captcha']['fail']}\n"
                 f"Raid trigger: {a['joins']} joins / {a['window']}s → {a['action']} for {fmt_duration(a['lockdown'])}\n"
-                f"Slow mode: {fmt_duration(st['slowmode']) if st['slowmode'] else 'off'}\n<i>Fine-tune with /antispam, /antilink, /captcha …</i>"), InlineKeyboardMarkup(inline_keyboard=rows)
+                f"Slow mode: {fmt_duration(st['slowmode']) if st['slowmode'] else 'off'}\n<i>Fine-tune with /antispam, /antilink …</i>"), InlineKeyboardMarkup(inline_keyboard=rows)
     if page == "spam":
         f, s = st["flood"], st["spam"]
         rows = [[_b("➖", f"mod:t:floodlimit-:{c}"), _b(f"Flood {f['limit']}/{f['window']}s", f"mod:t:flood:{c}"), _b("➕", f"mod:t:floodlimit+:{c}")],

@@ -141,7 +141,7 @@ def test_kinds_and_locked_by():
 def test_presets():
     base = D.with_defaults(None)
     hi = D.apply_preset(base, "high")
-    assert hi["protection"] == "high" and hi["flood"]["on"] and hi["captcha"]["mode"] == "math" and hi["slowmode"] == 3 and hi["antiforward"]["on"]
+    assert hi["protection"] == "high" and hi["flood"]["on"] and hi["captcha"]["on"] is False and hi["slowmode"] == 3 and hi["antiforward"]["on"]
     assert base["flood"]["on"] is False                                       # input untouched
     off = D.apply_preset(hi, "off")
     assert not any(off[k]["on"] for k in ("flood", "spam", "antibot", "antiforward", "antilink", "antiraid", "captcha")) and off["slowmode"] == 0

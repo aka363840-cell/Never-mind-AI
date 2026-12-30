@@ -69,7 +69,7 @@ SIMPLE: dict[str, tuple[str, str]] = {
     "antiforward": ("Deletes forwarded messages.", "/antiforward on"),
     "antilink": ("Deletes messages with links (except sites you allow with /whitelist).", "/antilink on"),
     "antiraid": ("Notices when many people join at once and removes them.", "/antiraid on"),
-    "captcha": ("New members must pass a quick check before they can write.", "/captcha on   ·   /captcha on mode=math"),
+    "captcha": ("Only people who started the bot in DM may write; others get a Click to verify button.", "/captcha EN   ·   /captcha DIS"),
     "approve": ("Trusted person: automatic filters (spam, flood, locks) ignore them.", "reply to them: /approve"),
     "unapprove": ("Remove that trust again.", "reply to them: /unapprove"),
     "approvedlist": ("List the approved people.", "/approvedlist"),

@@ -249,11 +249,11 @@ PRESETS: dict[str, dict[str, Any]] = {
             "spam": {"on": True, "action": "delete"}, "antibot": {"on": True}},
     "medium": {"flood": {"on": True, "limit": 8, "window": 10, "action": "mute", "duration": 600},
                "spam": {"on": True, "action": "warn"}, "antibot": {"on": True}, "antilink": {"on": True, "action": "delete"},
-               "captcha": {"on": True, "mode": "button"}, "antiraid": {"on": True, "joins": 8, "window": 30}},
+               "antiraid": {"on": True, "joins": 8, "window": 30}},
     "high": {"flood": {"on": True, "limit": 6, "window": 10, "action": "mute", "duration": 1800},
              "spam": {"on": True, "dup_limit": 2, "action": "warn"}, "antibot": {"on": True},
              "antilink": {"on": True, "action": "warn"}, "antiforward": {"on": True, "action": "delete"},
-             "captcha": {"on": True, "mode": "math"}, "antiraid": {"on": True, "joins": 5, "window": 30},
+             "antiraid": {"on": True, "joins": 5, "window": 30},
              "slowmode": 3},
 }
 LEVELS = tuple(PRESETS)

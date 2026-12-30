@@ -468,10 +468,7 @@ async def on_join(bot: Bot, chat, user, adder, st: dict) -> None:
             if await _auto_action(bot, chat.id, user.id, ar["action"], "raid mode", ar["lockdown"] if ar["action"] == "mute" else None):
                 await store.log_action(chat.id, bot.id, user.id, "raid-action", reason="joined during raid mode", source="auto")
             return
-    if st["captcha"]["on"]:
-        if await start_captcha(bot, chat, user, st):
-            return
-    await greet.send(bot, chat, user, "welcome")
+    await greet.send(bot, chat, user, "welcome")                  # (the old join captcha was removed on the owner's request; /captcha EN|DIS is the DM-start gate)
 
 
 async def _alert_raid(bot: Bot, chat_id: int, n: int, ar: dict) -> None:
