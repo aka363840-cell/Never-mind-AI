@@ -55,7 +55,7 @@ async def domain_cmd(m: Message, command: CommandObject):
                   lambda q, d: F.domain_text(d), "❌ No public registration record found for that domain.")
 
 
-@router.message(Command("pincode", "pin"))
+@router.message(Command("pincode", "postcode"))
 async def pincode_cmd(m: Message, command: CommandObject):
     await _lookup(m, command, "📮 <code>/pincode 110001</code> (India)", lambda q: bool(re.fullmatch(r"\d{6}", q)),
                   lambda q: webtools.free_json(f"https://api.postalpincode.in/pincode/{q}"), lambda q, d: F.pincode_text(d), "❌ No post office found for that PIN code.")

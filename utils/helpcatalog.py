@@ -354,7 +354,7 @@ ALIASES: dict[str, tuple[str, ...]] = {
     'runcode': ('code', 'exec'),
     'ip': ('iplookup',),
     'domain': ('whoisdomain',),
-    'pincode': ('pin',),
+    'pincode': ('postcode',),
     'holidays': ('holiday',),
     'color': ('colour',),
     'tv': ('show',),

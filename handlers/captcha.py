@@ -72,9 +72,7 @@ async def toggle(m: Message, bot: Bot, word: str) -> None:
         raise GameError("⛔ Only group admins can change the captcha.")
     want = word.lower() in ("en", "enable")
     await set_captcha(m.chat.id, want)
-    await m.reply("🔐 Captcha is now <b>ON</b>: people who never started me in DM can't write here until they tap <b>Click to verify</b> "
-                  "(their message is deleted).\n<i>I need the right to delete messages. Switch off: /captcha DIS</i>" if want
-                  else "🔓 Captcha is now <b>OFF</b>: everybody can write again.")
+    await m.reply("🔐 Captcha <b>ON</b>" if want else "🔓 Captcha <b>OFF</b>")
 
 
 class CaptchaMiddleware(BaseMiddleware):
@@ -104,7 +102,7 @@ class CaptchaMiddleware(BaseMiddleware):
             return
         link = brand.link(f"start=verify_{abs(m.chat.id)}")
         note = await bot.send_message(m.chat.id, f"🔐 {mention(m.from_user.id, m.from_user.full_name)}, verify first to chat in this group.\n"
-                                                 "Your message was deleted. Tap the button, press <b>Start</b> in DM, then write again.",
+                                                 "Your message was deleted. Tap the button, then write again.",
                                       reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text="✅ Click to verify", url=link)]]))
 
         async def gone():
