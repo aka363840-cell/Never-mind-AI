@@ -347,6 +347,25 @@ async def voices_pick(cb: CallbackQuery):
         log.debug("voices confirm edit failed", exc_info=True)
 
 
+@router.message(Command("aichatoff", "aichaton"))
+async def aichat_switch(m: Message, bot: Bot, command: CommandObject):
+    """Group admins: /aichatoff = no AI replies in this group (games, commands and everything else keep working), /aichaton = back on."""
+    if m.chat.type not in ("group", "supergroup") or not m.from_user:
+        raise GameError("🤖 /aichatoff and /aichaton work in groups.")
+    from handlers.members import _is_admin
+    if adm.role(m.from_user.id) == "none" and not await _is_admin(bot, m.chat.id, m.from_user.id):
+        raise GameError("⛔ Only group admins can do this.")
+    from database.models import GroupSetting
+    on = command.command == "aichaton"
+    async with db.tx() as s:
+        g = await s.get(GroupSetting, m.chat.id)
+        if g is None:
+            g = GroupSetting(chat_id=m.chat.id)
+            s.add(g)
+        g.ai_enabled = on
+    await m.reply("🤖 AI chat <b>ON</b>" if on else "🤖 AI chat <b>OFF</b> - games and commands keep working. Turn back on: /aichaton")
+
+
 @router.message(Command("aivoice"))
 async def aivoice_cmd(m: Message, command: CommandObject):
     """Owner only: switch voice replies ON/OFF for everybody at once."""

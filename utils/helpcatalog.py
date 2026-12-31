@@ -105,6 +105,7 @@ DESC_LIST: list[tuple[str, str]] = [
     ('tagall', '🔔 Admins: mention everyone I know here - /tagall <text> or @all <text> (reply to a message works too)'),
     ('etagall', '🎭 Admins: same, but with random emojis instead of names - /etagall <text> or @eall <text>'),
     ('welcomemsg', '👋 Admins: turn the welcome message on/off - /welcomemsg on · /welcomemsg off'),
+    ('aichatoff', '🤖 Admins: /aichatoff - no AI replies in this group (games and commands keep working) · /aichaton turns it back on'),
     ('captcha', '🔐 Admins: human check - /captcha EN switches it on, /captcha DIS off'),
     ('leavemsg', '🚪 Admins: turn the leaving message on/off - /leavemsg on · /leavemsg off'),
     ('cancel', '🛑 Admins: stop a running /tagall'),
@@ -319,6 +320,7 @@ DESC: dict[str, str] = dict(DESC_LIST)
 
 # primary command -> its alternative spellings (taken from the handlers)
 ALIASES: dict[str, tuple[str, ...]] = {
+    'aichatoff': ('aichaton',),
     'musicroom': ('bedroom',),
     '8ball': ('ask8',),
     'inbox': ('mail',),
@@ -522,7 +524,7 @@ CATEGORIES: list[tuple[str, list[str]]] = [
     ("🎂 Birthdays", ["birthday", "birthdays", "wish"]),
     ("🎭 Social & Fun", ["actions", "hug", "slap", "kiss", "compliment", "roast", "truth", "dare", "joke", "fact", "horoscope",
                          "fortune", "iq", "lucky", "rate", "howgay", "howcute", "howhot", "howsmart", "howrich", "howevil",
-                         "howcool", "howsingle", "howdrunk", "howstrong", "waifu", "couple", "afk", "sex", "tagall", "etagall", "welcomemsg", "leavemsg", "captcha", "cancel", "members", "q", "@actions"]),
+                         "howcool", "howsingle", "howdrunk", "howstrong", "waifu", "couple", "afk", "sex", "tagall", "etagall", "welcomemsg", "leavemsg", "captcha", "aichatoff", "cancel", "members", "q", "@actions"]),
     ("Academy 🎓", ["enroll", "academy", "schedule", "study", "attend", "hangout", "rest", "club", "parttime", "exam", "grades", "classrank",
                       "rival", "rivalduel", "crush", "crushoff", "campuscouple", "campusdate", "clubs", "buddy", "adventure", "inbox", "academyremind", "reportcard", "halloffame", "academyhelp"]),
     ("🤖 AI Chat", ["ask", "voices", "v", "vtext"]),
