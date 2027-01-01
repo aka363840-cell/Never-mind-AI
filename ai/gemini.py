@@ -129,7 +129,7 @@ class GeminiProvider:
         if not order:                                   # every key is parked => don't even call Google
             raise AIQuotaExceeded(max(30, int(min(self._rest) - time.monotonic())))
         state: dict = {"quota": None, "last": None, "tried": []}
-        text = await self._sweep(list(self._models), order, body, t_end, state)
+        text = await self._sweep(self._route(), order, body, t_end, state)
         if (text is None and state["quota"] is None and self._discover and not getattr(state["last"], "auth", False)
                 and t_end - time.monotonic() > 4):
             extra = [m for m in await self._discovered(self._keys[order[0]]) if m not in state["tried"]]
@@ -192,7 +192,7 @@ class GeminiProvider:
                 await on_update("")
             return None
 
-        for model in self._models:
+        for model in self._route():
             if (text := await try_model(model)) is not None:
                 return text
         if (quota is None and self._discover and not getattr(last, "auth", False)
@@ -292,6 +292,10 @@ class GeminiProvider:
                     break                                   # parked as too slow
         return None
 
+    def _route(self) -> list[str]:
+        from ai.routing import hard_question, order_models
+        return order_models(self._models, hard_question.get())
+
     def _order(self) -> list[int]:
         """Usable keys, round-robin starting after the one used last (spreads load + quota evenly)."""
         n, now = len(self._keys), time.monotonic()
@@ -325,7 +329,7 @@ class GeminiProvider:
                     return None
             return None
 
-        text = await run(list(self._models))
+        text = await run(self._route())
         if (text is None and quota is None and self._discover and not getattr(last, "auth", False)
                 and (t_end is None or t_end - time.monotonic() > 4)):
             extra = [m for m in await self._discovered(key) if m not in tried]

@@ -164,6 +164,13 @@ class ChatService:
             except Exception:                  # DB trouble must not take chat down: answer without context
                 log.exception("AI history load failed; continuing without context")
                 history = []
+            from ai import routing
+            routing.hard_question.set(routing.is_hard(text))      # short chit-chat -> fast lite model, hard questions -> stronger one
+            try:
+                mem = routing.memory_line(routing.unpack(await _mem_get(user_id)))
+            except Exception:
+                mem = ""
+            context = (context + mem + "\n") if mem else context
             turns = [ChatTurn(r, c) for r, c in history] + [ChatTurn("user", (context + text) if context else text, image, image_mime)]
             try:
                 if on_update is not None and hasattr(self.p, "generate_stream"):
@@ -182,6 +189,7 @@ class ChatService:
                 raise
             try:
                 await self._save(user_id, chat_id, text, answer)
+                await _mem_learn(user_id, text)
             except Exception:
                 log.exception("AI history save failed")
             return answer
@@ -220,6 +228,8 @@ class ChatService:
                 await s.execute(delete(AIMessage).where(AIMessage.id.in_(old)))
 
     async def clear(self, user_id: int, chat_id: int | None = None) -> None:
+        if chat_id is None:
+            await _mem_forget(user_id)
         async with db.tx() as s:
             q = select(AIConversation.id).where(AIConversation.user_id == user_id)
             if chat_id is not None:
@@ -227,6 +237,28 @@ class ChatService:
             ids = (await s.execute(q)).scalars().all()
             if ids:
                 await s.execute(delete(AIMessage).where(AIMessage.conversation_id.in_(ids)))
+
+
+async def _mem_get(user_id: int) -> str:
+    from services import users
+    return await users.get_state(f"aimem:{user_id}", "")
+
+
+async def _mem_learn(user_id: int, text: str) -> None:
+    from ai import routing
+    from services import users
+    new = routing.extract_facts(text)
+    if not new:
+        return
+    old = routing.unpack(await _mem_get(user_id))
+    async with db.tx() as s:
+        await users.set_state(s, f"aimem:{user_id}", routing.pack(routing.merge(old, new)))
+
+
+async def _mem_forget(user_id: int) -> None:
+    from services import users
+    async with db.tx() as s:
+        await users.set_state(s, f"aimem:{user_id}", "")
 
 
 def _keys_env(*names: str) -> list[str]:
