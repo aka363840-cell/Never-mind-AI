@@ -275,7 +275,7 @@ def build_provider(settings) -> AIProvider:
                     continue
                 from ai.gemini import GeminiProvider
                 providers.append(GeminiProvider(settings.gemini_api_keys, settings.gemini_models, settings.ai_max_output_tokens,
-                                                discover=True, timeout=timeout, budget=budget))
+                                                discover=False, timeout=timeout, budget=budget))
             elif name in _COMPAT:
                 key_vars, url, model_var, default_models = _COMPAT[name]
                 keys = _keys_env(*key_vars)
